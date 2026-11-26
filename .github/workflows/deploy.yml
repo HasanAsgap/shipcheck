@@ -1,0 +1,46 @@
+name: Deploy ShipCheck to Forge
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip app
+        run: unzip -q shipcheck-deploy-package.zip -d app
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install Forge CLI
+        run: npm install -g @forge/cli@16
+
+      - name: Install dependencies
+        working-directory: app
+        run: npm install
+
+      - name: Build frontend
+        working-directory: app/static/shipcheck
+        run: |
+          npm install
+          npm run build
+
+      - name: Lint
+        working-directory: app
+        run: forge lint --non-interactive
+
+      - name: Register app
+        working-directory: app
+        run: forge register --non-interactive -y -s a0dec535-8567-4cd3-aa90-454d4f794aca
+
+      - name: Deploy to production
+        working-directory: app
+        run: forge deploy -e production --non-interactive
