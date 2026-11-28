@@ -52,7 +52,12 @@ jobs:
 
       - name: Register app
         working-directory: app
-        run: forge register --non-interactive -y -s a0dec535-8567-4cd3-aa90-454d4f794aca ShipCheck
+        run: |
+          if grep -q "00000000-0000-0000-0000-000000000000" manifest.yml; then
+            forge register --non-interactive -y -s a0dec535-8567-4cd3-aa90-454d4f794aca ShipCheck
+          else
+            echo "App already registered, skipping register."
+          fi
 
       - name: Show app ID
         working-directory: app
