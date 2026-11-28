@@ -75,6 +75,10 @@ jobs:
         working-directory: app
         run: forge deploy -e production --non-interactive
 
-      - name: Install app on dev site
+      - name: Install app on dev site (Jira)
         working-directory: app
-        run: forge install --site aldyfitry67.atlassian.net --product jira -e production --non-interactive --confirm-scopes
+        run: forge install --site aldyfitry67.atlassian.net --product jira -e production --non-interactive --confirm-scopes || forge install --upgrade --site aldyfitry67.atlassian.net --product jira -e production --non-interactive --confirm-scopes
+
+      - name: Install app on dev site (Confluence)
+        working-directory: app
+        run: forge install --site aldyfitry67.atlassian.net --product confluence -e production --non-interactive --confirm-scopes || forge install --upgrade --site aldyfitry67.atlassian.net --product confluence -e production --non-interactive --confirm-scopes
