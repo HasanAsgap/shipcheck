@@ -26,6 +26,12 @@ jobs:
       - name: Disable Forge usage analytics
         run: forge settings set usage-analytics false --non-interactive
 
+      - name: Diagnose Forge credentials
+        run: |
+          echo "email: $FORGE_EMAIL"
+          echo "token length: ${#FORGE_API_TOKEN}"
+          echo "atlassian api http code: $(curl -s -o /dev/null -w '%{http_code}' -u "$FORGE_EMAIL:$FORGE_API_TOKEN" https://api.atlassian.com/me)"
+
       - name: Log in to Forge
         run: printf '%s' "$FORGE_API_TOKEN" | forge login -u "$FORGE_EMAIL" --read-token --non-interactive
 
