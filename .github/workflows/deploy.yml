@@ -29,6 +29,7 @@ jobs:
       - name: Diagnose Forge credentials
         run: |
           echo "email: $FORGE_EMAIL"
+          echo "email sha256: $(echo -n "$FORGE_EMAIL" | sha256sum | cut -d' ' -f1)"
           echo "token length: ${#FORGE_API_TOKEN}"
           echo "atlassian api http code: $(curl -s -o /dev/null -w '%{http_code}' -u "$FORGE_EMAIL:$FORGE_API_TOKEN" https://api.atlassian.com/me)"
 
