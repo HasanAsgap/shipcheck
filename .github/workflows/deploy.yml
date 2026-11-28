@@ -74,3 +74,7 @@ jobs:
       - name: Deploy to production
         working-directory: app
         run: forge deploy -e production --non-interactive
+
+      - name: Install app on dev site
+        working-directory: app
+        run: forge install --site aldyfitry67.atlassian.net --product jira -e production --non-interactive --confirm-scopes
