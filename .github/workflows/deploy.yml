@@ -26,6 +26,9 @@ jobs:
       - name: Disable Forge usage analytics
         run: forge settings set usage-analytics false --non-interactive
 
+      - name: Log in to Forge
+        run: printf '%s' "$FORGE_API_TOKEN" | forge login -u "$FORGE_EMAIL" --read-token --non-interactive
+
       - name: Install dependencies
         working-directory: app
         run: npm install
