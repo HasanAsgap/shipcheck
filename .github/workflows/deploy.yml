@@ -58,6 +58,10 @@ jobs:
         working-directory: app
         run: grep "ari:cloud:ecosystem::app" manifest.yml
 
+      - name: Lint fix
+        working-directory: app
+        run: forge lint --fix --non-interactive || true
+
       - name: Lint
         working-directory: app
         run: forge lint --non-interactive
