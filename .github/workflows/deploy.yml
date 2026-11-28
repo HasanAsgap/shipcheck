@@ -39,6 +39,10 @@ jobs:
           npm install
           npm run build
 
+      - name: Check Forge login
+        working-directory: app
+        run: forge whoami --non-interactive || true
+
       - name: Lint
         working-directory: app
         run: forge lint --non-interactive
