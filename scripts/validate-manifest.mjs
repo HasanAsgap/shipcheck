@@ -1,0 +1,104 @@
+// Local manifest validator — a stand-in for `forge lint`, which in Forge CLI 16
+// requires login (no offline mode). Run with `npm run validate`.
+// Checks structure + cross-references only; it does NOT replace forge lint,
+// which must still be run after login (see README.md "Still blocked").
+import { readFileSync, existsSync } from 'node:fs';
+import { load as yamlLoad } from 'js-yaml';
+
+const errors = [];
+const warnings = [];
+const check = (ok, msg) => (ok ? null : errors.push(msg));
+const warn = (ok, msg) => (ok ? null : warnings.push(msg));
+
+const manifest = yamlLoad(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8'));
+const indexSrc = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+
+check(manifest.modules && typeof manifest.modules === 'object', 'modules missing');
+check(manifest.permissions?.scopes?.length > 0, 'permissions.scopes missing');
+check(manifest.app?.runtime?.name, 'app.runtime.name missing');
+
+const KNOWN_MODULES = new Set(['jira:issuePanel', 'jira:projectPage', 'rovo:agent', 'action', 'rovo:mcp', 'function']);
+for (const key of Object.keys(manifest.modules || {})) {
+  check(KNOWN_MODULES.has(key), `unknown module type: ${key}`);
+}
+
+const resources = new Map((manifest.resources || []).map((r) => [r.key, r.path]));
+const functions = new Map((manifest.modules.function || []).map((f) => [f.key, f.handler]));
+const actions = new Map((manifest.modules.action || []).map((a) => [a.key, a]));
+
+for (const [modType, list] of Object.entries(manifest.modules || {})) {
+  if (!Array.isArray(list)) continue;
+  for (const m of list) {
+    if (m.resource) {
+      check(resources.has(m.resource), `${modType}/${m.key}: resource '${m.resource}' not declared`);
+      if (resources.has(m.resource)) {
+        check(existsSync(new URL(`../${resources.get(m.resource)}`, import.meta.url)), `${modType}/${m.key}: resource path '${resources.get(m.resource)}' does not exist on disk`);
+      }
+    }
+    if (m.resolver?.function) check(functions.has(m.resolver.function), `${modType}/${m.key}: resolver function '${m.resolver.function}' not declared`);
+    if (m.function) {
+      check(functions.has(m.function), `${modType}/${m.key}: function '${m.function}' not declared`);
+      if (functions.has(m.function)) {
+        const handler = functions.get(m.function);
+        const name = String(handler).split('.').pop();
+        check(indexSrc.includes(name), `${modType}/${m.key}: handler '${handler}' not found in src/index.js`);
+      }
+    }
+  }
+}
+
+// rovo:agent checks
+for (const agent of manifest.modules['rovo:agent'] || []) {
+  check(agent.name && agent.name.length <= 30, `rovo:agent/${agent.key}: name must be <= 30 chars`);
+  check(typeof agent.prompt === 'string' && agent.prompt.startsWith('resource:'), `rovo:agent/${agent.key}: prompt must reference a resource`);
+  const m = String(agent.prompt || '').match(/^resource:([^;]+);(.+)$/);
+  if (m) {
+    check(resources.has(m[1]), `rovo:agent/${agent.key}: prompt resource '${m[1]}' not declared`);
+    check(existsSync(new URL(`../${resources.get(m[1])}/${m[2]}`, import.meta.url)), `rovo:agent/${agent.key}: prompt file '${m[2]}' missing`);
+  }
+  for (const a of agent.actions || []) check(actions.has(a), `rovo:agent/${agent.key}: action '${a}' not declared`);
+}
+
+// rovo:mcp checks
+for (const mcp of manifest.modules['rovo:mcp'] || []) {
+  check(mcp.name && mcp.name.length <= 30, `rovo:mcp/${mcp.key}: name must be <= 30 chars`);
+  check(Array.isArray(mcp.tools) && mcp.tools.length > 0, `rovo:mcp/${mcp.key}: tools list empty`);
+  for (const t of mcp.tools || []) check(actions.has(t), `rovo:mcp/${mcp.key}: tool '${t}' is not a declared action`);
+}
+
+// app.rovo metadata (required when rovo:mcp is defined)
+const rovo = manifest.app?.rovo;
+if (manifest.modules['rovo:mcp']) {
+  check(rovo, 'app.rovo metadata is required when rovo:mcp is defined');
+  if (rovo) {
+    check(rovo.tag && rovo.tag.length <= 8, 'app.rovo.tag must be <= 8 chars');
+    check(rovo.description && rovo.description.length <= 100, 'app.rovo.description must be <= 100 chars');
+    const kwLen = (rovo.keywords || []).join('').length;
+    check(kwLen <= 50, `app.rovo.keywords combined length ${kwLen} must be <= 50`);
+  }
+}
+
+// Scopes: no retired broad graph scopes; graph scopes follow read:graph:<object>:<product>.
+for (const s of manifest.permissions?.scopes || []) {
+  check(s !== 'read:graph:jira' && s !== 'read:graph:confluence', `retired broad scope in use: ${s}`);
+  if (String(s).startsWith('read:graph:')) {
+    check(/^read:graph:[a-z-]+:[a-z]+$/.test(s), `malformed graph scope: ${s}`);
+  }
+}
+
+// App id: placeholder is expected pre-login; flag it loudly.
+const appId = manifest.app?.id || '';
+warn(!/^ari:cloud:ecosystem::app\/00000000-0000-0000-0000-000000000000$/.test(appId), 'app.id is the placeholder zero-UUID — replace via forge create/register after login');
+check(/^ari:cloud:ecosystem::app\/[0-9a-f-]{36}$/.test(appId), `app.id is not a valid app ARI: ${appId}`);
+
+console.log(`modules: ${Object.keys(manifest.modules || {}).join(', ')}`);
+console.log(`functions: ${[...functions.keys()].join(', ')}`);
+console.log(`actions: ${[...actions.keys()].join(', ')}`);
+console.log(`scopes: ${(manifest.permissions?.scopes || []).length}`);
+for (const w of warnings) console.log(`WARN: ${w}`);
+if (errors.length > 0) {
+  for (const e of errors) console.log(`ERROR: ${e}`);
+  console.log(`VALIDATION FAILED: ${errors.length} error(s), ${warnings.length} warning(s)`);
+  process.exit(1);
+}
+console.log(`VALIDATION PASSED: 0 errors, ${warnings.length} warning(s)`);

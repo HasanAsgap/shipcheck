@@ -1,0 +1,118 @@
+modules:
+  jira:issuePanel:
+    - key: shipcheck-issue-panel
+      resource: main
+      resolver:
+        function: resolver
+      title: ShipCheck — Release Confidence
+      icon: https://developer.atlassian.com/platform/forge/images/issue-panel-icon.svg
+  jira:projectPage:
+    - key: shipcheck-project-page
+      resource: main
+      resolver:
+        function: resolver
+      title: ShipCheck — Release Dashboard
+  rovo:agent:
+    - key: shipcheck-agent
+      name: ShipCheck
+      description: Answers whether a Jira epic is ready to ship and what is still blocking it, using Teamwork Graph context.
+      prompt: resource:agent-prompt;prompt.md
+      conversationStarters:
+        - Is this epic ready to ship?
+        - What is still blocking SHIP-12?
+        - What context is missing for this release?
+      actions:
+        - get-readiness
+        - list-blockers
+        - list-missing-context
+  action:
+    - key: get-readiness
+      name: Get release readiness
+      function: getReadinessAction
+      actionVerb: GET
+      description: |
+        For one Jira work item (epic, story or task), returns a 0-100 release-confidence
+        score, the readiness band (Ready / At risk / Not ready), and the top blockers
+        and missing context. Use it for "is epic X ready to ship" or "how ready is X".
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, for example SHIP-12. Leave empty to use the work item open on screen.
+    - key: list-blockers
+      name: List release blockers
+      function: listBlockersAction
+      actionVerb: GET
+      description: |
+        For one Jira work item, lists the open issues blocking it (linked "is blocked by"),
+        with priority, status and link. Use it for "what is blocking X".
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, for example SHIP-12. Leave empty to use the work item open on screen.
+    - key: list-missing-context
+      name: List missing context
+      function: listMissingContext
+      actionVerb: GET
+      description: |
+        For one Jira work item, lists what context is missing before it can ship:
+        unapproved pull requests, stale or missing Confluence pages,
+        no test evidence, overloaded assignees, due-date risk. Use it for
+        "what is missing for X to ship".
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, for example SHIP-12. Leave empty to use the work item open on screen.
+  rovo:mcp:
+    - key: shipcheck-mcp
+      name: ShipCheck MCP
+      tools:
+        - get-readiness
+        - list-blockers
+        - list-missing-context
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: getReadinessAction
+      handler: index.getReadinessAction
+    - key: listBlockersAction
+      handler: index.listBlockersAction
+    - key: listMissingContext
+      handler: index.listMissingContextAction
+resources:
+  - key: main
+    path: static/shipcheck/build
+  - key: agent-prompt
+    path: prompts
+permissions:
+  scopes:
+    - read:jira-work
+    - read:jira-user
+    - read:confluence-content.summary
+    - read:confluence-space.summary
+    - read:graph:issue:jira
+    - read:graph:issue-status:jira
+    - read:graph:issue-comment:jira
+    - read:graph:user:atlassian
+    - read:graph:page:confluence
+    - read:graph:project:jira
+    - read:graph:team:atlassian
+    - read:graph:goal:atlassian
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  # Registered 29 Nov 2026, deployed to production (run 46181963215).
+  id: ari:cloud:ecosystem::app/cc9d2c11-d724-4221-b7a9-6d7ff4a09686
+  rovo:
+    tag: shpchk
+    description: Release confidence for Jira epics from Teamwork Graph.
+    keywords:
+      - release-readiness
+      - jira

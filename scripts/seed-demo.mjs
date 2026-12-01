@@ -1,0 +1,219 @@
+// Seed the SHIP demo project on a Jira Cloud site (docs/DEMO-SEED.md).
+// Creates SHIP-12 "Checkout revamp" (expected 86, Ready) and SHIP-27
+// "Billing migration" (expected 34, Not ready), children, blocker link,
+// test-evidence label and a Confluence decision page linked to SHIP-12.
+//
+// Needs env vars (never put the token in a file or chat):
+//   JIRA_SITE        e.g. https://aldyfitry67.atlassian.net
+//   JIRA_EMAIL       e.g. aldyfitry67@gmail.com
+//   JIRA_API_TOKEN   Atlassian API token (id.atlassian.com -> Security -> API tokens)
+//
+// Usage:
+//   node scripts/seed-demo.mjs --dry-run   # print the planned calls, send nothing
+//   node scripts/seed-demo.mjs             # create everything, print a summary
+//
+// Pull-request signals are NOT created here: they need a Bitbucket/GitHub repo
+// linked to Jira. Create the PRs by hand per DEMO-SEED.md (2 merged + 1 open
+// unapproved on SHIP-12; 1 open unapproved on SHIP-27). Without them the
+// scores read a few points higher (SHIP-12 ~94, SHIP-27 ~42) and the demo
+// still works. This script is best-effort: every step logs what it did and
+// prints the manual fallback for anything it could not do.
+
+const DRY = process.argv.includes('--dry-run');
+const SITE = (process.env.JIRA_SITE || '').replace(/\/$/, '');
+const EMAIL = process.env.JIRA_EMAIL || '';
+const TOKEN = process.env.JIRA_API_TOKEN || '';
+
+if (!DRY && (!SITE || !EMAIL || !TOKEN)) {
+  console.error('Missing env: set JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN (or run --dry-run).');
+  process.exit(1);
+}
+
+const auth = 'Basic ' + Buffer.from(`${EMAIL}:${TOKEN}`).toString('base64');
+const headers = { 'Content-Type': 'application/json', Authorization: auth };
+const created = [];
+
+async function call(method, path, body) {
+  const url = SITE + path;
+  if (DRY) {
+    console.log(`[dry-run] ${method} ${path}` + (body ? ` ${JSON.stringify(body)}` : ''));
+    return { __dry: true };
+  }
+  const res = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const text = await res.text();
+  let json = null;
+  try { json = JSON.parse(text); } catch { /* non-JSON body */ }
+  if (!res.ok) {
+    throw new Error(`${method} ${path} -> ${res.status}: ${text.slice(0, 300)}`);
+  }
+  return json;
+}
+
+async function myself() {
+  const me = await call('GET', '/rest/api/3/myself');
+  return DRY ? 'dry-run-account' : me.accountId;
+}
+
+async function ensureProject(leadAccountId) {
+  try {
+    const projects = await call('GET', '/rest/api/3/project');
+    if (!DRY && projects.some((p) => p.key === 'SHIP')) {
+      console.log('Project SHIP already exists, reusing it.');
+      return;
+    }
+    await call('POST', '/rest/api/3/project', {
+      key: 'SHIP',
+      name: 'ShipCheck demo',
+      projectTypeKey: 'software',
+      projectTemplateKey: 'com.pyxis.greenhopper.jira:gh-scrum-template',
+      leadAccountId,
+    });
+    console.log('Created project SHIP.');
+  } catch (e) {
+    console.log(`Could not create/check project SHIP: ${e.message}`);
+    console.log('Fallback: create a project with key SHIP by hand in Jira, then re-run.');
+  }
+}
+
+async function createIssue(fields) {
+  const issue = await call('POST', '/rest/api/3/issue', { fields });
+  const key = DRY ? '(dry-run)' : issue.key;
+  created.push(key);
+  return key;
+}
+
+async function transitionTo(key, wantedName) {
+  if (DRY) { console.log(`[dry-run] transition ${key} -> "${wantedName}"`); return; }
+  try {
+    const { transitions } = await call('GET', `/rest/api/3/issue/${key}/transitions`);
+    const t = transitions.find((x) => x.to?.name === wantedName || x.name === wantedName);
+    if (!t) { console.log(`No "${wantedName}" transition on ${key}, left as-is.`); return; }
+    await call('POST', `/rest/api/3/issue/${key}/transitions`, { transition: { id: t.id } });
+  } catch (e) {
+    console.log(`Could not transition ${key}: ${e.message} (left as-is)`);
+  }
+}
+
+async function createChildren(epicKey, specs) {
+  const keys = [];
+  for (const s of specs) {
+    // Team-managed projects use `parent`; company-managed use Epic Link.
+    // Try `parent` first, fall back to Epic Link custom field.
+    let key = null;
+    try {
+      key = await createIssue({
+        project: { key: 'SHIP' }, summary: s.summary, issuetype: { name: 'Story' },
+        parent: { key: epicKey }, labels: s.labels || [],
+      });
+    } catch (e) {
+      if (DRY) throw e;
+      console.log(`parent link failed for "${s.summary}", retrying with Epic Link field: ${e.message}`);
+      key = await createIssue({
+        project: { key: 'SHIP' }, summary: s.summary, issuetype: { name: s.type || 'Story' },
+        customfield_10014: epicKey, labels: s.labels || [],
+      });
+    }
+    keys.push(key);
+    if (s.done) await transitionTo(key, 'Done');
+  }
+  return keys;
+}
+
+async function linkBlockedBy(blockedKey, blockerKey) {
+  await call('POST', '/rest/api/3/issuelink', {
+    type: { name: 'Blocks' },
+    inwardIssue: { key: blockedKey },
+    outwardIssue: { key: blockerKey },
+  });
+  console.log(`${blockedKey} is blocked by ${blockerKey}.`);
+}
+
+async function createDecisionPage() {
+  try {
+    const spaces = await call('GET', '/wiki/rest/api/space?limit=1');
+    const spaceKey = DRY ? 'DEMO' : spaces.results?.[0]?.key;
+    if (!spaceKey) { console.log('No Confluence space found, skipping decision page.'); return null; }
+    const page = await call('POST', '/wiki/rest/api/content', {
+      type: 'page', title: 'Decision: new checkout flow', space: { key: spaceKey },
+      body: { storage: { value: '<p>Decision: rebuild checkout as a single-page flow with the new payment form. Approved.</p>', representation: 'storage' } },
+    });
+    const base = DRY ? 'https://JIRA_SITE' : SITE;
+    const pageUrl = DRY ? `${base}/wiki/spaces/${spaceKey}/pages/dry-run` : `${SITE}/wiki${page._links?.webui || ''}`;
+    console.log(`Created Confluence page "Decision: new checkout flow" (${pageUrl}).`);
+    return pageUrl;
+  } catch (e) {
+    console.log(`Could not create Confluence page: ${e.message} (SHIP-12 loses -10 without it; link one by hand)`);
+    return null;
+  }
+}
+
+async function linkPageToIssue(issueKey, pageUrl) {
+  if (!pageUrl) return;
+  try {
+    await call('POST', `/rest/api/3/issue/${issueKey}/remotelink`, {
+      object: { url: pageUrl, title: 'Decision: new checkout flow' },
+    });
+    console.log(`Linked decision page to ${issueKey}.`);
+  } catch (e) {
+    console.log(`Could not link page to ${issueKey}: ${e.message} (link it by hand: issue -> ... -> Link -> Confluence page)`);
+  }
+}
+
+const SHIP12_CHILDREN = [
+  { summary: 'New payment form', done: true },
+  { summary: 'Add checkout regression tests', done: true, type: 'Task', labels: ['qa'] },
+  { summary: 'Cart totals refresh', done: true },
+  { summary: 'Guest checkout', done: true },
+  { summary: 'Address validation', done: true },
+  { summary: 'Promo codes', done: true },
+  { summary: 'Order confirmation email', done: true },
+  { summary: 'Mobile checkout layout', done: false },
+  { summary: 'Payment error states', done: false },
+  { summary: 'Checkout analytics events', done: false },
+];
+
+const SHIP27_CHILDREN = [
+  { summary: 'Migrate invoices', done: true },
+  { summary: 'Migrate subscriptions', done: true },
+  { summary: 'Migrate tax rules', done: true },
+  { summary: 'Migrate dunning flow', done: true },
+  { summary: 'Migrate refunds', done: true },
+  { summary: 'Migrate receipts', done: true },
+  { summary: 'Dual-run billing', done: false },
+  { summary: 'Cutover runbook', done: false },
+  { summary: 'Rollback plan', done: false },
+  { summary: 'Customer comms', done: false },
+  { summary: 'Finance sign-off', done: false },
+  { summary: 'Support macros', done: false },
+];
+
+async function main() {
+  console.log(DRY ? 'DRY RUN — no requests sent.' : `Seeding ${SITE} ...`);
+  const me = await myself();
+  await ensureProject(me);
+
+  const epic12 = await createIssue({
+    project: { key: 'SHIP' }, summary: 'Checkout revamp', issuetype: { name: 'Epic' }, duedate: '2026-12-10',
+  });
+  await transitionTo(epic12, 'In Progress');
+  await createChildren(epic12, SHIP12_CHILDREN);
+  const pageUrl = await createDecisionPage();
+  await linkPageToIssue(epic12, pageUrl);
+
+  const epic27 = await createIssue({
+    project: { key: 'SHIP' }, summary: 'Billing migration', issuetype: { name: 'Epic' }, duedate: '2026-11-20',
+  });
+  await transitionTo(epic27, 'In Progress');
+  await createChildren(epic27, SHIP27_CHILDREN);
+  const blocker = await createIssue({
+    project: { key: 'SHIP' }, summary: 'Payment provider sandbox down', issuetype: { name: 'Task' },
+    priority: { name: 'Highest' },
+  });
+  await linkBlockedBy(epic27, blocker);
+
+  console.log('\nDone. Issues created: ' + created.join(', '));
+  console.log('Expected scores once PRs are linked by hand (DEMO-SEED.md §1-2): SHIP-12 = 86 Ready, SHIP-27 = 34 Not ready.');
+  console.log('Without PRs the scores read a few points higher; the demo still works.');
+}
+
+main().catch((e) => { console.error('Seed failed: ' + e.message); process.exit(1); });

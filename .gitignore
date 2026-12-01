@@ -1,0 +1,4 @@
+node_modules/
+static/shipcheck/build/
+static/shipcheck/node_modules/
+.DS_Store

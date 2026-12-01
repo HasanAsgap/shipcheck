@@ -1,0 +1,288 @@
+// Jira / Confluence / Bitbucket (via Jira dev-status) data layer for ShipCheck.
+//
+// All calls use api.asApp().requestJira / requestConfluence and never throw:
+// a failed source returns an empty list plus a note, so the panel always
+// renders a score. Teamwork Graph data is layered on top in src/index.js.
+//
+// Pull requests: Forge has no Bitbucket REST scope usable here, so PRs come
+// from Jira's dev-status API (/rest/dev-status/1.0/issue/detail), which
+// surfaces Bitbucket (and GitHub/GitLab) PRs linked to an issue. If the
+// dev-status endpoint is unavailable on a site, PRs degrade to [] with a note.
+import api, { route } from '@forge/api';
+import { computeReadiness } from './scoring.js';
+import { assigneeLoadFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
+
+const log = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...data }));
+
+async function jiraGet(path) {
+  try {
+    const res = await api.asApp().requestJira(route`${path}`);
+    if (!res.ok) return { ok: false, status: res.status, json: null };
+    return { ok: true, status: res.status, json: await res.json() };
+  } catch (e) {
+    return { ok: false, status: 0, json: null, error: String(e?.message || e) };
+  }
+}
+
+async function jqlSearch(jql, fields, maxResults = 50) {
+  const path = `/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&fields=${encodeURIComponent(fields)}&maxResults=${maxResults}`;
+  const r = await jiraGet(path);
+  if (!r.ok) return { ok: false, issues: [], error: `JQL failed (${r.status})` };
+  return { ok: true, issues: Array.isArray(r.json?.issues) ? r.json.issues : [], total: r.json?.total ?? 0 };
+}
+
+const ISSUE_FIELDS = 'summary,status,assignee,reporter,duedate,updated,issuetype,labels,priority,issuelinks';
+
+function toChild(i) {
+  const f = i.fields || {};
+  return {
+    key: i.key,
+    summary: f.summary || '',
+    status: { name: f.status?.name || '', statusCategory: f.status?.statusCategory || null },
+    issuetype: f.issuetype?.name || '',
+    assignee: f.assignee ? { accountId: f.assignee.accountId, displayName: f.assignee.displayName } : null,
+    labels: Array.isArray(f.labels) ? f.labels : [],
+    updated: f.updated || null,
+    url: null,
+  };
+}
+
+function toBlocker(link) {
+  const o = link.outwardIssue || link.inwardIssue || {};
+  const f = o.fields || {};
+  return {
+    key: o.key,
+    summary: f.summary || '',
+    status: { name: f.status?.name || '' },
+    priority: f.priority?.name || null,
+    url: o.key ? null : null,
+  };
+}
+
+async function fetchIssue(key) {
+  const r = await jiraGet(`/rest/api/3/issue/${encodeURIComponent(key)}?fields=${ISSUE_FIELDS}`);
+  if (!r.ok) return { ok: false, error: r.status === 404 ? `${key} does not exist or you cannot see it.` : `Could not read ${key} (${r.status}).` };
+  return { ok: true, issue: r.json };
+}
+
+async function fetchChildren(key, notes) {
+  // `parent = KEY` covers epic children in Jira Cloud; fall back to Epic Link.
+  let r = await jqlSearch(`parent = ${key} ORDER BY updated DESC`, ISSUE_FIELDS, 50);
+  if (!r.ok || r.issues.length === 0) {
+    const fallback = await jqlSearch(`"Epic Link" = ${key} ORDER BY updated DESC`, ISSUE_FIELDS, 50);
+    if (fallback.ok && fallback.issues.length > 0) r = fallback;
+  }
+  if (!r.ok) {
+    notes.push(`Child issues could not be read: ${r.error}`);
+    return [];
+  }
+  return r.issues.map(toChild);
+}
+
+async function fetchBlockers(issue, notes) {
+  const links = Array.isArray(issue.fields?.issuelinks) ? issue.fields.issuelinks : [];
+  const blockers = links
+    .filter((l) => l.type?.inward === 'is blocked by' && l.inwardIssue)
+    .map(toBlocker);
+  // Also catch the outward spelling some sites use.
+  for (const l of links) {
+    if (l.type?.outward === 'blocks' && l.outwardIssue && !blockers.some((b) => b.key === l.outwardIssue.key)) {
+      // "X blocks this" is stored as inward "is blocked by"; the outward case
+      // here means THIS issue blocks the other one, so it is not our blocker.
+    }
+  }
+  return blockers;
+}
+
+async function fetchPullRequests(issueId, notes) {
+  try {
+    const res = await api.asApp().requestJira(route`/rest/dev-status/1.0/issue/detail?issueId=${issueId}`);
+    if (!res.ok) {
+      notes.push(`Pull requests could not be read (dev-status ${res.status}).`);
+      return [];
+    }
+    const json = await res.json();
+    const detail = Array.isArray(json?.detail) ? json.detail[0] : null;
+    const prs = Array.isArray(detail?.pullRequests) ? detail.pullRequests : [];
+    return prs.map((pr) => ({
+      id: pr.id || pr.url || pr.name || 'pr',
+      title: pr.name || pr.title || 'Pull request',
+      state: String(pr.status || 'OPEN').toUpperCase(),
+      approved: pr.reviewers?.some((rv) => rv.approved) || pr.approved === true,
+      checksFailed: pr.overallState === 'FAILED' || pr.status === 'FAILED',
+      url: pr.url || null,
+    }));
+  } catch (e) {
+    notes.push(`Pull requests could not be read: ${String(e?.message || e).slice(0, 120)}`);
+    return [];
+  }
+}
+
+function confluencePageIdFromUrl(url) {
+  if (!url) return null;
+  const m = String(url).match(/\/pages\/(\d+)(?:\/|$)/);
+  return m ? m[1] : null;
+}
+
+async function fetchLinkedPages(issue, notes) {
+  const links = Array.isArray(issue.fields?.issuelinks) ? issue.fields.issuelinks : [];
+  const pages = [];
+  // Remote links (Confluence pages linked from the issue) via the remotelink API.
+  try {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${encodeURIComponent(issue.key)}/remotelink`);
+    if (res.ok) {
+      const remote = await res.json();
+      for (const rl of Array.isArray(remote) ? remote : []) {
+        const url = rl.object?.url || '';
+        if (!/atlassian\.net\/wiki|confluence/i.test(url)) continue;
+        const pageId = confluencePageIdFromUrl(url);
+        let lastUpdated = null;
+        if (pageId) {
+          try {
+            const cr = await api.asApp().requestConfluence(route`/wiki/rest/api/content/${pageId}?expand=version`);
+            if (cr.ok) {
+              const cj = await cr.json();
+              lastUpdated = cj.version?.when || null;
+            }
+          } catch {
+            // Freshness unknown — the link itself still counts.
+          }
+        }
+        pages.push({ id: pageId || url, title: rl.object?.title || 'Confluence page', url, lastUpdated });
+      }
+    }
+  } catch (e) {
+    notes.push(`Linked Confluence pages could not be read: ${String(e?.message || e).slice(0, 120)}`);
+  }
+  // Deduplicate by URL.
+  const seen = new Set();
+  return pages.filter((p) => {
+    if (seen.has(p.url)) return false;
+    seen.add(p.url);
+    return true;
+  });
+}
+
+async function assigneeLoadFallback(assignees, notes) {
+  // JQL fallback when Teamwork Graph gives nothing: count open items per assignee.
+  const load = [];
+  for (const a of assignees) {
+    if (!a.accountId) continue;
+    const r = await jqlSearch(`assignee = ${a.accountId} AND statusCategory != Done`, 'summary', 0);
+    if (!r.ok) {
+      notes.push(`Open-item count for ${a.displayName || a.accountId} could not be read.`);
+      continue;
+    }
+    load.push({ accountId: a.accountId, displayName: a.displayName || a.accountId, openCount: r.total || 0 });
+  }
+  return load;
+}
+
+/**
+ * Collects everything computeReadiness needs for one issue key.
+ * Answers { ok, error?, issueKey, issue, readiness, source, goals }.
+ * `source` says which backends contributed: 'twg+jira' or 'jira-only'.
+ * `context` carries cloudId + accountId when called from a Rovo action.
+ */
+export async function collectReadiness(issueKey, context = {}) {
+  const t0 = Date.now();
+  const notes = [];
+  const key = String(issueKey || '').trim().toUpperCase();
+  if (!key) return { ok: false, error: 'Which work item? Give me a key such as SHIP-12.' };
+
+  const fetched = await fetchIssue(key);
+  if (!fetched.ok) return { ok: false, error: fetched.error };
+  const issueJson = fetched.issue;
+  const f = issueJson.fields || {};
+
+  const [children, pullRequests, pages] = await Promise.all([
+    fetchChildren(key, notes),
+    fetchPullRequests(issueJson.id, notes),
+    fetchLinkedPages(issueJson, notes),
+  ]);
+  const blockers = await fetchBlockers(issueJson, notes);
+
+  // Assignees: the epic's children assignees + the epic assignee.
+  const assigneeMap = new Map();
+  const addAssignee = (a) => {
+    if (a?.accountId && !assigneeMap.has(a.accountId)) assigneeMap.set(a.accountId, a);
+  };
+  addAssignee(f.assignee);
+  for (const c of children) addAssignee(c.assignee);
+  const assignees = [...assigneeMap.values()];
+
+  // Teamwork Graph first (people / workload / comments / goals), JQL fallback.
+  let twgOk = false;
+  let assigneeLoad = [];
+  let comments = [];
+  let goals = [];
+  if (context.cloudId && assignees.length > 0) {
+    const fromGraph = await assigneeLoadFromGraph(assignees, notes);
+    assigneeLoad = fromGraph.load;
+    twgOk = fromGraph.load.length > 0;
+  }
+  if (context.cloudId) {
+    const ctx = await workItemContextFromGraph(workItemAri(context.cloudId, issueJson.id), notes);
+    comments = ctx.comments;
+    goals = ctx.goals;
+    twgOk = twgOk || ctx.twgOk;
+  }
+  if (assigneeLoad.length === 0 && assignees.length > 0) {
+    assigneeLoad = await assigneeLoadFallback(assignees, notes);
+  }
+
+  const input = {
+    issue: {
+      key,
+      summary: f.summary || '',
+      status: { name: f.status?.name || '', statusCategory: f.status?.statusCategory || null },
+      duedate: f.duedate || null,
+      updated: f.updated || null,
+    },
+    children,
+    blockers,
+    pullRequests,
+    pages,
+    assigneeLoad,
+    comments,
+    notes,
+  };
+  const readiness = computeReadiness(input);
+  log('readiness-computed', {
+    ms: Date.now() - t0,
+    key,
+    score: readiness.score,
+    band: readiness.band,
+    source: twgOk ? 'twg+jira' : 'jira-only',
+    children: children.length,
+    blockers: blockers.length,
+    prs: pullRequests.length,
+    pages: pages.length,
+  });
+  return {
+    ok: true,
+    issueKey: key,
+    issue: { key, summary: f.summary || '', status: f.status?.name || '' },
+    readiness,
+    source: twgOk ? 'twg+jira' : 'jira-only',
+    goals,
+  };
+}
+
+/** Scores every epic in a project (max 10, for the project dashboard). */
+export async function collectProjectReadiness(projectKey, context = {}) {
+  const key = String(projectKey || '').trim().toUpperCase();
+  const r = await jqlSearch(`project = ${key} AND issuetype = Epic ORDER BY updated DESC`, 'summary,status', 10);
+  if (!r.ok) return { ok: false, error: `Could not list epics in ${key}: ${r.error}` };
+  const rows = [];
+  for (const epic of r.issues) {
+    const one = await collectReadiness(epic.key, context);
+    rows.push(
+      one.ok
+        ? { key: epic.key, summary: epic.fields?.summary || '', score: one.readiness.score, band: one.readiness.band, openBlockers: one.readiness.counts.openBlockers, openChildren: one.readiness.counts.openChildren }
+        : { key: epic.key, summary: epic.fields?.summary || '', score: null, band: 'Unknown', error: one.error },
+    );
+  }
+  rows.sort((a, b) => (a.score ?? -1) - (b.score ?? -1));
+  return { ok: true, projectKey: key, epics: rows };
+}

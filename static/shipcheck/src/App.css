@@ -1,0 +1,41 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #172B4D; background: #fff; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 16px; margin: 0; }
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.btn { border: 1px solid #DFE1E6; background: #F4F5F7; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 13px; color: #172B4D; }
+.btn:hover { background: #EAECEF; }
+.intro { color: #5E6C84; font-size: 14px; }
+.card { border: 1px solid #DFE1E6; border-radius: 10px; padding: 16px; margin-top: 12px; background: #fff; }
+.card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.subtitle { color: #5E6C84; font-size: 13px; margin: 4px 0 0; }
+.gauge { text-align: center; min-width: 140px; }
+.gauge-score { font-size: 30px; font-weight: 700; fill: #172B4D; }
+.gauge-sub { font-size: 12px; fill: #5E6C84; }
+.band { display: inline-block; border-radius: 20px; padding: 3px 10px; font-size: 12px; font-weight: 600; margin-top: 6px; }
+.counts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0 6px; font-size: 13px; color: #5E6C84; }
+.all-clear { background: #DCFFF1; color: #1F8456; border-radius: 8px; padding: 12px; font-weight: 600; }
+.findings { list-style: none; padding: 0; margin: 10px 0 0; }
+.finding { border-top: 1px solid #EBECF0; padding: 10px 0; }
+.finding-head { display: flex; gap: 8px; align-items: baseline; }
+.sev { font-size: 11px; font-weight: 700; text-transform: uppercase; border-radius: 4px; padding: 2px 6px; background: #F4F5F7; color: #5E6C84; }
+.sev-blocker { border-left: 3px solid #C9372C; }
+.sev-blocker .sev { background: #FFECEB; color: #C9372C; }
+.sev-high { border-left: 3px solid #E2A63D; }
+.sev-high .sev { background: #FFF7D6; color: #946F00; }
+.sev-medium { border-left: 3px solid #579DFF; }
+.sev-medium .sev { background: #E9F2FF; color: #0C66E4; }
+.sev-low { border-left: 3px solid #BFC1C7; }
+.finding-detail { color: #5E6C84; font-size: 13px; margin: 4px 0; }
+.finding-action { font-size: 13px; margin: 4px 0; }
+.finding a { font-size: 13px; color: #0C66E4; }
+.source { font-size: 12px; color: #8993A4; margin-top: 12px; }
+.notes { font-size: 12px; color: #8993A4; margin: 4px 0 0; padding-left: 18px; }
+.demo-banner { background: #FFF7D6; border: 1px solid #E2A63D; border-radius: 8px; padding: 10px 12px; font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.tabs { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.tab { border: 1px solid #DFE1E6; background: #fff; border-radius: 20px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.tab.active { background: #172B4D; color: #fff; border-color: #172B4D; }
+table.dash { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
+table.dash th, table.dash td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #EBECF0; }
+.muted { color: #5E6C84; font-size: 13px; }
