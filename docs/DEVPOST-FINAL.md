@@ -53,15 +53,24 @@ what is still missing — open blockers, unapproved or failing pull requests,
 stale or missing Confluence decision pages, no test evidence, overloaded
 assignees, due-date risk.
 
+Hard gates guard the verdict: one open critical blocker forces NO-GO
+whatever the score, and any open blocker caps the band at At risk — the
+score is evidence, the gate is the decision. A what-if simulator answers
+"what would the score be if we fixed X" with the same engine (SHIP-27:
+34 → 57 if the blocker is resolved and the PR is approved).
+
 Release decisions shouldn't rely on LLM guesswork. The score is a transparent,
 unit-tested formula (start at 100, deduct per risk, every deduction capped),
 computed from Jira, Bitbucket (via Jira dev-status), Confluence, and Atlassian's
 Teamwork Graph — with a graceful fallback to the Jira REST API so the panel
-still renders when Teamwork Graph is unavailable. A project dashboard ranks
+still renders when Teamwork Graph is unavailable. Every read is
+permission-filtered for the person asking (Teamwork Graph reads run as the
+user; the MCP tools are read-only GET and only see what that user can see),
+so the score never leaks work the viewer is not allowed to see. A project dashboard ranks
 every epic by score. A Rovo agent answers "is this epic ready to ship?" in
-chat, and the same three tools are exposed over MCP (rovo:mcp) so external
+chat, and the same four tools are exposed over MCP (rovo:mcp) so external
 agents and IDEs can ask the same question: get-readiness, list-blockers,
-list-missing-context.
+list-missing-context, simulate-what-if.
 
 Demo: SHIP-12 scores 86 (Ready) while SHIP-27 scores 34 (Not ready) — same
 project, same data model, opposite answers, each with evidence you can click
@@ -76,7 +85,7 @@ Built on Atlassian Forge (manifest.yml, Custom UI, Node.js 24 runtime).
 Integrates with Jira (jira:issuePanel, jira:projectPage), Confluence
 (decision pages), Bitbucket (pull-request status via Jira dev-status),
 Teamwork Graph (curated GraphQL reads: issues, statuses, comments, users,
-pages, projects, teams, goals) and Rovo (rovo:agent + 3 rovo:action
+pages, projects, teams, goals) and Rovo (rovo:agent + 4 rovo:action
 functions, exposed again via rovo:mcp). The scoring model is a plain
 published formula in src/scoring.js — no black box.
 ```
@@ -102,15 +111,31 @@ PATH A — Jira panel (works on any Jira site, no paid plan needed):
 
 PATH B — MCP (for the Best app with Atlassian MCP bonus):
 
+0. Enable external MCP exposure for ShipCheck on the site (a site admin
+   does this once per installation): Atlassian Administration → Apps →
+   Sites → [site] → Connected apps → ShipCheck → enable the four tools.
+   External exposure is OFF by default — without this step an external
+   client cannot connect (Rovo Studio can use the same tools without it).
 1. On a site with Rovo/MCP enabled, connect an MCP client (MCP Inspector,
    Claude Desktop, Cursor, or VS Code MCP) to the ShipCheck MCP server
-   (rovo:mcp module, key shipcheck-mcp).
+   (rovo:mcp module, key shipcheck-mcp) at
+   https://mcp.atlassian.com/forge/cc9d2c11-d724-4221-b7a9-6d7ff4a09686.
+   The server asks for a site + OAuth consent first. A `skill.md` for
+   third-party agents is in the repo root.
 2. Call get-readiness with {"issueKey": "SHIP-27"} — expect score 34,
-   band "Not ready", plus the top findings. Then call list-blockers and
-   list-missing-context with the same key — expect the open blocker, the
-   unapproved/failing PRs, the missing Confluence decision page and the
-   missing test evidence, each with a next action and a link.
-3. Compare with the Jira panel: the MCP answers and the panel score are
+   band "Not ready", a "critical-blocker" gate naming SHIP-40, plus the
+   top findings (exact shape: see Field 8).
+   Then call list-blockers and list-missing-context with the same key —
+   expect the open blocker, the one unapproved PR, the missing Confluence
+   decision page and the missing test evidence, each with a next action.
+   (SHIP-27 here is the seeded demo epic from Path A step 2 — seed it
+   first, or the calls answer "does not exist".)
+3. Call simulate-what-if with {"issueKey": "SHIP-27", "resolveBlockers":
+   "SHIP-40", "approvePRs": "pr-9"} — expect before 34 (Not ready) and
+   after 57 (At risk), delta +23, with the critical-blocker gate cleared.
+   Adding "linkDecisionPage": true and "addTestEvidence": true lifts it
+   further to 76 (At risk).
+4. Compare with the Jira panel: the MCP answers and the panel score are
    the same deterministic engine, so the numbers must match.
 ```
 
@@ -125,36 +150,70 @@ score back, not an LLM guess.
 
 Tools (all GET, read-only, no writes):
 - get-readiness { issueKey } — 0–100 score, band (Ready / At risk /
-  Not ready), top findings, source (Teamwork Graph + Jira, or Jira-only).
-- list-blockers { issueKey } — open "is blocked by" issues with priority,
-  status and link.
+  Not ready), hard gates (a critical blocker forces NO-GO), top findings,
+  source (Teamwork Graph + Jira, or Jira-only).
+- list-blockers { issueKey } — open "is blocked by" issues with priority
+  and status (plus a deep link to each blocker when called from the Jira
+  panel, where the site URL is known).
 - list-missing-context { issueKey } — unapproved/failing PRs, stale or
   missing Confluence pages, no test evidence, overloaded assignees,
   due-date risk, each with a next action and a link.
+- simulate-what-if { issueKey, resolveBlockers, resolveChildren,
+  approvePRs, fixChecks, linkDecisionPage, addTestEvidence } — re-runs
+  the same engine on assumed fixes and returns the score and band before
+  and after, the delta, and the assumptions applied. Nothing is written;
+  the simulation is computed, not guessed.
 
-Example — get-readiness {"issueKey": "SHIP-27"} returns (response shape
-from src/index.js getReadinessAction):
+Example — get-readiness {"issueKey": "SHIP-27"} returns (exact output,
+verified 3 Des 2026 by running src/scoring.js on the demo fixture in
+static/shipcheck/src/demo-fixtures.js — same engine the panel uses):
 {
   "issueKey": "SHIP-27",
   "summary": "Billing migration",
   "status": "In Progress",
   "score": 34,
   "band": "Not ready",
-  "source": "teamwork-graph+jira",
-  "topFindings": [
-    "high: Open blocker: payment sandbox is down",
-    "high: 6 of 12 child issues still open",
-    "high: Due date passed",
-    "medium: No linked Confluence decision page",
-    "medium: No test evidence"
+  "gates": [
+    {
+      "id": "critical-blocker",
+      "title": "1 critical blocker open",
+      "detail": "SHIP-40: Payment provider sandbox down"
+    }
   ],
-  "counts": { "openBlockers": 1 },
-  "notes": []
+  "source": "twg+jira",
+  "topFindings": [
+    "blocker: 1 open blocker",
+    "blocker: Due date passed (2026-11-20)",
+    "medium: 6 of 12 child issues still open",
+    "medium: 1 unapproved PR",
+    "medium: No linked Confluence decision or spec page"
+  ],
+  "counts": {
+    "children": 12,
+    "openChildren": 6,
+    "openBlockers": 1,
+    "openPullRequests": 1,
+    "linkedPages": 0
+  },
+  "notes": ["Demo data — not your Jira."]
 }
+On a site without Teamwork Graph the same call returns "source":
+"jira-only" with the same score. (Earlier drafts of this example showed
+hand-written finding strings — those did not match the real output and were
+corrected 3 Des 2026.)
+
+Example — simulate-what-if {"issueKey": "SHIP-27", "resolveBlockers":
+"SHIP-40", "approvePRs": "pr-9"} returns (verified the same way, 3 Des
+2026): before { score: 34, band: "Not ready", gates: [critical-blocker] },
+after { score: 57, band: "At risk", gates: [] }, delta +23, applied
+["Resolve blocker SHIP-40", "Approve PR pr-9"]. Adding a fresh decision
+page and test evidence lifts it further to 76 (At risk).
 
 The 25–35 second live MCP clip in the demo video shows an MCP client
-calling all three tools on SHIP-27 and returning 34 (Not ready) with the
-blockers listed — the same number the Jira panel shows.
+calling all four tools on SHIP-27 and returning 34 (Not ready) with the
+blockers listed — the same number the Jira panel shows. A `skill.md` for
+third-party agents (endpoint, tools, exact response shapes) is in the repo
+root.
 ```
 
 ## Field 9 — How it was built

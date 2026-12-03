@@ -55,6 +55,17 @@ function bandOf(score) {
 
 const SEVERITY_ORDER = { blocker: 0, high: 1, medium: 2, low: 3 };
 
+// Same test-evidence predicate as §6 of computeReadiness (kept in one place
+// so the what-if simulation and the engine can never drift apart).
+function hasTestEvidence(children, pages) {
+  const childHas = (children || []).some((c) => {
+    const hay = `${c.summary || ''} ${(c.labels || []).join(' ')} ${c.issuetype || ''}`.toLowerCase();
+    return /\btest(s|ing|ed)?\b|\bqa\b/.test(hay);
+  });
+  const pageHas = (pages || []).some((p) => /test|qa/i.test(p.title || ''));
+  return childHas || pageHas;
+}
+
 /**
  * @param {object} input
  * @param {object} input.issue { key, summary, status, duedate, updated }
@@ -250,9 +261,35 @@ export function computeReadiness(input) {
   score = Math.max(0, Math.min(100, Math.round(score)));
   findings.sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 
+  // Hard gates ("gates, not vibes" — the release-readiness domain rule: one
+  // failed gate = NO-GO whatever the numeric score). A gate never changes
+  // the score itself; it caps/forces the BAND and is reported separately so
+  // the panel, Rovo and MCP can show WHY the release is a NO-GO.
+  const gates = [];
+  const criticalBlockers = openBlockers.filter((b) =>
+    /^(highest|critical)$/i.test(String(b.priority || '').trim()),
+  );
+  if (criticalBlockers.length > 0) {
+    gates.push({
+      id: 'critical-blocker',
+      title: `${criticalBlockers.length} critical blocker${criticalBlockers.length > 1 ? 's' : ''} open`,
+      detail: criticalBlockers.slice(0, 3).map((b) => `${b.key}: ${b.summary || '(no summary)'}`).join(' | '),
+    });
+  } else if (openBlockers.length > 0) {
+    gates.push({
+      id: 'open-blocker',
+      title: `${openBlockers.length} open blocker${openBlockers.length > 1 ? 's' : ''}`,
+      detail: openBlockers.slice(0, 3).map((b) => `${b.key}: ${b.summary || '(no summary)'}`).join(' | '),
+    });
+  }
+  let band = bandOf(score);
+  if (gates.some((g) => g.id === 'critical-blocker')) band = 'Not ready';
+  else if (gates.length > 0 && band === 'Ready') band = 'At risk';
+
   return {
     score,
-    band: bandOf(score),
+    band,
+    gates,
     findings,
     breakdown,
     counts: {
@@ -263,5 +300,85 @@ export function computeReadiness(input) {
       linkedPages: pages.length,
     },
     notes,
+  };
+}
+
+// What-if simulation: "what would the score be if we fixed X?" Reuses the
+// same deterministic engine — the numbers are computed, not guessed.
+// assumptions: {
+//   resolveBlockers: [issueKey...] — pretend these blockers are resolved
+//   resolveChildren: [issueKey...] — pretend these child issues are Done
+//   approvePRs:      [prId...]     — pretend these PRs are approved
+//   fixChecks:       [prId...]     — pretend these PRs' checks pass
+//   linkDecisionPage: true         — pretend a fresh decision page exists
+//   addTestEvidence:  true         — pretend test evidence was added
+// }
+// Unknown keys are ignored (never listed as applied). The caller's input is
+// never mutated.
+export function simulateWhatIf(input, assumptions = {}) {
+  const before = computeReadiness(input);
+  const next = JSON.parse(JSON.stringify(input));
+  const applied = [];
+  const list = (v) => (Array.isArray(v) ? v : []).map((s) => String(s).trim()).filter(Boolean);
+
+  const resolveBlockers = list(assumptions.resolveBlockers);
+  if (resolveBlockers.length > 0 && Array.isArray(next.blockers)) {
+    const known = new Set(next.blockers.map((b) => b.key));
+    next.blockers = next.blockers.filter((b) => !resolveBlockers.includes(b.key));
+    for (const k of resolveBlockers) if (known.has(k)) applied.push(`Resolve blocker ${k}`);
+  }
+
+  const resolveChildren = list(assumptions.resolveChildren);
+  if (resolveChildren.length > 0 && Array.isArray(next.children)) {
+    const known = new Set(next.children.map((c) => c.key));
+    for (const c of next.children) if (resolveChildren.includes(c.key)) c.status = 'Done';
+    for (const k of resolveChildren) if (known.has(k)) applied.push(`Close child ${k}`);
+  }
+
+  const approvePRs = list(assumptions.approvePRs);
+  if (approvePRs.length > 0 && Array.isArray(next.pullRequests)) {
+    const known = new Set(next.pullRequests.map((p) => p.id));
+    for (const p of next.pullRequests) if (approvePRs.includes(p.id)) p.approved = true;
+    for (const id of approvePRs) if (known.has(id)) applied.push(`Approve PR ${id}`);
+  }
+
+  const fixChecks = list(assumptions.fixChecks);
+  if (fixChecks.length > 0 && Array.isArray(next.pullRequests)) {
+    const known = new Set(next.pullRequests.map((p) => p.id));
+    for (const p of next.pullRequests) if (fixChecks.includes(p.id)) p.checksFailed = false;
+    for (const id of fixChecks) if (known.has(id)) applied.push(`Fix failing checks on PR ${id}`);
+  }
+
+  if (assumptions.linkDecisionPage === true && (next.pages || []).length === 0) {
+    next.pages = [...(next.pages || []), {
+      id: 'what-if-page',
+      title: 'Decision: ship it (assumed)',
+      url: null,
+      lastUpdated: new Date().toISOString(),
+    }];
+    applied.push('Link a fresh decision page');
+  }
+
+  if (assumptions.addTestEvidence === true && !hasTestEvidence(next.children, next.pages)) {
+    next.children = [...(next.children || []), {
+      key: 'WHAT-IF-TEST',
+      summary: 'Add regression tests (assumed)',
+      status: 'Done',
+      issuetype: 'Task',
+      labels: ['qa'],
+      priority: 'Medium',
+      assignee: null,
+      due: null,
+      updated: new Date().toISOString(),
+    }];
+    applied.push('Add test evidence');
+  }
+
+  const after = computeReadiness(next);
+  return {
+    before: { score: before.score, band: before.band, gates: before.gates },
+    after: { score: after.score, band: after.band, gates: after.gates },
+    delta: after.score - before.score,
+    applied,
   };
 }

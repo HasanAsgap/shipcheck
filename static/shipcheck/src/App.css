@@ -16,6 +16,11 @@ h2 { font-size: 16px; margin: 0; }
 .band { display: inline-block; border-radius: 20px; padding: 3px 10px; font-size: 12px; font-weight: 600; margin-top: 6px; }
 .counts { display: flex; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0 6px; font-size: 13px; color: #5E6C84; }
 .all-clear { background: #DCFFF1; color: #1F8456; border-radius: 8px; padding: 12px; font-weight: 600; }
+.gates { margin: 10px 0 0; }
+.gate { background: #FFECEB; color: #AE2E24; border: 1px solid #F4B8B5; border-radius: 8px; padding: 10px 12px; margin: 0 0 8px; display: flex; flex-direction: column; gap: 2px; }
+.gate strong { font-size: 14px; }
+.gate span { font-size: 13px; }
+.gate .gate-note { color: #7A1F1A; font-style: italic; }
 .findings { list-style: none; padding: 0; margin: 10px 0 0; }
 .finding { border-top: 1px solid #EBECF0; padding: 10px 0; }
 .finding-head { display: flex; gap: 8px; align-items: baseline; }

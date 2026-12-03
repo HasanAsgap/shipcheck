@@ -10,6 +10,7 @@
 // dev-status endpoint is unavailable on a site, PRs degrade to [] with a note.
 import api, { route } from '@forge/api';
 import { computeReadiness } from './scoring.js';
+import { issueUrl } from './urls.js';
 import { assigneeLoadFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
 
 const log = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...data }));
@@ -47,7 +48,7 @@ function toChild(i) {
   };
 }
 
-function toBlocker(link) {
+function toBlocker(link, siteUrl) {
   const o = link.outwardIssue || link.inwardIssue || {};
   const f = o.fields || {};
   return {
@@ -55,7 +56,9 @@ function toBlocker(link) {
     summary: f.summary || '',
     status: { name: f.status?.name || '' },
     priority: f.priority?.name || null,
-    url: o.key ? null : null,
+    // Deep link into the blocker. Null when the site URL was not supplied
+    // (Rovo/MCP calls) — the finding still names the key + next action.
+    url: issueUrl(siteUrl, o.key),
   };
 }
 
@@ -79,19 +82,13 @@ async function fetchChildren(key, notes) {
   return r.issues.map(toChild);
 }
 
-async function fetchBlockers(issue, notes) {
+async function fetchBlockers(issue, notes, siteUrl) {
   const links = Array.isArray(issue.fields?.issuelinks) ? issue.fields.issuelinks : [];
-  const blockers = links
+  // "X blocks this" is stored as inward "is blocked by"; an outward "blocks"
+  // link means THIS issue blocks the other one, so it is not our blocker.
+  return links
     .filter((l) => l.type?.inward === 'is blocked by' && l.inwardIssue)
-    .map(toBlocker);
-  // Also catch the outward spelling some sites use.
-  for (const l of links) {
-    if (l.type?.outward === 'blocks' && l.outwardIssue && !blockers.some((b) => b.key === l.outwardIssue.key)) {
-      // "X blocks this" is stored as inward "is blocked by"; the outward case
-      // here means THIS issue blocks the other one, so it is not our blocker.
-    }
-  }
-  return blockers;
+    .map((l) => toBlocker(l, siteUrl));
 }
 
 async function fetchPullRequests(issueId, notes) {
@@ -200,7 +197,7 @@ export async function collectReadiness(issueKey, context = {}) {
     fetchPullRequests(issueJson.id, notes),
     fetchLinkedPages(issueJson, notes),
   ]);
-  const blockers = await fetchBlockers(issueJson, notes);
+  const blockers = await fetchBlockers(issueJson, notes, context.siteUrl || null);
 
   // Assignees: the epic's children assignees + the epic assignee.
   const assigneeMap = new Map();
@@ -264,6 +261,9 @@ export async function collectReadiness(issueKey, context = {}) {
     issueKey: key,
     issue: { key, summary: f.summary || '', status: f.status?.name || '' },
     readiness,
+    // The normalised engine input, so callers (what-if action) can re-run
+    // the same deterministic engine on assumed changes without re-fetching.
+    input,
     source: twgOk ? 'twg+jira' : 'jira-only',
     goals,
   };

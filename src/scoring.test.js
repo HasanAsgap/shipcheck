@@ -1,7 +1,7 @@
 // Unit tests for the ShipCheck scoring engine — run with `npm test` (node:test, no deps).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeReadiness, WEIGHTS } from './scoring.js';
+import { computeReadiness, simulateWhatIf, WEIGHTS } from './scoring.js';
 
 const NOW = '2026-11-26T00:00:00.000Z';
 const baseIssue = {
@@ -77,7 +77,7 @@ test('open blockers drag the score down, capped at 45', () => {
   assert.equal(r.counts.openBlockers, 4);
 });
 
-test('one blocker costs exactly 15 points', () => {
+test('one blocker costs exactly 15 points — and a Highest blocker is a hard gate', () => {
   const r = computeReadiness({
     now: NOW,
     issue: baseIssue,
@@ -89,7 +89,122 @@ test('one blocker costs exactly 15 points', () => {
     comments: [],
   });
   assert.equal(r.score, 85);
+  // The score is untouched by the gate — the BAND is what the gate forces.
+  assert.equal(r.band, 'Not ready');
+  assert.equal(r.gates.length, 1);
+  assert.equal(r.gates[0].id, 'critical-blocker');
+  assert.match(r.gates[0].detail, /SHIP-99/);
+});
+
+test('a non-critical blocker caps the band at At risk (score still 85)', () => {
+  const r = computeReadiness({
+    now: NOW,
+    issue: baseIssue,
+    children: [child('SHIP-2'), testChild()],
+    blockers: [{ key: 'SHIP-99', summary: 'DB migration', status: 'To Do', priority: 'High', url: null }],
+    pullRequests: [],
+    pages: [page()],
+    assigneeLoad: [],
+    comments: [],
+  });
+  assert.equal(r.score, 85);
+  assert.equal(r.band, 'At risk');
+  assert.equal(r.gates.length, 1);
+  assert.equal(r.gates[0].id, 'open-blocker');
+});
+
+test('no blockers means no gates', () => {
+  const r = computeReadiness({
+    now: NOW,
+    issue: baseIssue,
+    children: [child('SHIP-2'), testChild()],
+    blockers: [],
+    pullRequests: [{ id: '1', title: 'PR', state: 'MERGED', approved: true, checksFailed: false }],
+    pages: [page()],
+    assigneeLoad: [],
+    comments: [],
+  });
+  assert.equal(r.score, 100);
   assert.equal(r.band, 'Ready');
+  assert.deepEqual(r.gates, []);
+});
+
+test('what-if: fixing the blocker + PR + page + tests lifts a messy epic to Ready', () => {
+  const messy = {
+    now: NOW,
+    issue: baseIssue,
+    children: [child('SHIP-2', 'In Progress')],
+    blockers: [{ key: 'SHIP-99', summary: 'DB migration', status: 'To Do', priority: 'Highest', url: null }],
+    pullRequests: [{ id: '1', title: 'PR one', state: 'OPEN', approved: false, checksFailed: false }],
+    pages: [],
+    assigneeLoad: [],
+    comments: [],
+  };
+  const sim = simulateWhatIf(messy, {
+    resolveBlockers: ['SHIP-99'],
+    approvePRs: ['1'],
+    linkDecisionPage: true,
+    addTestEvidence: true,
+  });
+  // Before: 1/1 child open -20, blocker -15, PR -8, no page -10, no test -8 = 39.
+  assert.equal(sim.before.score, 39);
+  assert.equal(sim.before.band, 'Not ready');
+  assert.equal(sim.before.gates[0].id, 'critical-blocker');
+  // After: only 1 of 2 children open (the assumed test child is Done) -10 = 90.
+  assert.equal(sim.after.score, 90);
+  assert.equal(sim.after.band, 'Ready');
+  assert.deepEqual(sim.after.gates, []);
+  assert.equal(sim.delta, 51);
+  assert.deepEqual(sim.applied, [
+    'Resolve blocker SHIP-99',
+    'Approve PR 1',
+    'Link a fresh decision page',
+    'Add test evidence',
+  ]);
+});
+
+test('what-if: closing a child while a critical blocker stays open is still Not ready', () => {
+  const messy = {
+    now: NOW,
+    issue: baseIssue,
+    children: [child('SHIP-2', 'In Progress')],
+    blockers: [{ key: 'SHIP-99', summary: 'DB migration', status: 'To Do', priority: 'Highest', url: null }],
+    pullRequests: [],
+    pages: [page()],
+    assigneeLoad: [],
+    comments: [],
+  };
+  const sim = simulateWhatIf(messy, { resolveChildren: ['SHIP-2'] });
+  // Before: 1/1 child open -20, blocker -15, no test evidence -8 = 57.
+  // After: only blocker -15 and no test evidence -8 = 77.
+  assert.equal(sim.before.score, 57);
+  assert.equal(sim.after.score, 77);
+  assert.equal(sim.after.band, 'Not ready'); // gate still tripped
+  assert.equal(sim.delta, 20);
+  assert.deepEqual(sim.applied, ['Close child SHIP-2']);
+});
+
+test('what-if: unknown keys and empty assumptions change nothing', () => {
+  const input = {
+    now: NOW,
+    issue: baseIssue,
+    children: [child('SHIP-2'), testChild()],
+    blockers: [{ key: 'SHIP-99', summary: 'DB migration', status: 'To Do', priority: 'High', url: null }],
+    pullRequests: [],
+    pages: [page()],
+    assigneeLoad: [],
+    comments: [],
+  };
+  const sim = simulateWhatIf(input, { resolveBlockers: ['SHIP-999'], approvePRs: ['nope'] });
+  assert.deepEqual(sim.applied, []);
+  assert.equal(sim.delta, 0);
+  assert.equal(sim.before.score, sim.after.score);
+  const empty = simulateWhatIf(input, {});
+  assert.deepEqual(empty.applied, []);
+  assert.equal(empty.delta, 0);
+  // The caller's input is never mutated.
+  assert.equal(input.blockers.length, 1);
+  assert.equal(input.children.length, 2);
 });
 
 test('score falls as more child work stays open', () => {

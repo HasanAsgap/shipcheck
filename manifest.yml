@@ -25,6 +25,7 @@ modules:
         - get-readiness
         - list-blockers
         - list-missing-context
+        - simulate-what-if
   action:
     - key: get-readiness
       name: Get release readiness
@@ -68,6 +69,52 @@ modules:
           type: string
           required: false
           description: The Jira work item key, for example SHIP-12. Leave empty to use the work item open on screen.
+    - key: simulate-what-if
+      name: Simulate what-if
+      function: simulateWhatIfAction
+      actionVerb: GET
+      description: |
+        For one Jira work item, simulates "what if" changes and returns the
+        release-confidence score before and after, the band before and after,
+        and the list of assumptions applied. Use it for "what would the score
+        be if we fixed X" — the numbers come from the same deterministic
+        engine as the panel, not a guess. Give at least one assumption.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, for example SHIP-12. Leave empty to use the work item open on screen.
+        resolveBlockers:
+          title: Blocker keys to resolve
+          type: string
+          required: false
+          description: Comma-separated issue keys of open blockers to pretend are resolved, for example "SHIP-40, SHIP-41".
+        resolveChildren:
+          title: Child issue keys to close
+          type: string
+          required: false
+          description: Comma-separated issue keys of child issues to pretend are Done, for example "SHIP-35, SHIP-36".
+        approvePRs:
+          title: Pull request ids to approve
+          type: string
+          required: false
+          description: Comma-separated pull request ids to pretend are approved, for example "pr-9".
+        fixChecks:
+          title: Pull request ids whose checks pass
+          type: string
+          required: false
+          description: Comma-separated pull request ids to pretend have passing checks, for example "pr-9".
+        linkDecisionPage:
+          title: Link a fresh decision page
+          type: boolean
+          required: false
+          description: Pretend a fresh Confluence decision page is linked.
+        addTestEvidence:
+          title: Add test evidence
+          type: boolean
+          required: false
+          description: Pretend test evidence (a Done QA child issue) is added.
   rovo:mcp:
     - key: shipcheck-mcp
       name: ShipCheck MCP
@@ -75,6 +122,7 @@ modules:
         - get-readiness
         - list-blockers
         - list-missing-context
+        - simulate-what-if
   function:
     - key: resolver
       handler: index.handler
@@ -84,6 +132,8 @@ modules:
       handler: index.listBlockersAction
     - key: listMissingContext
       handler: index.listMissingContextAction
+    - key: simulateWhatIfAction
+      handler: index.simulateWhatIfAction
 resources:
   - key: main
     path: static/shipcheck/build

@@ -4,10 +4,12 @@
 //   getReadiness        — full score + checklist for one issue key
 //   getProjectReadiness — scores for every epic in a project
 // Rovo actions (all GET, small payloads, never throw):
-//   getReadinessAction, listBlockersAction, listMissingContextAction
-// The same three actions are also exposed as MCP tools via rovo:mcp.
+//   getReadinessAction, listBlockersAction, listMissingContextAction,
+//   simulateWhatIfAction
+// The same four actions are also exposed as MCP tools via rovo:mcp.
 import Resolver from '@forge/resolver';
 import { collectReadiness, collectProjectReadiness } from './jira.js';
+import { simulateWhatIf } from './scoring.js';
 
 const resolver = new Resolver();
 
@@ -30,6 +32,9 @@ const keyOf = (payload) =>
 const contextOf = (payload) => ({
   cloudId: payload?.context?.cloudId || null,
   accountId: payload?.context?.accountId || null,
+  // Site base URL for deep links (panel passes it from view.getContext();
+  // Rovo/MCP calls do not carry it, so blocker URLs stay null there).
+  siteUrl: payload?.context?.siteUrl || null,
 });
 
 function compactReadiness(r) {
@@ -40,6 +45,7 @@ function compactReadiness(r) {
     status: r.issue.status,
     score: r.readiness.score,
     band: r.readiness.band,
+    gates: r.readiness.gates,
     source: r.source,
     topFindings: top,
     counts: r.readiness.counts,
@@ -98,5 +104,55 @@ export async function listMissingContextAction(payload) {
     };
   } catch (e) {
     return { error: `ShipCheck could not list missing context: ${String(e?.message || e).slice(0, 160)}` };
+  }
+}
+
+// Action inputs arrive as comma-separated strings (manifest-safe); Rovo and
+// MCP callers may also pass a plain array. Empty input -> [].
+const csvList = (v) =>
+  Array.isArray(v)
+    ? v.map((s) => String(s).trim()).filter(Boolean)
+    : String(v || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+export async function simulateWhatIfAction(payload) {
+  try {
+    const key = keyOf(payload);
+    if (!key) return { error: 'Which work item? Give me a key such as SHIP-12.' };
+    const assumptions = {
+      resolveBlockers: csvList(payload?.resolveBlockers),
+      resolveChildren: csvList(payload?.resolveChildren),
+      approvePRs: csvList(payload?.approvePRs),
+      fixChecks: csvList(payload?.fixChecks),
+      linkDecisionPage: payload?.linkDecisionPage === true,
+      addTestEvidence: payload?.addTestEvidence === true,
+    };
+    const hasAny =
+      assumptions.resolveBlockers.length > 0 ||
+      assumptions.resolveChildren.length > 0 ||
+      assumptions.approvePRs.length > 0 ||
+      assumptions.fixChecks.length > 0 ||
+      assumptions.linkDecisionPage ||
+      assumptions.addTestEvidence;
+    if (!hasAny) {
+      return {
+        error:
+          'Give me at least one assumption, e.g. resolveBlockers: "SHIP-40" or approvePRs: "pr-9". Keys must exist on the work item; unknown keys are ignored.',
+      };
+    }
+    const r = await collectReadiness(key, contextOf(payload));
+    if (!r.ok) return { error: r.error };
+    const sim = simulateWhatIf(r.input, assumptions);
+    return {
+      issueKey: r.issueKey,
+      summary: r.issue.summary,
+      status: r.issue.status,
+      source: r.source,
+      ...sim,
+    };
+  } catch (e) {
+    return { error: `ShipCheck could not simulate: ${String(e?.message || e).slice(0, 160)}` };
   }
 }

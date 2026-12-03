@@ -63,6 +63,17 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo }) {
         <span>{counts.openPullRequests ?? 0} open PRs</span>
         <span>{counts.linkedPages ?? 0} linked pages</span>
       </div>
+      {(readiness.gates || []).length > 0 ? (
+        <div className="gates">
+          {(readiness.gates || []).map((g) => (
+            <p key={g.id} className="gate">
+              <strong>⛔ NO-GO gate: {g.title}</strong>
+              <span>{g.detail}</span>
+              <span className="gate-note">The score is not the verdict while this gate is open.</span>
+            </p>
+          ))}
+        </div>
+      ) : null}
       {readiness.findings.length === 0 ? (
         <p className="all-clear">✓ Nothing blocking this release. All checks pass.</p>
       ) : (
@@ -93,13 +104,13 @@ export default function App() {
       const projectKey = ext.project?.key || ext.projectKey || ctx?.projectKey || null;
       const type = String(ext.type || '');
       if ((type.includes('projectPage') || !issueKey) && projectKey) {
-        const res = await invoke('getProjectReadiness', { projectKey, context: { cloudId: ctx?.cloudId || null } });
+        const res = await invoke('getProjectReadiness', { projectKey, context: { cloudId: ctx?.cloudId || null, siteUrl: ctx?.siteUrl || null } });
         if (!res.ok) throw new Error(res.error || 'Could not load project readiness.');
         setState({ mode: 'dashboard', projectKey, epics: res.epics });
         return;
       }
       if (!issueKey) throw new Error('No issue in context.');
-      const res = await invoke('getReadiness', { issueKey, context: { cloudId: ctx?.cloudId || null } });
+      const res = await invoke('getReadiness', { issueKey, context: { cloudId: ctx?.cloudId || null, siteUrl: ctx?.siteUrl || null } });
       if (!res.ok) throw new Error(res.error || 'Could not load readiness.');
       setState({ mode: 'live', issueKey, data: res });
     } catch (e) {

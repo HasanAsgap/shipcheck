@@ -1,7 +1,7 @@
 # ShipCheck — Deploy handoff (for whoever runs the deploy)
 
 For: AL (or whoever AL names to run the deploy).
-Status: MVP v1 code is done and verified locally (npm test 12/12, manifest validator 0 errors).
+Status 3 Des 2026: app deployed to production 29 Nov 2026 (run 46181963215) + installed on Jira and Confluence at aldyfitry67.atlassian.net; installation link exists (docs/DEVPOST-FINAL.md Field 11). This handoff now covers REDEPLOY after code changes + the remaining pre-submit checks.
 Deadline: submit on Devpost by 22 Dec 2026 12:00 PT = 23 Dec 03:00 WIB. Target: 18 Dec.
 
 Email rule (AL, 26 Nov 14:13 WIB): any NEW account/registration for this project uses
@@ -77,5 +77,9 @@ with linked issues, PRs and Confluence pages as described there.
 ## 7. Still after deploy
 
 - Video: public YouTube, under 5 minutes (script outline in README.md).
-- Devpost submit: draft text in `docs/DEVPOST-DRAFT.md` — Category: Apps for Software
-  Teams, Bonus: Best Teamwork Graph integration.
+  Current video 2:04 (mAbREqXRxfk) still needs the MCP re-cut (clip + remove
+  "Jira-only") — see docs/VIDEO-SCRIPT.md addendum.
+- Devpost submit: final text in docs/DEVPOST-FINAL.md (DEVPOST-DRAFT.md is
+  superseded) — Category: Apps for Software Teams, Bonus: **Best app with
+  Atlassian MCP** (decision 1 Dec 2026; TWG stays in the architecture but the
+  bonus slot is MCP).
