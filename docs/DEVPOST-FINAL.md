@@ -11,10 +11,15 @@
 > GAP 2 (source + LICENSE di root GitHub) SELESAI — root repo kini berisi
 > source lengkap (HEAD 3dd9103).
 > Juri ronde 2 (Gemini 4 Hydrogen, 3 Des 2026): 76/100 NO-GO (naik dari 60);
-> fix round 3 sedang jalan (manifest + sinkronisasi dokumen + tautan
-> instalasi + bukti TWG live). Deadline dikonfirmasi dari aturan resmi
-> 3 Des 2026: Submission Period tutup 22 Des 2026 12:00 PT = 23 Des 2026
-> 03:00 WIB.
+> fix round 3 SELESAI 3 Des 2026 ~20:55 WIB (PR #1 docs + PR #2 code
+> merged ke main, HEAD 85637a03, deploy run 47119206589 sukses; MCP
+> re-verifikasi 13:48 UTC: SHIP-1 39 Not ready, what-if 39 → 54, source
+> kini "twg+jira"; baca PR masih 401 — asUser lempar "Authentication
+> Required" di konteks MCP, asApp 401 — tapi panel kini menampilkan
+> "PRs unavailable" via prsUnknown, bukan 0 yang menyesatkan; laporan
+> hidden_files/CODEGEIST-3-FIX-20261203.md). Re-judge ronde 3 menunggu parent.
+> Deadline dikonfirmasi dari aturan resmi 3 Des 2026: Submission Period
+> tutup 22 Des 2026 12:00 PT = 23 Des 2026 03:00 WIB.
 > JANGAN submit sebelum re-judge 90+ dan video v3 dijadikan Public (lalu
 > update Field 10 bila URL berubah).
 
@@ -300,12 +305,14 @@ didukung verifikasi browser live 3/3.
   install penuh hanya bisa dites lewat browser dengan login AL):
   https://developer.atlassian.com/console/install/cc9d2c11-d724-4221-b7a9-6d7ff4a09686?signature=AYABeNeizvNcIAvIwTVD7tmsFXMAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucB8OwMalr%2F2HUuFX7rRsZ3dwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDLLbCjgr97r9t%2Fp3LgIBEIA7sG%2BiYgVLezvH%2F0BKZct5ilcPARXwH1oSdZMYMtahUGkLhUMM3j2AI8TQjRItvWplPC8tjODZnpSOSMsAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgH7IgIfmXL6tG7oSDGCDYCNAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQM%2BsUnXzQXKG3qNgUUAgEQgDsrGR7Pe3So%2ByTupI88qP2cLHlvnU6%2FCtgdQTVJDO4%2Fc%2FAx0RmMZ83sUtNdYmLULDBPnzf1p%2B6zGKJBgwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAZiEsZY1qHvkclMM%2FrhgF1MAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzgTvbO4Yjgq64MfdwCARCAO0hwGh%2F2jcdvHwc0KTu%2BCFPAg8Frd9Mh6gAHHreG6RQL1naiYQ6VZ3cOj5VTap5gJEeLAW0y0JdrXBn6AgAAAAAMAAAQAAAAAAAAAAAAAAAAADIWHLtr9%2F3borbF9dbRDev%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADILUcmtlrtsB3CrkivKU6Sbm%2B1I9ZjBp5yXDRbZXmyNi%2BLWrIo0VEeiogEwzdFTzobdG2y6XKRpT4sxlzkkfWhaJZ0%3D&product=jira
 - App ID: cc9d2c11-d724-4221-b7a9-6d7ff4a09686. Deployed to production
-  (HEAD 3dd9103, 3 Des 2026 — 5 deploy sukses: runs 47091194780,
-  47091996982, 47093006664, 47097364199, 47098859864; tes 33/33, validator manifest 0 error)
-  + installed on Jira and Confluence at aldyfitry67.atlassian.net
-  (Jira installation ID 0a05adf4-55bb-441c-b2f2-39a82475db77).
-  MCP live terverifikasi 3 Des 2026 18:20 WIB (SHIP-1: 39 Not ready,
-  what-if 39 → 54) — bukti: hidden_files/mcp-live-output-SHIP-1.json.
+  (HEAD 85637a03, 3 Des 2026 — 6 deploy sukses: runs 47091194780,
+  47091996982, 47093006664, 47097364199, 47098859864, 47119206589; tes 34/34,
+  validator manifest 0 error) + installed on Jira and Confluence at
+  aldyfitry67.atlassian.net (Jira installation ID 0a05adf4-55bb-441c-b2f2-39a82475db77).
+  MCP live terverifikasi 3 Des 2026 18:20 WIB dan re-verifikasi ronde 3
+  13:48 UTC (SHIP-1: 39 Not ready, what-if 39 → 54, source "twg+jira") —
+  bukti: hidden_files/mcp-live-output-SHIP-1.json dan
+  hidden_files/mcp-live-output-SHIP-1-round3.json.
 - Demo site: https://aldyfitry67.atlassian.net
 
 ## Verifikasi 1 Des 2026 (apa yang dicek, hasilnya)
@@ -315,16 +322,16 @@ didukung verifikasi browser live 3/3.
 | Aturan resmi Devpost Codegeist 2026 (`/rules`) | Dibaca. Video <5 mnt publik YouTube ✓; installation link wajib ✓; deskripsi + cara memenuhi syarat teknologi + testing instructions wajib ✓; kategori + bonus dipilih di form ✓; 1 Grand + 1 Bonus maks ✓; penjurian Stage One pass/fail lalu 5 kriteria @20% ✓; deadline 22 Des 12:00 PT = 23 Des 03:00 WIB ✓ |
 | Kategori | Apps for Software Teams — fit 9/10 (Neon XHigh, 1 Des) ✓ |
 | Bonus | MCP — keputusan 1 Des, menggantikan TWG ✓ (di draf ini) |
-| Repo GitHub | Publik, HEAD 3dd9103 (3 Des 2026, commit "router.navigate replaces target=_blank for deep links") ✓ — root kini berisi source lengkap: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓ (cek 3 Des via gh api; lokal identik dengan HEAD). GAP 2 SELESAI |
+| Repo GitHub | Publik, HEAD 85637a03 (3 Des 2026, commit "Deploy package: regenerate shipcheck-deploy-package.zip from HEAD 43e0fc7 (fix round 3)") ✓ — root kini berisi source lengkap: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓ (cek 3 Des via gh api; lokal identik dengan HEAD). GAP 2 SELESAI |
 | Lisensi | LICENSE (MIT, HASAN ASGAP) ada di root repo ✓ (1.068 byte, cek 3 Des via gh api) |
 | Video YouTube | Video lama hidup, publik, judul "ShipCheck — Release Confidence for Jira (Codegeist 2026)" ✓ TAPI: 2:04, mode Jira-only, Rovo/MCP dipotong, deskripsi masih klaim bonus TWG. Re-cut v3 2:45 SUDAH DIBUAT + di-upload Unlisted (https://www.youtube.com/watch?v=9QSVf3YrdCY, terverifikasi bisa diputar) — lihat Field 10 |
 | Video re-cut v3 | 2:45, 1920x1080, 13,3 MB, sha256 d1acd592… ✓ — klip MCP live 33 dtk (1:05–1:38), semua temuan juri soal video diperbaiki, penutup klip kini screenshot browser asli, diverifikasi ffprobe + 5 frame ✓ (laporan hidden_files/VIDEO-RECUT-V3-20261203.md). Masih Unlisted — jadikan Public hanya setelah re-judge 90+ |
 | Manifest `app:` tunggal | Juri ronde 2 mengklaim ada DUA blok top-level `app:` — TIDAK TERBUKTI: `grep -c '^app:'` = 1, parse YAML dengan deteksi duplikat kunci lolos, validator manifest 0 error, `forge lint` di CI hijau di semua 5 deploy 3 Des. Yang 34 adalah SHIP-27 (Billing migration), SHIP-12 = 86 Ready — tidak ada komentar "SHIP-12 34" di manifest (grep repo: 0 hasil) ✓ |
-| Juri ronde 2 | Gemini 4 Hydrogen Thinking High, 3 Des 2026 20:34 WIB: **76/100 NO-GO** (Tech 78, Design 76, Impact 80, Innovation 77, Presentation 69; naik dari 60). Peluang berbayar: kategori 15–25%, bonus MCP 35–45%. Estimasi juri: prioritas 1–4 selesai → 89–95. Fix round 3 sedang jalan |
+| Juri ronde 2 | Gemini 4 Hydrogen Thinking High, 3 Des 2026 20:34 WIB: **76/100 NO-GO** (Tech 78, Design 76, Impact 80, Innovation 77, Presentation 69; naik dari 60). Peluang berbayar: kategori 15–25%, bonus MCP 35–45%. Estimasi juri: prioritas 1–4 selesai → 89–95. Fix round 3 SELESAI (PR #1 + PR #2, deploy run 47119206589 sukses); re-judge ronde 3 menunggu parent |
 | Deadline submit | Dikonfirmasi dari aturan resmi https://codegeist2026.devpost.com/rules (dibaca 3 Des 2026 13:38 UTC): Submission Period tutup **Selasa 22 Des 2026 12:00 PT = 23 Des 2026 03:00 WIB** ✓. Juri ronde 2 menyebut "22 Des 2026" — itu tanggal PT-nya, instan yang sama, bukan deadline berbeda. Judging 5 Jan–3 Feb 2027; pemenang ~15 Feb 2027 |
 | Bukti visual live | 3 screenshot Jira live (PDF) 3 Des 18:30 WIB ✓ — panel SHIP-1 (39 Not ready + banner NO-GO), issue SHIP-5, papan SHIP (Backlog 4, Done 1) — goal hidden_files/jira-live-f1-ship1-panel.pdf, jira-live-f2-ship5.pdf, jira-live-f3-ship-board.pdf ✓ |
 | Installation link | Tautan Field 11 diverifikasi ulang 3 Des 2026 13:40 UTC: mengarah ke halaman login Atlassian ("Log in to continue"), bukan 404/mati; signature masih diterima ✓. Install penuh belum dites ulang — parent tes lewat browser dengan login AL. |
-| App deploy | Production, HEAD 3dd9103, 3 Des 2026 (5 deploy sukses) ✓ + MCP live terverifikasi 18:20 WIB (4/4 tool, SHIP-1 39) ✓ |
+| App deploy | Production, HEAD 85637a03, 3 Des 2026 (6 deploy sukses) ✓ + MCP live terverifikasi 18:20 WIB dan re-verifikasi ronde 3 13:48 UTC (4/4 tool, SHIP-1 39, what-if 39 → 54, source "twg+jira") ✓. PR read: asUser lempar "Authentication Required" di konteks MCP, asApp 401 — panel kini laporkan "PRs unavailable" (prsUnknown) bukan 0 ✓ |
 | Manifest `rovo:mcp` | Ada: key `shipcheck-mcp`, 4 tool (get-readiness, list-blockers, list-missing-context, simulate-what-if) ✓ + modul `rovo:skill` baru (skills/shipcheck-readiness/) ✓. Response shape diverifikasi LIVE via MCP client 3 Des 18:20 WIB ✓ |
 | MCP live (SHIP-1) | 4/4 tool mengembalikan JSON asli 3 Des 18:20 WIB ✓ — get-readiness 39 Not ready + gate SHIP-5; what-if 39 → 54 (+15); list-blockers 1 blocker; list-missing-context 4 temuan ✓. Catatan jujur: PR tak terbaca (dev-status 401), TWG tak baca comments/goals (Authentication Required) — batas scope token ✓ |
 | Nama/email | HASAN ASGAP / aldyfitry67@gmail.com di semua field ✓. Tidak ada FITHRIYAH / masaldie71@gmail.com di draf ini ✓ |
