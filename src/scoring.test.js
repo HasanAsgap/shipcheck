@@ -441,3 +441,85 @@ test('flags unknown PR reads instead of reporting zero PRs', () => {
   const legacy = computeReadiness(base);
   assert.equal(legacy.counts.prsUnknown, false);
 });
+
+test('remote-link PRs are counted but never deducted (state UNKNOWN)', () => {
+  const base = {
+    now: NOW,
+    issue: baseIssue,
+    children: [child('SHIP-2'), testChild()],
+    blockers: [],
+    pages: [page()],
+    assigneeLoad: [],
+    comments: [],
+  };
+  const remote = {
+    id: 'remote-link:https://github.com/HasanAsgap/shipcheck/pull/1',
+    title: 'Fix round 3 (docs)',
+    state: 'UNKNOWN',
+    approved: false,
+    checksFailed: false,
+    url: 'https://github.com/HasanAsgap/shipcheck/pull/1',
+    source: 'remote-link',
+  };
+  // A linked PR with unknown review state costs NOTHING — the score stays 100.
+  const r = computeReadiness({ ...base, pullRequests: [remote], prsUnknown: true });
+  assert.equal(r.score, 100);
+  assert.equal(r.counts.openPullRequests, 1);
+  assert.equal(r.counts.prsFromRemoteLinks, 1);
+  assert.equal(r.counts.prsUnknown, true);
+  const f = r.findings.find((x) => x.id === 'pr-remote-link');
+  assert.ok(f);
+  assert.equal(f.severity, 'low');
+  assert.match(f.title, /review status unknown/);
+  // The same PR via dev-status (state OPEN, unapproved) DOES deduct 8.
+  const judged = computeReadiness({
+    ...base,
+    pullRequests: [{ ...remote, state: 'OPEN', source: undefined }],
+    prsUnknown: false,
+  });
+  assert.equal(judged.score, 92);
+  assert.equal(judged.counts.prsFromRemoteLinks, 0);
+  assert.equal(judged.findings.some((x) => x.id === 'pr-remote-link'), false);
+});
+
+test('custom weights and bands change the score and the band', () => {
+  const base = {
+    now: NOW,
+    issue: baseIssue,
+    children: [child('SHIP-2'), testChild()],
+    blockers: [{ key: 'SHIP-90', summary: 'blocked', status: 'To Do', priority: 'High', url: null }],
+    pullRequests: [],
+    pages: [page()],
+    assigneeLoad: [],
+    comments: [],
+  };
+  // Default: 1 blocker = -15 -> 85. The open-blocker gate caps the band at
+  // 'At risk' even though 85 >= 80 (gates, not vibes).
+  const dflt = computeReadiness(base);
+  assert.equal(dflt.score, 85);
+  assert.equal(dflt.band, 'At risk');
+  // Lighter blocker weight: -5 -> 95. The gate still caps the band.
+  const light = computeReadiness(base, { ...WEIGHTS, blockerEach: 5 });
+  assert.equal(light.score, 95);
+  assert.equal(light.band, 'At risk');
+  // Bands matter when no gate is open: 2 unapproved PRs -> 84.
+  const prBase = { ...base, blockers: [], pullRequests: [1, 2].map((i) => ({ id: `${i}`, title: `PR ${i}`, state: 'OPEN', approved: false, checksFailed: false })) };
+  const prDefault = computeReadiness(prBase);
+  assert.equal(prDefault.score, 84);
+  assert.equal(prDefault.band, 'Ready');
+  const strict = computeReadiness(prBase, WEIGHTS, { readyAt: 90, atRiskAt: 60 });
+  assert.equal(strict.score, 84);
+  assert.equal(strict.band, 'At risk');
+  // simulateWhatIf threads the same weights/bands through.
+  const sim = simulateWhatIf(
+    { ...base, blockers: [{ key: 'SHIP-90', summary: 'blocked', status: 'To Do', priority: 'High', url: null }] },
+    { resolveBlockers: ['SHIP-90'] },
+    { ...WEIGHTS, blockerEach: 5 },
+    { readyAt: 90, atRiskAt: 60 },
+  );
+  assert.equal(sim.before.score, 95);
+  assert.equal(sim.before.band, 'At risk'); // gate caps Ready
+  assert.equal(sim.after.score, 100);
+  assert.equal(sim.after.band, 'Ready'); // gate clears
+  assert.equal(sim.delta, 5);
+});

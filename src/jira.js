@@ -23,6 +23,8 @@ const route = forgeApi.route;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
 import { computeReadiness } from './scoring.js';
 import { recordSnapshot } from './history.js';
+import { getProjectConfig } from './config.js';
+import { parsePrSignalsFromRemoteLinks } from './prs.js';
 import { issueUrl } from './urls.js';
 import { assigneeLoadFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
 
@@ -118,7 +120,7 @@ async function fetchBlockers(issue, notes, siteUrl) {
     .map((l) => toBlocker(l, siteUrl));
 }
 
-async function fetchPullRequests(issueId, notes) {
+async function fetchPullRequests(issueId, issueKey, notes) {
   // dev-status 401 asApp (verified 3 Des 2026, panel + MCP alike): the
   // endpoint needs user context on this site, so try the viewing user
   // first (they hold the "View Development Tools" permission) and fall
@@ -148,14 +150,31 @@ async function fetchPullRequests(issueId, notes) {
           approved: pr.reviewers?.some((rv) => rv.approved) || pr.approved === true,
           checksFailed: pr.overallState === 'FAILED' || pr.status === 'FAILED',
           url: pr.url || null,
+          source: 'dev-status',
         })),
       };
     } catch (e) {
       statuses.push(`${who} threw: ${String(e?.message || e).slice(0, 60)}`);
     }
   }
-  notes.push(`Pull requests could not be read (dev-status ${statuses.join(', ') || 'unreachable'}).`);
-  return { failed: true, list: [] };
+  // G2 layer C (fix round 4): dev-status failed — fall back to the issue's
+  // remote links. A parsed link proves a PR exists and is linked; its
+  // review state is UNKNOWN (see src/prs.js) and the engine never deducts
+  // for it. Needs only read:jira-work, which the app already has.
+  let remoteSignals = [];
+  try {
+    const res = await api.asApp().requestJira(route`/rest/api/3/issue/${encodeURIComponent(issueKey)}/remotelink`);
+    if (res.ok) remoteSignals = parsePrSignalsFromRemoteLinks(await res.json());
+  } catch {
+    // Remote links unreadable too — the note below still explains the state.
+  }
+  notes.push(
+    `Pull requests could not be read (dev-status ${statuses.join(', ') || 'unreachable'}).` +
+      (remoteSignals.length > 0
+        ? ` ${remoteSignals.length} PR link(s) found on the issue — review status unknown.`
+        : ' Install GitHub for Jira to verify PRs automatically.'),
+  );
+  return { failed: true, list: remoteSignals };
 }
 
 function confluencePageIdFromUrl(url) {
@@ -235,9 +254,15 @@ export async function collectReadiness(issueKey, context = {}) {
   const issueJson = fetched.issue;
   const f = issueJson.fields || {};
 
+  // Per-project scoring config (G4): weights + band thresholds from KVS.
+  // Falls back to defaults when unset or when KVS is unavailable (storage:app
+  // scope not yet consented — see src/config.js). Never breaks scoring.
+  const projectKey = String(f.project?.key || key.split('-')[0] || '').trim().toUpperCase();
+  const projectConfig = await getProjectConfig(projectKey);
+
   const [children, prResult, pages] = await Promise.all([
     fetchChildren(key, notes),
-    fetchPullRequests(issueJson.id, notes),
+    fetchPullRequests(issueJson.id, key, notes),
     fetchLinkedPages(issueJson, notes),
   ]);
   const pullRequests = prResult.list;
@@ -291,7 +316,7 @@ export async function collectReadiness(issueKey, context = {}) {
     comments,
     notes,
   };
-  const readiness = computeReadiness(input);
+  const readiness = computeReadiness(input, projectConfig.weights, projectConfig.bands);
   // Best-effort score history (KVS). Never throws; a KVS failure must not
   // break the score, so recordSnapshot swallows its own errors.
   await recordSnapshot(key, readiness);
@@ -305,6 +330,7 @@ export async function collectReadiness(issueKey, context = {}) {
     blockers: blockers.length,
     prs: pullRequests.length,
     pages: pages.length,
+    configCustomized: projectConfig.customized === true,
   });
   return {
     ok: true,
@@ -316,6 +342,15 @@ export async function collectReadiness(issueKey, context = {}) {
     input,
     source: twgOk ? 'twg+jira' : 'jira-only',
     goals,
+    // The project scoring config actually applied (weights + bands). The
+    // panel uses it for the what-if preview so the preview matches the
+    // server score; the dashboard uses it for the settings form.
+    config: {
+      projectKey,
+      weights: projectConfig.weights,
+      bands: projectConfig.bands,
+      customized: projectConfig.customized === true,
+    },
   };
 }
 

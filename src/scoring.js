@@ -29,6 +29,20 @@ export const WEIGHTS = {
   dueSoonDays: 3,
 };
 
+export const DEFAULT_BANDS = { readyAt: 80, atRiskAt: 50 };
+
+// Weights a project admin may tune per project (see src/config.js). Only
+// these are tunable — caps and day-counts stay at defaults so a bad config
+// cannot zero the score or disable a whole rule family by accident.
+export const TUNABLE_WEIGHTS = [
+  'blockerEach',
+  'openChildrenRatioMax',
+  'prUnapprovedEach',
+  'dueOverdue',
+  'noDecisionPage',
+  'noTestEvidence',
+];
+
 const DONE_NAMES = new Set(['done', 'closed', 'resolved', 'complete', 'completed']);
 
 export function isDone(status) {
@@ -47,9 +61,9 @@ function daysBetween(a, b) {
   return (new Date(b) - new Date(a)) / (1000 * 60 * 60 * 24);
 }
 
-function bandOf(score) {
-  if (score >= 80) return 'Ready';
-  if (score >= 50) return 'At risk';
+function bandOf(score, bands = DEFAULT_BANDS) {
+  if (score >= bands.readyAt) return 'Ready';
+  if (score >= bands.atRiskAt) return 'At risk';
   return 'Not ready';
 }
 
@@ -79,8 +93,8 @@ function hasTestEvidence(children, pages) {
  * @param {Array}  input.notes [string] — e.g. "Teamwork Graph unavailable"
  * @param {string} [input.now] — ISO date override (tests / determinism)
  */
-export function computeReadiness(input) {
-  const w = WEIGHTS;
+export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS) {
+  const w = weights;
   const now = input.now ? new Date(input.now) : new Date();
   const issue = input.issue || {};
   const children = Array.isArray(input.children) ? input.children : [];
@@ -139,7 +153,14 @@ export function computeReadiness(input) {
   }
 
   // 3. Pull requests: unapproved + failing checks.
-  const openPRs = pullRequests.filter((pr) => String(pr.state || '').toUpperCase() !== 'MERGED' && String(pr.state || '').toUpperCase() !== 'DECLINED');
+  // Only dev-status PRs are judged here. Remote-link PRs (source
+  // 'remote-link', state 'UNKNOWN') prove a PR exists but say nothing
+  // about review state — deducting for them as "unapproved" would punish
+  // the score for evidence we cannot see (gap-hunt G2/G5, fix round 4).
+  // They are counted below and surfaced as an informational finding.
+  const remoteLinkPRs = pullRequests.filter((pr) => pr.source === 'remote-link');
+  const judgedPRs = pullRequests.filter((pr) => pr.source !== 'remote-link');
+  const openPRs = judgedPRs.filter((pr) => String(pr.state || '').toUpperCase() !== 'MERGED' && String(pr.state || '').toUpperCase() !== 'DECLINED');
   const unapproved = openPRs.filter((pr) => !pr.approved);
   const failed = openPRs.filter((pr) => pr.checksFailed);
   let prDeduction = 0;
@@ -154,6 +175,16 @@ export function computeReadiness(input) {
       detail: openPRs.slice(0, 3).map((pr) => pr.title || pr.id).join(' | '),
       url: openPRs[0]?.url || null,
       action: 'Get reviews on the open PRs and fix failing checks.',
+    });
+  }
+  if (remoteLinkPRs.length > 0) {
+    findings.push({
+      id: 'pr-remote-link',
+      severity: 'low',
+      title: `${remoteLinkPRs.length} pull request${remoteLinkPRs.length > 1 ? 's' : ''} linked from the issue — review status unknown`,
+      detail: remoteLinkPRs.slice(0, 3).map((pr) => pr.title || pr.id).join(' | '),
+      url: remoteLinkPRs[0]?.url || null,
+      action: 'Install GitHub for Jira so review status is verified automatically.',
     });
   }
 
@@ -298,7 +329,7 @@ export function computeReadiness(input) {
       blockers: shown.map((b) => ({ key: b.key, summary: b.summary || '', url: b.url || null })),
     });
   }
-  let band = bandOf(score);
+  let band = bandOf(score, bands);
   if (gates.some((g) => g.id === 'critical-blocker')) band = 'Not ready';
   else if (gates.length > 0 && band === 'Ready') band = 'At risk';
 
@@ -312,9 +343,15 @@ export function computeReadiness(input) {
       children: children.length,
       openChildren: openChildren.length,
       openBlockers: openBlockers.length,
-      openPullRequests: openPRs.length,
-      // True when the PR source could not be read at all (dev-status
-      // failed): openPullRequests 0 then means "unknown", not "none".
+      // All non-merged PRs, including remote-link signals (state UNKNOWN).
+      openPullRequests: pullRequests.filter(
+        (pr) => !['MERGED', 'DECLINED'].includes(String(pr.state || '').toUpperCase()),
+      ).length,
+      // How many of the counted PRs come from remote links (review state
+      // unknown) rather than dev-status. 0 in the common case.
+      prsFromRemoteLinks: remoteLinkPRs.length,
+      // True when the dev-status read failed: 0 open PRs then means
+      // "unknown", not "none".
       prsUnknown: input.prsUnknown === true,
       linkedPages: pages.length,
     },
@@ -334,8 +371,8 @@ export function computeReadiness(input) {
 // }
 // Unknown keys are ignored (never listed as applied). The caller's input is
 // never mutated.
-export function simulateWhatIf(input, assumptions = {}) {
-  const before = computeReadiness(input);
+export function simulateWhatIf(input, assumptions = {}, weights = WEIGHTS, bands = DEFAULT_BANDS) {
+  const before = computeReadiness(input, weights, bands);
   const next = JSON.parse(JSON.stringify(input));
   const applied = [];
   const list = (v) => (Array.isArray(v) ? v : []).map((s) => String(s).trim()).filter(Boolean);
@@ -393,7 +430,7 @@ export function simulateWhatIf(input, assumptions = {}) {
     applied.push('Add test evidence');
   }
 
-  const after = computeReadiness(next);
+  const after = computeReadiness(next, weights, bands);
   return {
     before: { score: before.score, band: before.band, gates: before.gates },
     after: { score: after.score, band: after.band, gates: after.gates },

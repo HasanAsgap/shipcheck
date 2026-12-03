@@ -17,13 +17,14 @@ const manifest = yamlLoad(readFileSync(new URL('../manifest.yml', import.meta.ur
 const moduleSrc = {
   index: readFileSync(new URL('../src/index.js', import.meta.url), 'utf8'),
   actions: readFileSync(new URL('../src/actions.js', import.meta.url), 'utf8'),
+  trigger: readFileSync(new URL('../src/trigger.js', import.meta.url), 'utf8'),
 };
 
 check(manifest.modules && typeof manifest.modules === 'object', 'modules missing');
 check(manifest.permissions?.scopes?.length > 0, 'permissions.scopes missing');
 check(manifest.app?.runtime?.name, 'app.runtime.name missing');
 
-const KNOWN_MODULES = new Set(['jira:issuePanel', 'jira:projectPage', 'rovo:agent', 'action', 'rovo:mcp', 'rovo:skill', 'function']);
+const KNOWN_MODULES = new Set(['jira:issuePanel', 'jira:projectPage', 'rovo:agent', 'action', 'rovo:mcp', 'rovo:skill', 'function', 'trigger']);
 for (const key of Object.keys(manifest.modules || {})) {
   check(KNOWN_MODULES.has(key), `unknown module type: ${key}`);
 }

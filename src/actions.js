@@ -132,7 +132,9 @@ export async function simulateWhatIfAction(payload) {
     }
     const r = await collectReadiness(key, contextOf(payload));
     if (!r.ok) return { error: r.error };
-    const sim = simulateWhatIf(r.input, assumptions);
+    // Same project weights/bands as the server score — the preview must
+    // match what the panel shows, not the defaults.
+    const sim = simulateWhatIf(r.input, assumptions, r.config?.weights, r.config?.bands);
     return {
       issueKey: r.issueKey,
       summary: r.issue.summary,

@@ -3,6 +3,8 @@
 // Resolvers (Custom UI, via @forge/resolver):
 //   getReadiness        — full score + checklist for one issue key
 //   getProjectReadiness — scores for every epic in a project
+//   getScoreHistory     — score trend snapshots for one issue key
+//   getProjectConfig / saveProjectConfig — per-project scoring config (G4)
 // Rovo agent actions live in src/actions.js (NOT here) — see its header for
 // why. The same four actions are exposed as MCP tools via rovo:mcp.
 
@@ -21,6 +23,7 @@
 import { makeResolver } from '@forge/resolver';
 import { collectReadiness, collectProjectReadiness } from './jira.js';
 import { getHistory } from './history.js';
+import { getProjectConfig, saveProjectConfig } from './config.js';
 
 export const handler = makeResolver({
   getReadiness: async ({ payload }) => {
@@ -36,5 +39,19 @@ export const handler = makeResolver({
     if (!issueKey) return { ok: false, error: 'Which work item? Give me a key such as SHIP-12.' };
     const history = await getHistory(issueKey);
     return { ok: true, issueKey, history };
+  },
+  // Per-project scoring config (G4, fix round 4). Values are validated +
+  // clamped server-side; saving never throws. Requires the storage:app
+  // scope (G1) — without it, reads return defaults and saves report ok:false.
+  getProjectConfig: async ({ payload }) => {
+    const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
+    if (!projectKey) return { ok: false, error: 'Which project? Give me a key such as SHIP.' };
+    const config = await getProjectConfig(projectKey);
+    return { ok: true, projectKey, config };
+  },
+  saveProjectConfig: async ({ payload }) => {
+    const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
+    if (!projectKey) return { ok: false, error: 'Which project? Give me a key such as SHIP.' };
+    return saveProjectConfig(projectKey, payload?.config || {});
   },
 });
