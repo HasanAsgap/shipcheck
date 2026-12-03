@@ -312,7 +312,7 @@ Development was AI-assisted (Muse). Kiro was not used to build ShipCheck.
 ## Field 10 — Video
 
 ```
-https://youtu.be/MadgTqi0WCE
+https://youtu.be/LVPi6N74Zko
 ```
 
 Status 4 Des 2026: the link above is video v4 (3:15, Unlisted) — it stays
@@ -371,7 +371,7 @@ ini ditampilkan verbatim di klip terminal).
 | Bonus | Best app with Atlassian MCP ✓ (slot bonus dipakai untuk MCP; integrasi Teamwork Graph tetap ada di aplikasi) |
 | Repo GitHub | Publik ✓ — root berisi source lengkap: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓. Deployed build deploy package HEAD bec18a20, code HEAD e700ceaa |
 | Lisensi | LICENSE (MIT, HASAN ASGAP) ada di root repo ✓ (1.068 byte) |
-| Video YouTube | Video v4 Unlisted: https://youtu.be/MadgTqi0WCE (3:15) — masih link submission sampai v5 di-upload. Video v3 2:45 Unlisted: https://www.youtube.com/watch?v=9QSVf3YrdCY. Video v5 2:57 SELESAI sebagai file lokal (sha256 af0b747f…63eee) — BELUM di-upload; parent yang upload + jadikan Public + ganti Field 10 |
+| Video YouTube | Video v5 PUBLIC: https://youtu.be/LVPi6N74Zko (2:57, 4 Des 2026) — link submission. Video v4 Unlisted: https://youtu.be/MadgTqi0WCE (3:15). Video v3 2:45 Unlisted: https://www.youtube.com/watch?v=9QSVf3YrdCY |
 | Video re-cut v5 | 2:57 (176,50 dtk), 1920x1080, 13,7 MB, sha256 af0b747f8da90af2b70d9ef7e001e7265a0e086b5cc716475202e5467ae63eee ✓ — head-to-head 33 dtk DIPOTONG; buka dengan masalah + bukti live SHIP-1; klip MCP 46 dtk adalah REKAMAN sesi terminal nyata (pty, 4 Des 2026); segmen fixture dipindah setelah demo live; narasi baru seg-mcp-v5 (43,92 dtk) + seg-how-v5 (32,64 dtk), suara sama. Diverifikasi ffprobe + 9 frame (t=5/20/40/55/70/90/115/140/165) + audio volumedetect (mean −28,0 dB, max −2,5 dB) — laporan hidden_files/VIDEO-RECUT-V5-20261204.md |
 | MCP live (SHIP-1) | 4 Des 2026 post-deploy: 4/4 tool, isError false; get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", prsUnknown false, linkedPages 1, prsFromRemoteLinks 0; list-blockers full contract (SHIP-5, Backlog, Highest, real URL); what-if SHIP-5 49 → 64 (+15), gate cleared. Bukti: docs/evidence/mcp-live-output-SHIP-1-round8.json + docs/evidence/mcp-terminal-session-round8.txt |
 | Manifest `app:` tunggal | `grep -c '^app:'` = 1, parse YAML dengan deteksi duplikat kunci lolos, validator manifest 0 error, `forge lint` di CI hijau ✓ |
