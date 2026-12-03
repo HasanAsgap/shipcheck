@@ -1,22 +1,17 @@
 # ShipCheck — Devpost submission FINAL (Codegeist 2026)
 
-> Status 4 Des 2026: numbers + examples synced to the LIVE baseline
-> (SHIP-1, score 49, what-if 49 → 64) and deploy package HEAD bec18a20
-> (deploy run 47217679091, 21/21 steps green; unit tests 97/97).
-> Draf lama `DEVPOST-DRAFT.md` sudah tidak berlaku — bonus diganti dari
-> Teamwork Graph ke Atlassian MCP (rekomendasi juri Neon XHigh, 1 Des 2026,
-> lihat `hidden_files/codegeist-category-recommendation-20261201.md`).
-> Deadline dikonfirmasi dari aturan resmi 3 Des 2026: Submission Period
-> tutup 22 Des 2026 12:00 PT = 23 Des 2026 03:00 WIB.
-> JANGAN submit sebelum re-judge dan video v5 dijadikan Public
-> (lalu update Field 10 bila URL berubah). Keputusan submit: peluang
-> juara vs 3 besar (target 99–100%, AL 4 Des 04:20 WIB) — verdict juri
-> hanya alat ukur, bukan penentu (AL 4 Des 03:18 WIB).
+> Status 4 Dec 2026: numbers and examples synced to the LIVE baseline
+> (SHIP-1, score 49, what-if 49 → 64) and deploy package HEAD f1941aa9
+> (deploy run 47227177596, 21/21 steps green; unit tests 115/115).
+> The older `DEVPOST-DRAFT.md` is superseded — the bonus claimed is
+> Atlassian MCP, not Teamwork Graph.
+> Deadline confirmed from the official rules: the Submission Period
+> closes 22 Dec 2026 12:00 PT = 23 Dec 2026 03:00 WIB.
 
 - Submitter: **HASAN ASGAP**
 - Email / Devpost account: **aldyfitry67@gmail.com** (Devpost username `hasan-asgap`)
-- Deadline: **22 Des 2026 12:00 PT = 23 Des 2026 03:00 WIB**
-- Internal target: 18 Des 2026
+- Deadline: **22 Dec 2026 12:00 PT = 23 Dec 2026 03:00 WIB**
+- Internal target: 18 Dec 2026
 
 ## Field 1 — Title
 
@@ -42,11 +37,11 @@ Apps for Software Teams
 Best app with Atlassian MCP
 ```
 
-Satu submission hanya bisa menang satu Grand Prize + satu Bonus Prize
-(aturan resmi §8). Bonus TWG TIDAK diklaim — integrasi Teamwork Graph
-tetap ada di aplikasi dan dijelaskan di arsitektur, tapi slot bonus
-dipakai untuk MCP, di mana ShipCheck mengekspos 100% mesin skornya
-(4 tool) dan pool pesaingnya lebih sempit.
+One submission can win at most one Grand Prize + one Bonus Prize
+(official rules §8). The TWG bonus is NOT claimed — the Teamwork Graph
+integration stays in the app and is described in the architecture, but the
+bonus slot is used for MCP, where ShipCheck exposes 100% of its scoring
+engine (4 tools) and the competitor pool is narrower.
 
 ## Field 5 — Description (paste ke Devpost)
 
@@ -72,9 +67,9 @@ How it scores against the judging rubric — one line of evidence per criterion:
   live proof; live demo project + labelled fixtures; skill.md + rovo:skill
   so a third-party agent can try the tools in 2 minutes.
 
-Live on the demo site, SHIP-1 scores 49 (Not ready) — real Jira data, verified 3 Des 2026 via MCP and panel (see Field 8) and re-verified 4 Des 2026 via MCP (post-deploy run, identity "user"). The live panel shows the critical-blocker gate naming SHIP-5 plus four findings (open blocker, due date passed, 2 of 3 children open, no test evidence). PR #1 is linked and MERGED (merged_at 2026-12-03T13:43:08Z), read live from the GitHub API — a merged PR is never deducted. The bundled demo data shows the other end of the scale — SHIP-12 scores 86 (Ready), SHIP-27 scores 34 (Not ready) — clearly labelled DEMO DATA in the video and computed by the same engine.
+Live on the demo site, SHIP-1 scores 49 (Not ready) — real Jira data, verified 3 Dec 2026 via MCP and panel (see Field 8) and re-verified 4 Dec 2026 via MCP (post-deploy run, identity "user"). The live panel shows the critical-blocker gate naming SHIP-5 plus four findings (open blocker, due date passed, 2 of 3 children open, no test evidence). PR #1 is linked and MERGED (merged_at 2026-12-03T13:43:08Z), read live from the GitHub API — a merged PR is never deducted. The bundled demo data shows the other end of the scale — SHIP-12 scores 86 (Ready), SHIP-27 scores 34 (Not ready) — clearly labelled DEMO DATA in the video and computed by the same engine.
 
-Known limits, stated plainly: the Jira dev-status read for pull requests returns 401 for Forge tokens on every site — proven, not guessed: the Forge product-REST reference says only /rest/api/3 paths are supported, and dev-status is not one; the GitHub org was connected 4 Des 2026 and the 401 persisted; the same endpoint with the site-owner token answers 200 (diagnose-pr run 47196265113). So ShipCheck no longer calls dev-status at all: it reads PRs live from the GitHub API instead (src/github.js), using the remote link already on the issue — a PR it cannot read is shown with review state UNVERIFIED and never deducted, never invented as 0. The video v5 clip is a recording of a real terminal session (4 Dec 2026) showing the live baseline (49, what-if 49 → 64); its closing panel stills are real browser captures from 3 Des 2026 — score, gate and findings identical, only the small footnote note line predates the current note text (the current note reads "1 PR(s) read live from the GitHub API." and is shown verbatim in the terminal clip). ShipCheck is deliberately NOT listed on the Atlassian Marketplace: the installation link below installs this exact build, so judges test the code in this repo, not a frozen store listing.
+Known limits, stated plainly: the Jira dev-status read for pull requests returns 401 for Forge tokens on every site — proven, not guessed: the Forge product-REST reference says only /rest/api/3 paths are supported, and dev-status is not one; the GitHub org was connected 4 Dec 2026 and the 401 persisted; the same endpoint with the site-owner token answers 200 (diagnose-pr run 47196265113). So ShipCheck no longer calls dev-status at all: it reads PRs live from the GitHub API instead (src/github.js), using the remote link already on the issue — a PR it cannot read is shown with review state UNVERIFIED and never deducted, never invented as 0. The video v5 clip is a recording of a real terminal session (4 Dec 2026) showing the live baseline (49, what-if 49 → 64); its closing panel stills are real browser captures from 3 Dec 2026 — score, gate and findings identical, only the small footnote note line predates the current note text (the current note reads "1 PR(s) read live from the GitHub API." and is shown verbatim in the terminal clip). ShipCheck is deliberately NOT listed on the Atlassian Marketplace: the installation link below installs this exact build, so judges test the code in this repo, not a frozen store listing.
 ```
 
 ## Field 6 — How it meets the technology requirement
@@ -127,7 +122,7 @@ PATH A — Jira panel (works on any Jira site, no paid plan needed):
    on any site: it returns 401 for Forge tokens (proven — see
    docs/JUDGES.md §6). If the GitHub read fails, the linked PR is shown
    with review state UNVERIFIED and the score never deducts for a PR it
-   cannot verify. On the demo site the GitHub org IS connected (4 Des
+   cannot verify. On the demo site the GitHub org IS connected (4 Dec
    02:42 WIB) and PR #1 is linked from SHIP-1 — it is read live
    (merged → never deducted, score stays 49). See
    docs/JUDGES.md §6 for the exact live re-test with an open PR
@@ -201,10 +196,10 @@ Tools (all GET, read-only, no writes):
   source (Teamwork Graph + Jira, or Jira-only).
 - list-blockers { issueKey } — open "is blocked by" issues with the full
   contract: key, summary, status, priority and a real Jira deep link
-  (verified live 4 Des 2026: SHIP-5, Backlog, Highest,
+  (verified live 4 Dec 2026: SHIP-5, Backlog, Highest,
   https://aldyfitry67.atlassian.net/browse/SHIP-5). In the Jira panel the
   blocker key is also a clickable link that navigates to the blocker
-  issue, verified live 3 Des 18:48 WIB: SHIP-5 in the NO-GO banner, in
+  issue, verified live 3 Dec 18:48 WIB: SHIP-5 in the NO-GO banner, in
   the finding row, and "Open evidence" all open /browse/SHIP-5).
 - list-missing-context { issueKey } — unapproved/failing PRs, stale or
   missing Confluence pages, no test evidence, overloaded assignees,
@@ -216,9 +211,9 @@ Tools (all GET, read-only, no writes):
   the simulation is computed, not guessed.
 
 Example — get-readiness {"issueKey": "SHIP-1"} returns (exact output,
-verified LIVE 4 Des 2026 via MCP client against the demo site
+verified LIVE 4 Dec 2026 via MCP client against the demo site
 aldyfitry67.atlassian.net — full output in
-docs/evidence/mcp-live-output-SHIP-1-round8.json):
+docs/evidence/mcp-live-output-SHIP-1-round9.json):
 {
   "issueKey": "SHIP-1",
   "summary": "Payment provider sandbox migration",
@@ -254,7 +249,7 @@ docs/evidence/mcp-live-output-SHIP-1-round8.json):
     "1 PR(s) read live from the GitHub API."
   ]
 }
-Live state 4 Des 2026: the decision page is linked
+Live state 4 Dec 2026: the decision page is linked
 (linkedPages 1) and PR #1 is MERGED (merged_at 2026-12-03T13:43:08Z) —
 read live from the GitHub API, so prsUnknown is false and there is no PR
 finding. The 39-state run (pre-link, linkedPages 0, prsUnknown true,
@@ -263,7 +258,7 @@ verbatim in docs/evidence/ for history. Teamwork Graph reads succeed
 (the queries return genuinely empty results for SHIP-1: no comments, no
 goals yet). The score itself is computed from live Jira data. (Earlier drafts
 of this example showed hand-written finding strings and fixture numbers —
-those did not match the real output and were corrected 3 Des 2026.)
+those did not match the real output and were corrected 3 Dec 2026.)
 The GitHub-API read (src/github.js): PRs are read live
 from api.github.com via the issue's remote link (open → OPEN, merged →
 MERGED, closed → DECLINED) and deducted like dev-status PRs (18/8/0). A
@@ -274,13 +269,13 @@ when a project has customised them (Release Dashboard → Project scoring
 settings); on SHIP-1 the defaults apply.
 
 Example — simulate-what-if {"issueKey": "SHIP-1", "resolveBlockers":
-"SHIP-5"} returns (verified live the same way, 4 Des 2026, and
+"SHIP-5"} returns (verified live the same way, 4 Dec 2026, and
 against the live panel + scoring engine): before { score: 49, band:
 "Not ready", gates: [critical-blocker] }, after { score: 64, band:
 "At risk", gates: [] }, delta +15, applied ["Resolve blocker SHIP-5"].
 
 Example — list-blockers {"issueKey": "SHIP-1"} returns (verified live
-the same way, 4 Des 2026): { "issueKey": "SHIP-1", "score": 49,
+the same way, 4 Dec 2026): { "issueKey": "SHIP-1", "score": 49,
 "band": "Not ready", "openBlockerCount": 1, "blockers": [{ "key":
 "SHIP-5", "summary": "Payment provider sandbox down", "status":
 "Backlog", "priority": "Highest", "url":
@@ -315,69 +310,75 @@ Development was AI-assisted (Muse). Kiro was not used to build ShipCheck.
 https://youtu.be/LVPi6N74Zko
 ```
 
-Status 4 Des 2026: the link above is video v4 (3:15, Unlisted) — it stays
-the submission link until v5 is uploaded. Re-cut v5 SELESAI —
-files/shipcheck-demo-recut-v5.mp4, 2:57 (176,50 dtk), 1920x1080,
-13,7 MB, sha256 af0b747f8da90af2b70d9ef7e001e7265a0e086b5cc716475202e5467ae63eee
-(laporan: hidden_files/VIDEO-RECUT-V5-20261204.md). v5 cuts the 33 s
-head-to-head opening, opens with the problem + live SHIP-1 proof, moves
+Status 4 Dec 2026: the link above is video v5, Public on YouTube
+(2:57, https://youtu.be/LVPi6N74Zko). It is the submission video.
+Local file: shipcheck-demo-recut-v5.mp4, 2:57 (176.50 s), 1920x1080,
+13.7 MB, sha256 af0b747f8da90af2b70d9ef7e001e7265a0e086b5cc716475202e5467ae63eee.
+v5 cuts the 33 s head-to-head opening, opens with the problem + live SHIP-1 proof, moves
 the SHIP-12/SHIP-27 fixture segment after the live demo, and replaces the
 static terminal frames with a REAL recorded terminal session (pty capture
-4 Dec 2026, 14,0 s of live MCP calls; frames are screen-buffer snapshots).
-Diverifikasi ffprobe + 9 frame (t=5/20/40/55/70/90/115/140/165) + audio
-volumedetect (mean −28,0 dB, max −2,5 dB). Video v5 BELUM di-upload ke
-YouTube — parent yang upload + pasang deskripsi
-(hidden_files/YOUTUBE-V3-DESCRIPTION.md, sesuaikan ke v5).
-WAJIB sebelum submit: jadikan video v5 Public (aturan resmi §4: video
-"must be uploaded to and made publicly visible on YouTube") dan ganti link
-di atas dengan URL v5; perbarui deskripsi YouTube: bonus "Best app with
-Atlassian MCP" + tautan instalasi (lihat hidden_files/YOUTUBE-V3-DESCRIPTION.md).
-JANGAN jadikan v4 Public — v5 yang menggantikannya.
-Catatan jujur: frame terminal v5 adalah snapshot dari sesi terminal
-nyata yang direkam (bukan render JSON) — teks + tata letak verbatim dari
-screen buffer pty; warna ditambahkan renderer. Klik deep link ditunjukkan
-sebagai still sebelum/sesudah (bukan gerakan kursor), didukung verifikasi
-browser live 3/3. Stills panel di penutup klip adalah tangkapan browser
-asli 3 Des 2026 — skor/gate/temuan identik dengan live saat ini, hanya
-baris footnote note yang mendahului teks note saat ini (teks note saat
-ini ditampilkan verbatim di klip terminal).
+4 Dec 2026, 14.0 s of live MCP calls; frames are screen-buffer snapshots).
+Verified with ffprobe + 9 frames (t=5/20/40/55/70/90/115/140/165) + audio
+volumedetect (mean −28.0 dB, max −2.5 dB). Video v4 (3:15) is superseded
+and stays Unlisted at https://youtu.be/MadgTqi0WCE.
+Honest note: the v5 terminal frames are snapshots from a real recorded
+terminal session (not JSON renders) — text + layout verbatim from the
+pty screen buffer; color added by the renderer. Deep-link clicks are shown
+as before/after stills (not cursor movement), backed by live browser
+verification 3/3. The closing panel stills are real browser captures from
+3 Dec 2026 — score, gate and findings identical to live now, only the
+small footnote note line predates the current note text (the current note
+reads "1 PR(s) read live from the GitHub API." and is shown verbatim in
+the terminal clip).
 
 ## Field 11 — Links
 
 - Source (public): https://github.com/HasanAsgap/shipcheck
-- Installation link (Sharing with anyone, product Jira; didapat 29 Nov 2026
-  15:35 WIB; terverifikasi 1 Des 2026 mengarah ke halaman login Atlassian —
-  install penuh hanya bisa dites lewat browser dengan login AL):
+- Installation link (Sharing with anyone, product Jira; obtained 29 Nov 2026
+  15:35 WIB; re-verified 1 Dec 2026 — resolves to the Atlassian login page;
+  a full install can only be tested in a browser with a logged-in account):
   https://developer.atlassian.com/console/install/cc9d2c11-d724-4221-b7a9-6d7ff4a09686?signature=AYABeNeizvNcIAvIwTVD7tmsFXMAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucB8OwMalr%2F2HUuFX7rRsZ3dwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDLLbCjgr97r9t%2Fp3LgIBEIA7sG%2BiYgVLezvH%2F0BKZct5ilcPARXwH1oSdZMYMtahUGkLhUMM3j2AI8TQjRItvWplPC8tjODZnpSOSMsAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgH7IgIfmXL6tG7oSDGCDYCNAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQM%2BsUnXzQXKG3qNgUUAgEQgDsrGR7Pe3So%2ByTupI88qP2cLHlvnU6%2FCtgdQTVJDO4%2Fc%2FAx0RmMZ83sUtNdYmLULDBPnzf1p%2B6zGKJBgwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAZiEsZY1qHvkclMM%2FrhgF1MAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzgTvbO4Yjgq64MfdwCARCAO0hwGh%2F2jcdvHwc0KTu%2BCFPAg8Frd9Mh6gAHHreG6RQL1naiYQ6VZ3cOj5VTap5gJEeLAW0y0JdrXBn6AgAAAAAMAAAQAAAAAAAAAAAAAAAAADIWHLtr9%2F3borbF9dbRDev%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADILUcmtlrtsB3CrkivKU6Sbm%2B1I9ZjBp5yXDRbZXmyNi%2BLWrIo0VEeiogEwzdFTzobdG2y6XKRpT4sxlzkkfWhaJZ0%3D&product=jira
 - App ID: cc9d2c11-d724-4221-b7a9-6d7ff4a09686. Deployed to production
-  (deploy package HEAD bec18a20, 4 Des 2026, deploy run 47217679091,
-  21/21 steps green; tests 97/97, validator manifest 0 error) +
+  (deploy package HEAD f1941aa9, 4 Dec 2026, deploy run 47227177596,
+  21/21 steps green; tests 115/115, validator manifest 0 error) +
   installed on Jira and Confluence at
   aldyfitry67.atlassian.net (Jira installation ID
   0a05adf4-55bb-441c-b2f2-39a82475db77).
-  Code HEAD e700ceaa (main, 4 Des 2026; deploy run 47217679091 sukses).
-  MCP live re-verified 4 Des 2026 post-deploy (SHIP-1: 49 Not ready,
-  what-if 49 → 64, identity "user", source "twg+jira") — bukti:
-  docs/evidence/mcp-live-output-SHIP-1-round8.json +
-  docs/evidence/mcp-terminal-session-round8.txt.
+  Code HEAD 04af617d (main, 4 Dec 2026; deploy run 47227177596 succeeded).
+  App ID reconciliation (4 Dec 2026): this is the only app id in the repo.
+  It matches manifest.yml (`app.id`,
+  ari:cloud:ecosystem::app/cc9d2c11-d724-4221-b7a9-6d7ff4a09686), the
+  installation link path above, and the live MCP endpoint
+  (https://mcp.atlassian.com/forge/cc9d2c11-d724-4221-b7a9-6d7ff4a09686 —
+  verified live 4 Dec 2026: SHIP-1 49, identity "user"). A previous review
+  suggested a second id (cc9d2c11-4724-4221-87d9-6f77f4a08661); that id
+  appears nowhere in this repo or its workspace — it was a misread. `forge
+  deploy` deploys the id from manifest.yml, so the deployed app and the
+  install link are the same app.
+  MCP live re-verified 4 Dec 2026 post-deploy (SHIP-1: 49 Not ready,
+  what-if 49 → 64, identity "user", source "twg+jira") — evidence:
+  docs/evidence/mcp-live-output-SHIP-1-round9.json +
+  docs/evidence/mcp-whatif-SHIP-5-round9.json (the round-8 terminal
+  transcript behind the v5 video clip is
+  docs/evidence/mcp-terminal-session-round8.txt).
 - Demo site: https://aldyfitry67.atlassian.net
 
 ## Verifikasi (apa yang dicek, hasilnya)
 
 | Item | Hasil |
 |---|---|
-| Aturan resmi Devpost Codegeist 2026 (`/rules`) | Dibaca. Video <5 mnt publik YouTube ✓; installation link wajib ✓; deskripsi + cara memenuhi syarat teknologi + testing instructions wajib ✓; kategori + bonus dipilih di form ✓; 1 Grand + 1 Bonus maks ✓; penjurian Stage One pass/fail lalu 5 kriteria @20% ✓; deadline 22 Des 12:00 PT = 23 Des 03:00 WIB ✓ |
+| Official Devpost Codegeist 2026 rules (`/rules`) | Read. Video <5 min public YouTube ✓; installation link required ✓; description + technology-requirement explanation + testing instructions required ✓; category + bonus chosen in the form ✓; 1 Grand + 1 Bonus max ✓; Stage One pass/fail then 5 criteria @20% ✓; deadline 22 Dec 12:00 PT = 23 Dec 03:00 WIB ✓ |
 | Kategori | Apps for Software Teams ✓ |
 | Bonus | Best app with Atlassian MCP ✓ (slot bonus dipakai untuk MCP; integrasi Teamwork Graph tetap ada di aplikasi) |
-| Repo GitHub | Publik ✓ — root berisi source lengkap: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓. Deployed build deploy package HEAD bec18a20, code HEAD e700ceaa |
-| Lisensi | LICENSE (MIT, HASAN ASGAP) ada di root repo ✓ (1.068 byte) |
-| Video YouTube | Video v5 PUBLIC: https://youtu.be/LVPi6N74Zko (2:57, 4 Des 2026) — link submission. Video v4 Unlisted: https://youtu.be/MadgTqi0WCE (3:15). Video v3 2:45 Unlisted: https://www.youtube.com/watch?v=9QSVf3YrdCY |
-| Video re-cut v5 | 2:57 (176,50 dtk), 1920x1080, 13,7 MB, sha256 af0b747f8da90af2b70d9ef7e001e7265a0e086b5cc716475202e5467ae63eee ✓ — head-to-head 33 dtk DIPOTONG; buka dengan masalah + bukti live SHIP-1; klip MCP 46 dtk adalah REKAMAN sesi terminal nyata (pty, 4 Des 2026); segmen fixture dipindah setelah demo live; narasi baru seg-mcp-v5 (43,92 dtk) + seg-how-v5 (32,64 dtk), suara sama. Diverifikasi ffprobe + 9 frame (t=5/20/40/55/70/90/115/140/165) + audio volumedetect (mean −28,0 dB, max −2,5 dB) — laporan hidden_files/VIDEO-RECUT-V5-20261204.md |
-| MCP live (SHIP-1) | 4 Des 2026 post-deploy: 4/4 tool, isError false; get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", prsUnknown false, linkedPages 1, prsFromRemoteLinks 0; list-blockers full contract (SHIP-5, Backlog, Highest, real URL); what-if SHIP-5 49 → 64 (+15), gate cleared. Bukti: docs/evidence/mcp-live-output-SHIP-1-round8.json + docs/evidence/mcp-terminal-session-round8.txt |
-| Manifest `app:` tunggal | `grep -c '^app:'` = 1, parse YAML dengan deteksi duplikat kunci lolos, validator manifest 0 error, `forge lint` di CI hijau ✓ |
-| Deadline submit | Dikonfirmasi dari aturan resmi https://codegeist2026.devpost.com/rules (dibaca 3 Des 2026 13:38 UTC): Submission Period tutup **Selasa 22 Des 2026 12:00 PT = 23 Des 2026 03:00 WIB** ✓. Judging 5 Jan–3 Feb 2027; pemenang ~15 Feb 2027 |
-| Bukti visual live | 3 screenshot Jira live (PDF) 3 Des 18:30 WIB ✓ — panel SHIP-1 (39 Not ready + banner NO-GO), issue SHIP-5, papan SHIP (Backlog 4, Done 1) — goal hidden_files/jira-live-f1-ship1-panel.pdf, jira-live-f2-ship5.pdf, jira-live-f3-ship-board.pdf ✓. Tambahan 3 Des 18:48–18:49 WIB: panel SHIP-1 (39) + halaman SHIP-5 sesudah klik — hidden_files/jira-live-v3-f1-ship1-panel-postfix.pdf, jira-live-v3-f2-ship5-after-click.pdf ✓. Panel live 3 Des 22:46 WIB: skor 49, TrendPanel 39 → 49, graf dependensi + klik node, kartu ProjectSettings, what-if pre-link 39-era — diverifikasi browser 5/5 ✓ |
-| Installation link | Tautan Field 11 diverifikasi ulang 3 Des 2026 13:40 UTC: mengarah ke halaman login Atlassian ("Log in to continue"), bukan 404/mati; signature masih diterima ✓. Install penuh belum dites ulang — parent tes lewat browser dengan login AL. |
-| App deploy | Production, deploy package HEAD bec18a20, 4 Des 2026 (deploy run 47217679091, 21/21 langkah hijau) ✓ + MCP live terverifikasi post-deploy (4/4 tool, SHIP-1 49, what-if 49 → 64, identity "user") ✓. Unit tests 97/97 di CI (run 47217355469) dan di fresh clone main HEAD e700ceaa ✓. PR #1 MERGED, dibaca live via GitHub API (tidak pernah dideduksi) ✓ |
-| Manifest `rovo:mcp` | Ada: key `shipcheck-mcp`, 4 tool (get-readiness, list-blockers, list-missing-context, simulate-what-if) ✓ + modul `rovo:skill` (skills/shipcheck-readiness/) ✓ + modul `jira:workflowValidator` (shipcheck-ship-gate, warn/block, fail-open) ✓. Response shape diverifikasi LIVE via MCP client 4 Des 2026 ✓ |
-| Nama/email | HASAN ASGAP / aldyfitry67@gmail.com di semua field ✓. Tidak ada FITHRIYAH / masaldie71@gmail.com di draf ini ✓ |
+| GitHub repo | Public ✓ — root holds the full source: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓. Deployed build deploy package HEAD f1941aa9, code HEAD 04af617d |
+| License | LICENSE (MIT, HASAN ASGAP) in the repo root ✓ (1,068 bytes) |
+| YouTube video | Video v5 PUBLIC: https://youtu.be/LVPi6N74Zko (2:57, 4 Dec 2026) — the submission link. Video v4 Unlisted: https://youtu.be/MadgTqi0WCE (3:15). Video v3 2:45 Unlisted: https://www.youtube.com/watch?v=9QSVf3YrdCY |
+| Video re-cut v5 | 2:57 (176.50 s), 1920x1080, 13.7 MB, sha256 af0b747f8da90af2b70d9ef7e001e7265a0e086b5cc716475202e5467ae63eee ✓ — 33 s head-to-head CUT; opens with the problem + live SHIP-1 proof; 46 s MCP clip is a RECORDING of a real terminal session (pty, 4 Dec 2026); fixture segment moved after the live demo; new narration seg-mcp-v5 (43.92 s) + seg-how-v5 (32.64 s), same voice. Verified ffprobe + 9 frames (t=5/20/40/55/70/90/115/140/165) + audio volumedetect (mean −28.0 dB, max −2.5 dB) |
+| MCP live (SHIP-1) | 4 Dec 2026 post-deploy: 4/4 tools, isError false; get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", prsUnknown false, linkedPages 1, prsFromRemoteLinks 0; list-blockers full contract (SHIP-5, Backlog, Highest, real URL); what-if SHIP-5 49 → 64 (+15), gate cleared. Evidence: docs/evidence/mcp-live-output-SHIP-1-round9.json + docs/evidence/mcp-whatif-SHIP-5-round9.json |
+| Manifest `app:` single | `grep -c '^app:'` = 1, YAML parse with duplicate-key detection passes, manifest validator 0 errors, `forge lint` green in CI ✓ |
+| Submit deadline | Confirmed from the official rules https://codegeist2026.devpost.com/rules (read 3 Dec 2026 13:38 UTC): Submission Period closes **Tuesday 22 Dec 2026 12:00 PT = 23 Dec 2026 03:00 WIB** ✓. Judging 5 Jan–3 Feb 2027; winners ~15 Feb 2027 |
+| Live visual evidence | 3 live Jira screenshots (PDF) 3 Dec 18:30 WIB ✓ — SHIP-1 panel (39 Not ready + NO-GO banner), SHIP-5 issue, SHIP board (Backlog 4, Done 1). Additional 3 Dec 18:48–18:49 WIB: SHIP-1 panel (39) + SHIP-5 page after click ✓. Live panel 3 Dec 22:46 WIB: score 49, TrendPanel 39 → 49, dependency graph + node clicks, ProjectSettings card, what-if pre-link 39-era — browser-verified 5/5 ✓. (Screenshots live in the project workspace, not in this repo.) |
+| Installation link | Field 11 link re-verified 3 Dec 2026 13:40 UTC: resolves to the Atlassian login page ("Log in to continue"), not a 404/dead link; signature still accepted ✓. Full install not yet re-tested in a browser session. |
+| App deploy | Production, deploy package HEAD f1941aa9, 4 Dec 2026 (deploy run 47227177596, 21/21 steps green) ✓ + MCP live verified post-deploy (4/4 tools, SHIP-1 49, what-if 49 → 64, identity "user") ✓. Unit tests 115/115 in CI (run 47226963001) and in a fresh clone of main HEAD f1941aa9 ✓. PR #1 MERGED, read live via the GitHub API (never deducted) ✓ |
+| Manifest `rovo:mcp` | Present: key `shipcheck-mcp`, 4 tools (get-readiness, list-blockers, list-missing-context, simulate-what-if) ✓ + `rovo:skill` module (skills/shipcheck-readiness/) ✓ + `jira:workflowValidator` module (shipcheck-ship-gate, warn/block, fail-open) ✓. Response shape verified LIVE via the MCP client 4 Dec 2026 ✓ |
+| Name/email | HASAN ASGAP / aldyfitry67@gmail.com in every field ✓. No FITHRIYAH / masaldie71@gmail.com in this draft ✓ |
