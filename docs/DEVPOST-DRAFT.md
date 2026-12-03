@@ -40,9 +40,11 @@ same data model, opposite answers, each with evidence you can click into.
 
 Built on Atlassian Forge (manifest.yml, Custom UI, Node.js 24 runtime). Integrates
 with Jira (jira:issuePanel, jira:projectPage), Confluence (decision pages),
-Bitbucket (pull-request status via Jira dev-status), Teamwork Graph (curated
+Teamwork Graph (curated
 GraphQL reads: issues, statuses, comments, users, pages, projects, teams, goals)
-and Rovo (rovo:agent + 3 rovo:action functions, exposed again via rovo:mcp).
+and Rovo (rovo:agent + 4 rovo:action functions, exposed again via rovo:mcp).
+Pull requests are read live from the GitHub API (Jira dev-status is never
+called — it 401s for every Forge token).
 
 ## Testing instructions (for judges)
 

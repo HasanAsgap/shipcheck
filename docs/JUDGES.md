@@ -8,13 +8,11 @@ for the panel or MCP (Rovo chat needs a paid plan).
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** deploy package HEAD 476e9f0e (fix round 7),
-  deploy run 47209292069 (4 Des 2026, 21/21 steps green) —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47209292069 — unit
-  tests 67/67 in CI (run 47196145654). Fix round 7 is LIVE. This head
-  (fix round 7) also carries src/trigger.test.js + src/urls.js, which a
-  fresh clone of the previous HEAD (c8a2ba20) was missing (it ran 66/66)
-  — a clean clone of this head runs the full 67.
+- **Deployed build:** deploy package HEAD bec18a20,
+  deploy run 47217679091 (4 Des 2026, 21/21 steps green) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/47217679091 — unit
+  tests 97/97 in CI (run 47217355469) and 97/97 in a fresh clone of main
+  HEAD e700ceaa.
 - **Repo:** https://github.com/HasanAsgap/shipcheck (public, MIT)
 - Scopes include `storage:app` (score history + project settings in Forge
   KVS). An org admin approves the scopes once after install/upgrade
@@ -49,7 +47,7 @@ provider sandbox migration"):
   lands") was linked on 3 Des 2026.
 - **What-if:** checking "Resolve blocker SHIP-5" shows 49 Not ready → 64
   At risk (+15), "Hard gate clears" — observed live in the browser at
-  the 49 baseline (verification round 6, 3 Des 2026) and re-confirmed
+  the 49 baseline (3 Des 2026) and re-confirmed
   against the live scoring engine and the MCP tool (4 Des 2026).
 - **Deep links:** clicking SHIP-5 in the NO-GO banner, in the finding row,
   or "Open evidence" navigates the same Jira tab to /browse/SHIP-5
@@ -83,10 +81,16 @@ provider sandbox migration"):
    third-party agents is in the repo root.
 2. `get-readiness {"issueKey": "SHIP-1"}` — expect score 49, band Not
    ready, gate critical-blocker naming SHIP-5, source "twg+jira" (or
-   "jira-only" if Teamwork Graph is unavailable — same score either way).
-3. `list-blockers` — expect 1 blocker (SHIP-5). `list-missing-context` —
-   expect the overdue due date, the two open children, the missing test
-   evidence (the decision page is linked now, so that finding is gone).
+   "jira-only" if Teamwork Graph is unavailable — same score either way),
+   and `identity: "user"` (the read runs as you, permission-filtered).
+3. `list-blockers` — expect 1 blocker with the full contract: key SHIP-5,
+   summary "Payment provider sandbox down", status Backlog, priority
+   Highest, and a real deep link
+   (https://aldyfitry67.atlassian.net/browse/SHIP-5).
+   `list-missing-context` — expect the overdue due date, the two open
+   children, the missing test evidence (the decision page is linked now,
+   so that finding is gone), each with a next action and a real link
+   (no `url: null` anywhere).
 4. `simulate-what-if {"issueKey": "SHIP-1", "resolveBlockers": "SHIP-5"}`
    — expect before 49 (Not ready), after 64 (At risk), delta +15, gate
    cleared.
@@ -101,9 +105,9 @@ without anyone opening the panel. Five events are subscribed (manifest.yml
 `avi:jira:commented:issue` (a comment created or edited),
 `avi:jira:assigned:issue` (assignee changed) and
 `avi:jira:created:issuelink` / `avi:jira:deleted:issuelink` (a link created
-or deleted). The handler logs `drift-trigger-received` on entry (fix round
-6) — look for that line FIRST: if it is absent, the event was never
-delivered by the platform, which is not a handler bug.
+or deleted). The handler logs `drift-trigger-received` on entry — look
+for that line FIRST: if it is absent, the event was never delivered by
+the platform, which is not a handler bug.
 
 **Field change (the reliable stimulus — use a REAL scoring field):**
 
@@ -122,8 +126,8 @@ delivered by the platform, which is not a handler bug.
 5. Optionally revert the due date afterwards (another trigger event —
    expect the same three lines again).
 
-Do NOT use a label as the stimulus: the round-5 verification added the
-label `shipcheck-verify` to SHIP-2 and produced NO `updated:issue`
+Do NOT use a label as the stimulus: adding the label
+`shipcheck-verify` to SHIP-2 produced NO `updated:issue`
 invocation in the Forge logs within 1 hour (only the `commented:issue`
 invocation at 19:59:30 UTC; confirmed again by diagnose-logs run
 47196271677). The events reference says `updated:issue` fires "when any
@@ -141,7 +145,7 @@ above settles it with a field the engine actually scores.
    (score 49, source "jira-only"). No new TrendPanel point is expected
    (score unchanged at 49) — the log lines are the proof.
 
-**Assignment (new in round 6):**
+**Assignment:**
 
 1. Assign SHIP-2 to yourself (or change its assignee).
 2. Wait at least 5 minutes.
@@ -152,7 +156,7 @@ above settles it with a field the engine actually scores.
    unless the assigned event is subscribed too. Unassign afterwards to
    restore the demo data.
 
-**Link create/delete (new in round 6):**
+**Link create/delete:**
 
 1. Link SHIP-2 to SHIP-3 with link type "relates to" (NOT "is blocked
    by" — a blocker link would change SHIP-1's score; "relates to"
@@ -169,12 +173,12 @@ above settles it with a field the engine actually scores.
    fire NO Forge event at all (JRACLOUD-96013) — a known platform gap;
    the panel re-reads remote links on every load instead.
 
-**Why this matters:** the round-4 verification used a comment as the
+**Why this matters:** an early verification used a comment as the
 stimulus for `updated:issue` — but on Jira Cloud, comments do NOT fire
 `updated:issue` (comments were removed from issue_updated; the Atlassian
 Forge events reference lists `avi:jira:commented:issue` as the separate
 comment event). The trigger code was not at fault; the test was. The
-comment event (added fix round 5) closes the gap.
+comment event closes the gap.
 
 ## 6. PR test (GitHub API read — dev-status 401 is permanent)
 
@@ -196,7 +200,7 @@ PR #1's title/branch do not mention SHIP-1 — dev-status was never going
 to feed PR #1 anyway.)
 
 So the app no longer uses dev-status at all. It reads PRs live from the
-GitHub API (`src/github.js`, G2 layer D, fix round 6) using the remote
+GitHub API (`src/github.js`, G2 layer D) using the remote
 link already on the issue:
 
 1. Open SHIP-1 in the panel. PR #1 is linked from the issue and is
@@ -221,41 +225,46 @@ link already on the issue:
    shared quota is dry — a PR that cannot be read stays remote-link
    UNKNOWN and is NEVER deducted (counts.prsFromRemoteLinks: 0 on the
    demo site, because PR #1 reads cleanly as MERGED).
-4. Since the round-6 deploy (run 47197796236), the panel reads PR #1
-   live via the GitHub API (state MERGED, never deducted). The
-   remote-link fallback (review state unverified, never deducted) remains only
-   for a PR the API cannot read.
+4. The panel reads PR #1 live via the GitHub API (state MERGED, never
+   deducted). The remote-link fallback (review state unverified, never
+   deducted) remains only for a PR the API cannot read.
 
 ## 7. What is deliberately NOT claimed
 
-- **No fake PRs.** If dev-status fails, the panel says "PRs unavailable"
-  (counts.prsUnknown: true) instead of reporting 0 PRs. A remote-link PR
-  is always labelled UNKNOWN.
+- **No fake PRs.** If a linked PR cannot be verified, it is shown with
+  review state UNVERIFIED (`counts.prsUnknown: true`) instead of being
+  reported as 0 PRs. A remote-link PR is always labelled UNKNOWN.
 - **No LLM in the score.** The score is a deterministic formula
-  (src/scoring.js, 67 unit tests). $0 LLM cost — no model is invoked
+  (src/scoring.js, 97 unit tests). $0 LLM cost — no model is invoked
   anywhere in the scoring path.
 - **Demo data is labelled.** SHIP-12 (86) / SHIP-27 (34) are bundled
   fixtures, shown only via "View demo data" or the seeder, clearly labelled
   DEMO DATA. The live SHIP-1 numbers (49 / 49 → 64) are real Jira data.
-- **Video v4 is 49-era.** The v4 clip (0:00–0:33) opens head-to-head
-  against the frozen rivals, then shows the live panel at 49 and the
-  MCP at 49 / what-if 49 → 64, all recorded 4 Des 2026. (File, duration
-  and sha256: see docs/DEVPOST-FINAL.md Field 10.)
+- **Video v5 is 49-era.** The v5 clip opens with the problem, then shows
+  a recorded live terminal session on SHIP-1 (49 Not ready, list-blockers
+  full contract, what-if 49 → 64) closing on real browser screenshots of
+  the live panel at 49, all recorded 4 Des 2026. (File, duration
+  and sha256: see docs/DEVPOST-FINAL.md Field 10.) The closing panel
+  stills are real browser captures from 3 Des 2026 — score, gate and
+  findings identical to live, only the small footnote note line predates
+  the current note text (shown verbatim in the terminal clip).
 - **Not on the Marketplace.** ShipCheck is deliberately NOT listed on the
   Atlassian Marketplace: the installation link installs this exact build,
   so judges test the code in this repo, not a frozen store listing.
 
 ## 8. Audit map — every file the judge should read
 
-The round-6 judge read only 8 URLs. If time is short, read these first —
+If time is short, read these first —
 they are the whole engine, the panel, and the proof. Base:
 https://github.com/HasanAsgap/shipcheck/blob/main/
 
 Core (read in this order):
 - `src/scoring.js` — the deterministic score formula + weights + bands
   (the 49 and the 49 → 64 live here).
-- `src/actions.js` — panel actions + `makeResolver` (the MCP 500 root
-  cause, fix round 2) + the what-if engine.
+- `src/actions.js` — panel actions + `makeResolver` + the what-if engine.
+- `src/validator.js` + `src/riskcache.js` — the ship-gate
+  workflowValidator (warn/block per project, add-only risk cache,
+  fail-open) — see §9 for how to verify it live.
 - `src/trigger.js` — drift-trigger handler: `issueIdsFromEvent`,
   subscribed events (`updated` / `commented` / `assigned` /
   `created:issuelink` / `deleted:issuelink`), `drift-trigger-received`
@@ -264,25 +273,83 @@ Core (read in this order):
   open → OPEN, merged → MERGED, closed → DECLINED; approval + check
   deductions 18/8/0.
 - `src/index.js` — Forge entry: panel, dashboard, trigger, MCP tool
-  registration.
-- `src/jira.js` / `src/prs.js` — Jira reads (Teamwork Graph + REST) and
-  the PR fallback chain (dev-status → remote link → GitHub API).
+  registration. Admin gates live here: `saveProjectConfig` needs a
+  project admin, `saveGithubPat` / `clearGithubPat` need a site admin.
+- `src/jira.js` / `src/prs.js` — Jira reads (Teamwork Graph + REST,
+  asUser first) and the PR fallback chain (remote link → GitHub API;
+  dev-status is never called).
 - `manifest.yml` — modules, scopes (`storage:app`), trigger
-  subscriptions, MCP exposure, egress (`inScopeEUD: false`).
+  subscriptions, MCP exposure, egress (`inScopeEUD: false`), and the
+  `jira:workflowValidator` module (`shipcheck-ship-gate`,
+  company-managed + team-managed).
 - `static/shipcheck/src/App.jsx` — the panel + dashboard UI (gauge,
   NO-GO banner, findings, what-if, dependency graph, TrendPanel,
   "GitHub PR read" card, Project scoring settings).
 
 Proof (all live, all dated):
-- `docs/evidence/mcp-live-output-SHIP-1-round7.json` — fresh era-49 MCP
-  transcripts (get-readiness + list-blockers + list-missing-context +
-  simulate-what-if), run 4 Des 2026 04:16 WIB (2026-12-03 21:16 UTC).
-- `docs/evidence/mcp-terminal-transcript-v4-round7.txt` and
-  `mcp-terminal-transcript-v4-whatif-ship5-round7.txt` — the same run as
-  terminal transcripts (verbatim values).
-- `docs/evidence/` (older files) — round-4 snapshot (score 39, pre-link):
-  kept for history, labelled 39-era in docs/evidence/README.md.
+- `docs/evidence/mcp-live-output-SHIP-1-round8.json` — fresh post-deploy
+  MCP run (get-readiness + list-blockers + list-missing-context +
+  simulate-what-if + what-if resolving SHIP-5), 4 Des 2026:
+  SHIP-1 49 Not ready, identity "user", list-blockers full contract,
+  what-if 49 → 64 (+15), gate cleared.
+- `docs/evidence/mcp-terminal-session-round8.txt` — the same run as a
+  verbatim terminal transcript, plus the recorded pty session behind
+  the v5 video clip (14.0 s, exit 0).
+- `docs/evidence/` (older files) — round-4 snapshot (score 39, pre-link)
+  and round-7 snapshot (score 49, 4 Des 04:16 WIB): kept for history,
+  labelled by era in docs/evidence/README.md.
 - `docs/DEVPOST-FINAL.md` — the submission text (Fields 1–11) + the
   verification table with every live check and its date.
 - `README.md` — install, live numbers, Known limits (one version).
 - `skill.md` — the third-party-agent skill for the MCP tools.
+
+## 9. Ship-gate validator verification (jira:workflowValidator)
+
+The manifest registers a `jira:workflowValidator` module
+(`shipcheck-ship-gate`, function `validateShipTransition`,
+`projectTypes: ['company-managed', 'team-managed']`). It enforces the
+ship gate at the transition itself: in **block** mode it refuses the move
+to Done while a Highest/Critical blocker is open. Default mode is
+**warn** (never blocks). The mode lives in the Jira project property
+`shipcheck-ship-gate` — set it with your own Jira API token (a project
+admin sets it; the app itself has no `write:jira-work` scope and cannot
+write the property).
+
+**How it enforces without a write scope:** the validator has no user, so
+it cannot read live blockers the way the panel does. Instead it enforces
+an add-only risk cache in Forge KVS (`src/riskcache.js`): every readiness
+computation records the open Highest/Critical blockers it found, and a
+blocker leaves the cache only on positive evidence of Done. The validator
+only CONFIRMS cached keys against the issue's live links — confirmation
+can only remove risk, never add it or leak another project's data.
+Entries expire after 24 h. Any failure — no cached risk, stale cache,
+mode unreadable, confirmation failed — fails OPEN: the transition goes
+through and the validator logs `ship-gate-fail-open`.
+
+**Steps (on your own clean site, company-managed project; team-managed
+also supported):**
+
+1. Install the app, seed the demo project (§3), and open SHIP-1 in the
+   panel once — this records SHIP-5 (Highest, open) in the risk cache.
+   (Without this step there is no cached risk and the validator correctly
+   lets everything through.)
+2. Default mode is warn: move SHIP-1 to Done — the transition goes
+   through. In the Forge logs look for `ship-gate-decision` with
+   `decision: "warn"` (or `"allow"` if the cache had not recorded yet).
+3. Set block mode (your own token):
+   `curl -u you@example.com:YOUR_API_TOKEN -X PUT https://YOUR_SITE.atlassian.net/rest/api/3/project/SHIP/properties/shipcheck-ship-gate -H 'Content-Type: application/json' -d '{"mode":"block"}'`
+   (a bare string `"block"` works too). Verify with a GET on the same URL.
+4. Try to move SHIP-1 to Done again — the transition is REFUSED, and the
+   error names the blocker (SHIP-5, "Payment provider sandbox down") and
+   how to proceed (resolve the blocker, or set the mode back to warn).
+5. Set the mode back to warn (`{"mode":"warn"}`) or delete the property —
+   the transition goes through again.
+6. Off mode (`{"mode":"off"}`) disables the gate entirely (the validator
+   still logs its decision).
+
+**What the validator cannot do (honest limits):** it only knows blockers
+the engine has already seen and cached — a Highest blocker created
+seconds ago on an epic nobody has opened yet is not in the cache, and
+the transition goes through (fail-open by design). The cache is
+per-project storage, never shared across projects. The validator never
+writes to Jira.
