@@ -165,6 +165,19 @@ modules:
       # demo site's project type is not guaranteed — the gate logic itself
       # is project-type agnostic (see src/validator.js).
       projectTypes: ['company-managed', 'team-managed']
+  # Ship-gate settings page (fix round 9): the gate mode is no longer
+  # curl-only — a project admin sets it in Jira (Project settings >
+  # ShipCheck) instead of one REST call. The page writes to Forge KVS
+  # (src/gatemode.js; no new scope — storage:app is already held) and the
+  # validator reads KVS first, then the project property. The resolver is
+  # the same `resolver` function as the panels; the page reuses the
+  # getGateMode / saveGateMode resolvers (src/index.js).
+  jira:projectSettingsPage:
+    - key: shipcheck-project-settings
+      resource: main
+      resolver:
+        function: resolver
+      title: ShipCheck — Ship gate settings
   # Drift trigger (G7, fix round 4; comment event added round 5;
   # issuelink + assigned events added round 6): re-scores an issue when it
   # changes in Jira, so the score history grows without anyone opening the

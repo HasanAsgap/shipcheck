@@ -16,9 +16,11 @@
 // status. A read that simply does not SEE the blocker (restricted viewer,
 // or the link was deleted) leaves it in place: absence is not evidence.
 // The validator additionally re-checks the cached keys against the live
-// links at transition time (src/validator.js), so a resolved or unlinked
-// blocker never blocks a ship — the cache is the floor, the live check is
-// the confirmation, and a failed check fails OPEN (the ship goes through).
+// links at transition time (src/validator.js) AND discovers blockers it
+// has never seen (cold-start close, fix round 9), so a resolved or
+// unlinked blocker never blocks a ship — the cache is the floor, the live
+// check is the confirmation and the discovery, and a failed check fails
+// OPEN (the ship goes through).
 //
 // Entries expire after 24 h (RISK_TTL_MS): a stale entry is treated as
 // absent by the validator and is ignored by the next merge, so a cache

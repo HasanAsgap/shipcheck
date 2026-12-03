@@ -1,0 +1,115 @@
+// Unit tests for the ship-gate mode storage (src/gatemode.js) — run with
+// `npm test` (node:test, no deps). The Forge KVS is replaced by a
+// Map-backed stub; the real KVS is exercised only after deploy.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  GATE_PROPERTY_KEY,
+  GATE_MODES,
+  DEFAULT_GATE_MODE,
+  gateModeKey,
+  parseGateMode,
+  resolveGateMode,
+  getGateMode,
+  saveGateMode,
+} from './gatemode.js';
+
+const store = () => {
+  const map = new Map();
+  return {
+    map,
+    get: async (k) => (map.has(k) ? map.get(k) : null),
+    set: async (k, v) => { map.set(k, v); },
+  };
+};
+const brokenStore = {
+  get: async () => { throw new Error('kvs down'); },
+  set: async () => { throw new Error('kvs down'); },
+};
+
+test('gateModeKey namespaces the mode per project', () => {
+  assert.equal(gateModeKey('ship'), 'gate-mode:SHIP');
+  assert.equal(gateModeKey('  SHIP-1 '), 'gate-mode:SHIP-1');
+});
+
+test('parseGateMode accepts the three modes, bare or wrapped, case-insensitive', () => {
+  assert.equal(parseGateMode('block'), 'block');
+  assert.equal(parseGateMode({ mode: 'warn' }), 'warn');
+  assert.equal(parseGateMode('OFF'), 'off');
+  assert.equal(parseGateMode('  Block  '), 'block');
+});
+
+test('parseGateMode falls back to the default on anything else', () => {
+  assert.equal(parseGateMode(undefined), DEFAULT_GATE_MODE);
+  assert.equal(parseGateMode(null), DEFAULT_GATE_MODE);
+  assert.equal(parseGateMode({}), DEFAULT_GATE_MODE);
+  assert.equal(parseGateMode('nuke'), DEFAULT_GATE_MODE);
+  assert.equal(parseGateMode({ mode: 'blockk' }), DEFAULT_GATE_MODE);
+  assert.equal(DEFAULT_GATE_MODE, 'warn');
+  assert.deepEqual(GATE_MODES, ['off', 'warn', 'block']);
+  assert.equal(GATE_PROPERTY_KEY, 'shipcheck-ship-gate');
+});
+
+test('resolveGateMode: the settings page (KVS) wins over the property', () => {
+  assert.equal(resolveGateMode('block', 'warn'), 'block');
+  assert.equal(resolveGateMode({ mode: 'off' }, 'block'), 'off');
+  assert.equal(resolveGateMode(null, 'block'), 'block');
+  assert.equal(resolveGateMode(null, null), 'warn');
+  assert.equal(resolveGateMode(undefined, undefined), 'warn');
+});
+
+test('getGateMode reports the source it read from', async () => {
+  const s = store();
+  assert.deepEqual(await getGateMode('SHIP', { store: s }), { mode: 'warn', source: 'defaults' });
+  assert.deepEqual(
+    await getGateMode('SHIP', { store: s, fetchProperty: async () => ({ mode: 'block' }) }),
+    { mode: 'block', source: 'property' },
+  );
+  assert.deepEqual(
+    await getGateMode('SHIP', { store: s, fetchProperty: async () => 'off' }),
+    { mode: 'off', source: 'property' },
+  );
+  await s.set(gateModeKey('SHIP'), { mode: 'block', updatedAt: Date.now() });
+  assert.deepEqual(
+    await getGateMode('SHIP', { store: s, fetchProperty: async () => 'warn' }),
+    { mode: 'block', source: 'kvs' },
+  );
+});
+
+test('getGateMode never throws on a broken store or property read', async () => {
+  assert.deepEqual(await getGateMode('SHIP', { store: brokenStore }), { mode: 'warn', source: 'defaults' });
+  assert.deepEqual(
+    await getGateMode('SHIP', { store: store(), fetchProperty: async () => { throw new Error('rest down'); } }),
+    { mode: 'warn', source: 'defaults' },
+  );
+});
+
+test('saveGateMode validates, persists, and returns the property mirror', async () => {
+  const s = store();
+  const saved = await saveGateMode('SHIP', 'block', s);
+  assert.equal(saved.ok, true);
+  assert.equal(saved.mode, 'block');
+  assert.equal(saved.source, 'kvs');
+  assert.deepEqual(saved.propertyBody, { mode: 'block' });
+  assert.match(saved.mirror, /PUT \/rest\/api\/3\/project\/SHIP\/properties\/shipcheck-ship-gate/);
+  assert.match(saved.mirror, /"mode":"block"/);
+  assert.equal((await s.get(gateModeKey('SHIP'))).mode, 'block');
+  // The saved value reads back as the effective mode.
+  assert.deepEqual(await getGateMode('SHIP', { store: s }), { mode: 'block', source: 'kvs' });
+});
+
+test('saveGateMode rejects unknown modes and never silently defaults a save', async () => {
+  const s = store();
+  for (const bad of ['nuke', '', null, undefined, { mode: 'blockk' }]) {
+    const r = await saveGateMode('SHIP', bad, s);
+    assert.equal(r.ok, false);
+    assert.match(r.errors[0], /off, warn, or block/);
+  }
+  assert.equal(await s.get(gateModeKey('SHIP')), null);
+});
+
+test('saveGateMode reports a broken store instead of throwing', async () => {
+  const r = await saveGateMode('SHIP', 'warn', brokenStore);
+  assert.equal(r.ok, false);
+  assert.match(r.errors[0], /Could not save/);
+});

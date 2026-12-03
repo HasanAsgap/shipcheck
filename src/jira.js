@@ -42,6 +42,8 @@ import { fetchGithubPr, getGithubPat } from './github.js';
 import { issueUrl } from './urls.js';
 import { assigneeLoadFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
 import { recordRisk } from './riskcache.js';
+import { groupEpicsByVersion } from './versions.js';
+import { GATE_PROPERTY_KEY } from './gatemode.js';
 
 const log = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...data }));
 
@@ -144,6 +146,19 @@ async function getSiteUrl(rc) {
 // in a dashboard load would otherwise re-fetch it. Returns the parsed
 // config object, or null when absent/unreadable (caller falls back to KVS).
 const propCache = new Map();
+// The raw project-property value for the ship-gate mode (fix round 9).
+// Read as the user (the settings page) or as the app (the validator reads
+// its own copy in src/validator.js). Unlike fetchProjectProperty this is
+// NOT cached: the settings page loads once per visit, and a stale mode
+// shown there would be worse than one extra REST call. Returns the parsed
+// JSON — { mode } or a bare string — or null when absent/unreadable.
+export async function fetchGateProperty(projectKey, rc = newReadContext()) {
+  const key = String(projectKey || '').trim().toUpperCase();
+  if (!key) return null;
+  const r = await jiraGet(`/rest/api/3/project/${encodeURIComponent(key)}/properties/${GATE_PROPERTY_KEY}`, rc);
+  return r.ok ? (r.json ?? null) : null;
+}
+
 export async function fetchProjectProperty(projectKey, rc = newReadContext()) {
   const key = String(projectKey || '').trim().toUpperCase();
   if (!key) return null;
@@ -531,17 +546,22 @@ export async function collectProjectReadiness(projectKey, context = {}) {
   if (cached && Date.now() - cached.at < PROJECT_CACHE_TTL_MS) {
     return { ...cached.result, cached: true };
   }
-  const r = await jqlSearch(`project = ${key} AND issuetype = Epic ORDER BY updated DESC`, 'summary,status', 10);
+  const r = await jqlSearch(`project = ${key} AND issuetype = Epic ORDER BY updated DESC`, 'summary,status,fixVersions', 10);
   if (!r.ok) return { ok: false, error: `Could not list epics in ${key}: ${r.error}` };
+  // The fixVersion names of an epic, for the Release Roll-up (round 9).
+  const versionsOf = (epic) => (epic.fields?.fixVersions || []).map((v) => v?.name).filter(Boolean);
   const scoreOne = async (epic) => {
     const one = await collectReadiness(epic.key, context);
     return one.ok
-      ? { key: epic.key, summary: epic.fields?.summary || '', score: one.readiness.score, band: one.readiness.band, openBlockers: one.readiness.counts.openBlockers, openChildren: one.readiness.counts.openChildren }
-      : { key: epic.key, summary: epic.fields?.summary || '', score: null, band: 'Unknown', error: one.error };
+      ? { key: epic.key, summary: epic.fields?.summary || '', score: one.readiness.score, band: one.readiness.band, openBlockers: one.readiness.counts.openBlockers, openChildren: one.readiness.counts.openChildren, versions: versionsOf(epic) }
+      : { key: epic.key, summary: epic.fields?.summary || '', score: null, band: 'Unknown', error: one.error, versions: versionsOf(epic) };
   };
   const rows = await mapWithConcurrency(r.issues, PROJECT_PARALLELISM, scoreOne);
   rows.sort((a, b) => (a.score ?? -1) - (b.score ?? -1));
-  const result = { ok: true, projectKey: key, epics: rows, cached: false };
+  // Release Roll-up (round 9): the same rows grouped by fixVersion, so a
+  // release manager sees which release is least ready at a glance.
+  // Computed server-side — one source of truth, the panel just renders it.
+  const result = { ok: true, projectKey: key, epics: rows, rollup: groupEpicsByVersion(rows), cached: false };
   projectReadinessCache.set(key, { at: Date.now(), result });
   return result;
 }
