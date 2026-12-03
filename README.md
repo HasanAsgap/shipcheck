@@ -51,11 +51,13 @@ panel, Rovo and MCP can show *why* the release is a NO-GO:
 `src/scoring.js` re-runs the same engine on assumed fixes — resolve
 blockers, close children, approve PRs, fix failing checks, link a fresh
 decision page, add test evidence — and returns the score and band before
-and after plus the delta. Verified live 3 Des 2026 via MCP on real Jira
-data: SHIP-1 goes 39 → 54 (+15, Not ready → At risk) by resolving the
-Highest blocker SHIP-5, and the critical-blocker gate clears. Exposed as
-the MCP tool `simulate-what-if`, and as an interactive preview in the
-issue panel (toggle per blocker/PR — see below).
+and after plus the delta. Verified live on real Jira data: SHIP-1 goes
+49 → 64 (+15, Not ready → At risk) by resolving the Highest blocker
+SHIP-5, and the critical-blocker gate clears. (Before the Confluence
+decision page was linked, 3 Des 2026, the same simulation read 39 → 54 —
+the +15 blocker deduction is unchanged; the +10 is the decision page.)
+Exposed as the MCP tool `simulate-what-if`, and as an interactive preview
+in the issue panel (toggle per blocker/PR — see below).
 
 **Score history & trends.** Every readiness computation snapshots the
 score to Forge KVS (`src/history.js` — only when the score/band changes
@@ -104,8 +106,10 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 | `skills/shipcheck-readiness/SKILL.md` | `rovo:skill` module for coding agents (4 tools, gates, grounding rules) |
 | `src/jira.js` | Jira/Confluence/dev-status data layer |
 | `src/twg.js` | Teamwork Graph client (curated queries, paging, retry) |
-| `src/scoring.js` + `src/scoring.test.js` | Scoring engine (incl. hard gates + what-if) + 17 unit tests |
-| `src/urls.js` + `src/urls.test.js` | Pure URL helpers (Jira deep links) + 3 unit tests |
+| `src/scoring.js` + `src/scoring.test.js` | Scoring engine (incl. hard gates + what-if) + 26 unit tests (incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR-deduction cases) |
+| `src/urls.js` + `src/urls.test.js` | Pure URL helpers (Jira deep links) + 7 unit tests |
+| `src/trigger.js` + `src/trigger.test.js` | Drift trigger (re-score on issue change + comment) + 4 tests |
+| `.github/workflows/test.yml` | CI: unit tests + manifest validator on every push/PR (GitHub Actions) |
 | `static/shipcheck/` | React frontend (Vite). Score gauge, checklist, dashboard table, clearly-labelled demo mode, WhatIfPanel (interactive what-if preview), TrendPanel (score history) |
 | `prompts/prompt.md` | Rovo agent prompt |
 | `scripts/validate-manifest.mjs` | Local structural check (stand-in for `forge lint`, which needs login) |
@@ -119,44 +123,41 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 ```bash
 export XDG_CONFIG_HOME=/tmp/forge-config   # VM workaround, see below
 npm install
-npm test          # 34 unit tests, scoring engine + URL helpers + KVS history + PR-read guardrail
+npm test          # 58 unit tests, scoring engine + URL helpers + KVS history + PR-read guardrail + drift trigger + live SHIP-1 baseline
 npm run validate  # manifest structure + cross-references
 cd static/shipcheck && npm install && npm run build   # frontend → static/shipcheck/build
 ```
 
-## Install / test on a real site — DEPLOYED, HEAD 88a7e8f1 (3 Des 2026)
+## Install / test on a real site — DEPLOYED, HEAD 8ba4d5a2 (3 Des 2026)
 
-> **Status 3 Des 2026: deployed to production (HEAD 88a7e8f1 — 6 deploy
+> **Status 4 Des 2026: deployed to production (HEAD 8ba4d5a2 — 7 deploys
 > sukses 3 Des 2026: runs 47091194780, 47091996982, 47093006664,
-> 47097364199, 47098859864, 47119206589) and installed on Jira + Confluence at
+> 47097364199, 47098859864, 47119206589, 47137114554) and installed on Jira + Confluence at
 > https://aldyfitry67.atlassian.net. Installation link exists (see
 > docs/DEVPOST-FINAL.md Field 11) and was re-verified live 3 Des 2026
-> (resolves to the Atlassian login page, not a 404). MCP live terverifikasi
-> 3 Des 2026 18:20 WIB dan re-verifikasi ronde 3 13:48 UTC: 4/4 tool
-> mengembalikan JSON asli (SHIP-1: skor 39 Not ready, what-if 39 → 54,
-> source kini "twg+jira") — bukti di `hidden_files/mcp-live-output-SHIP-1.json`
-> dan `hidden_files/mcp-live-output-SHIP-1-round3.json` (goal workspace,
-> bukan repo). Fix round 3 SELESAI (PR #1 docs + PR #2 code, merge ke main
-> 3 Des 13:45 UTC, deploy run 47119206589 sukses): tes 34/34, validator
-> manifest 0 error, `forge lint` hijau di CI. Demo video re-cut v3 2:45
-> sudah dibuat dan di-upload ke YouTube sebagai Unlisted untuk re-judge
-> (https://www.youtube.com/watch?v=9QSVf3YrdCY); video lama 2:04 masih
-> publik di YouTube (mAbREqXRxfk) dan masih menjadi link submission sampai
-> re-judge 90+. Juri ronde 3 (Gemini 4 Hydrogen, 3 Des 2026 21:48 WIB):
-> 74/100 NO-GO (Tech 15, Design 15, Impact 15, Innovation 16,
-> Presentation 13; peluang berbayar kategori ~10%, bonus MCP ~35%);
-> fix round 4 berjalan; re-judge ronde 4 menunggu parent. Fix round 4
-> (kode, merge 7899a2b5, PR #5 — deploy menyusul; re-consent admin +
-> verifikasi panel live setelah deploy): tes 52/52, validator manifest 0
-> error, vite build bersih. Isinya: G1 scope `storage:app` (menghidupkan
+> (resolves to the Atlassian login page, not a 404). Live baseline 3 Des
+> 2026 22:46 WIB: SHIP-1 scores 49 Not ready (decision page linked,
+> linkedPages 1; remote-link PR #1, status unknown), what-if 49 → 64
+> (+15) by resolving SHIP-5, TrendPanel 39 → 49 "improving" (KVS Score
+> History alive). MCP live 4/4 tools, source "twg+jira" — bukti di
+> `hidden_files/mcp-live-output-SHIP-1-round4.json` (goal workspace,
+> bukan repo). Fix round 4 SELESAI (PR #4 docs + PR #5 code + PR #6
+> touch-up + PR #7 zip + PR #8 deploy fix, merge ke main 3 Des 22:27 WIB,
+> deploy run 47137114554 sukses): tes 52/52, validator manifest 0 error,
+> `forge lint` hijau di CI. Isinya: G1 scope `storage:app` (menghidupkan
 > Score History + konfigurasi KVS yang selama ini mati diam-diam di
 > produksi), G4 konfigurasi skor per proyek (KVS), G8 graf dependensi SVG
 > di panel, G2 lapis C (PR dari remote link, status UNKNOWN — tidak pernah
-> dideduksi), G7 trigger drift `avi:jira:updated:issue`. Deploy +
-> re-consent admin (scope baru) + verifikasi panel live menyusul — lihat
-> laporan fix round 4.
-> Still open before submit: (1) re-judge round 3 → bila 90+, jadikan video
-> v3 Public dan ganti link submission, (2) `forge lint` runs in CI on every
+> dideduksi), G7 trigger drift `avi:jira:updated:issue`. Demo video re-cut
+> v3 2:45 sudah dibuat dan di-upload ke YouTube sebagai Unlisted untuk
+> re-judge (https://www.youtube.com/watch?v=9QSVf3YrdCY); video lama 2:04
+> masih publik di YouTube (mAbREqXRxfk) dan masih menjadi link submission
+> sampai re-judge 90+. Juri ronde 4 (Gemini 4 Hydrogen, 4 Des 2026 02:07
+> WIB): 74/100 NO-GO (Tech 15, Design 15, Impact 15, Innovation 16,
+> Presentation 13; peluang berbayar kategori ~10%, bonus MCP ~35%);
+> fix round 5 berjalan (lihat laporan fix round 5 di goal workspace).
+> Still open before submit: (1) re-judge round 5 → bila 90+, jadikan video
+> v4 Public dan ganti link submission, (2) `forge lint` runs in CI on every
 > deploy (latest run green); a local run needs Forge login.
 
 1. **Forge login** — in a browser: `forge login` (or set `FORGE_EMAIL` +
@@ -197,8 +198,8 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
    run here (see build log). Run it right after login and fix anything it flags
    before submitting.
 8. **Demo data** — the demo site already has a live SHIP project
-   (SHIP-1 "Payment provider sandbox migration", 39 Not ready, blocker
-   SHIP-5) — see docs/DEVPOST-FINAL.md Field 8 for the verified live
+   (SHIP-1 "Payment provider sandbox migration", 49 Not ready, blocker
+   SHIP-5, 1 linked decision page, 1 remote-link PR) — see docs/DEVPOST-FINAL.md Field 8 for the verified live
    output. Or run `npm run seed` (scripts/seed-demo.mjs; needs
    JIRA_SITE/JIRA_EMAIL/JIRA_API_TOKEN env vars) or follow `docs/DEMO-SEED.md`
    by hand to build the 2-epic demo project on a fresh site (SHIP-12
@@ -223,6 +224,7 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 - 1:38–1:58 — Rovo chat: "Is SHIP-1 ready to ship?" — agent answers from the same score.
 - 1:58–2:29 — How it works: Teamwork Graph for people/workload context, Jira REST for issues/PRs/pages, score falls back to Jira-only without TWG. The same four checks are also exposed over MCP.
 - 2:29–2:45 — End card: install link + "Apps for Software Teams, Best app with Atlassian MCP".
+  (v3 was recorded when the live baseline was 39, what-if 39 → 54; the live baseline is now 49, what-if 49 → 64 — v4 re-records the live numbers, see the v4 shot list in the goal workspace.)
 
 ## Live MCP response examples (verified 3 Des 2026, re-verified 13:48 UTC / 20:48 WIB — source now "twg+jira")
 
@@ -273,10 +275,66 @@ in `docs/DEVPOST-FINAL.md` Field 8.
 }
 ```
 
+The 39 run above is the **pre-link state** (3 Des 2026 18:20 WIB — before
+the Confluence decision page was linked to SHIP-1). The live baseline
+since 3 Des 2026 22:46 WIB is **49 Not ready** (panel-verified live, and
+re-verified by running `src/scoring.js` on the live input, 4 Des 2026):
+
+```json
+// SHIP-1 live state, 3 Des 2026 22:46 WIB (panel) — engine output verbatim
+{
+  "issueKey": "SHIP-1",
+  "score": 49,
+  "band": "Not ready",
+  "gates": [
+    { "id": "critical-blocker", "title": "1 critical blocker open",
+      "detail": "SHIP-5: Payment provider sandbox down" }
+  ],
+  "breakdown": [
+    { "rule": "open-blockers", "deduction": 15 },
+    { "rule": "open-children", "deduction": 13 },
+    { "rule": "due-overdue", "deduction": 15 },
+    { "rule": "no-test-evidence", "deduction": 8 }
+  ],
+  "counts": {
+    "children": 3, "openChildren": 2, "openBlockers": 1,
+    "openPullRequests": 1, "prsFromRemoteLinks": 1,
+    "prsUnknown": true, "linkedPages": 1
+  },
+  "findings": [
+    { "id": "open-blockers", "severity": "blocker",
+      "title": "1 open blocker", "detail": "SHIP-5: Payment provider sandbox down" },
+    { "id": "due-overdue", "severity": "blocker",
+      "title": "Due date passed (2026-11-20)",
+      "detail": "Was due 14 day(s) ago and is still open." },
+    { "id": "open-children", "severity": "high",
+      "title": "2 of 3 child issues still open", "detail": "SHIP-2, SHIP-3" },
+    { "id": "no-test-evidence", "severity": "medium",
+      "title": "No test evidence linked",
+      "detail": "No child issue or page mentions testing/QA." },
+    { "id": "pr-remote-link", "severity": "low",
+      "title": "1 pull request linked from the issue — review status unknown",
+      "detail": "Fix round 3 (docs)" }
+  ],
+  "whatIfResolveShip5": { "before": 49, "after": 64, "band": "At risk", "delta": 15 }
+}
+```
+
 Note the `counts.openPullRequests: 0` above: on 3 Des the dev-status read
 failed (401, see Known platform limits), so that zero means "unknown", not
 "no PRs". Since fix round 3 the panel reports PRs as "unavailable" instead
 of 0 when the read fails (`counts.prsUnknown`).
+
+## Verified evidence (for the judge — everything below is a link, not a claim)
+
+- **Deployed build:** HEAD 8ba4d5a2, deploy run 47137114554 (GitHub Actions, 3 Des 2026) — https://github.com/HasanAsgap/shipcheck/actions/runs/47137114554
+- **Unit tests:** 58/58 pass — `src/scoring.test.js` (26, incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR deductions), `src/trigger.test.js` (4), `src/urls.test.js` (7), `src/config.test.js` (7), `src/graph.test.js` (4), `src/history.test.js` (7), `src/prs.test.js` (3). CI runs them on every push/PR: `.github/workflows/test.yml`.
+- **PolicyConfig (per-project weights + bands, KVS):** `src/config.js` (+ `src/config.test.js`, 7 tests); the settings UI is the "Project scoring settings" card on the Release Dashboard (`static/shipcheck/src/App.jsx`).
+- **Panel frontend + dependency-graph SVG:** `static/shipcheck/src/App.jsx` (panel, gauge, WhatIfPanel, TrendPanel) + `src/graph.js` (`DependencyGraph`); see it live on SHIP-1 in the demo site — https://aldyfitry67.atlassian.net/browse/SHIP-1 (panel) and the Release Dashboard (`jira:projectPage`) on the SHIP project.
+- **Teamwork Graph + Jira data layer:** `src/twg.js` (curated GraphQL, paging, retry) + `src/jira.js` (Jira/Confluence/dev-status reads; `collectReadiness` logs `readiness-computed`).
+- **Drift trigger:** `src/trigger.js` (+ `src/trigger.test.js`); the manifest `trigger` module subscribes to `avi:jira:updated:issue` + `avi:jira:commented:issue` — verification steps in `docs/JUDGES.md`.
+- **Live MCP evidence:** `hidden_files/mcp-live-output-SHIP-1-round4.json` in the goal workspace (4/4 tools, SHIP-1 39 pre-link state, source "twg+jira") + the 49 live-state block above.
+- **Judge instructions:** `docs/JUDGES.md` — install on a clean site, seed data, expected numbers, trigger + PR verification steps.
 
 ## Known platform limits (read before judging the zeros)
 
@@ -293,17 +351,18 @@ of 0 when the read fails (`counts.prsUnknown`).
   deductions are simply skipped — and the panel + MCP notes say so
   instead of silently reporting 0 PRs (`counts.prsUnknown: true`, panel
   shows "PRs unavailable").
-  - **GitHub for Jira is NOT installed on the demo site** (verified 3 Des
-    22:00 WIB, diagnostic workflow run 47133321341: UPM plugin list for
-    "github" is empty; direct REST with the site-owner token answers
-    dev-status 200 with 0 pullRequests and no errors — the endpoint works,
-    there is simply no integration feeding it, and no PR is linked to
-    SHIP-1 by branch/title). To see verified review status: install
-    GitHub for Jira (free, Atlassian Marketplace), connect the GitHub org,
-    and make sure PR titles/branches contain the issue key (e.g. `SHIP-1`).
-    Whether installing it also clears the app's 401 is UNVERIFIED until
-    installed + re-tested — the diagnostic proves the endpoint, not the
-    app's auth path.
+  - **GitHub for Jira is INSTALLED on the demo site but the org is NOT
+    connected** (installed 3 Des 22:46 WIB, "GitHub for Atlassian" v6.12.0,
+    free; order R-45B-27D-N5R-4ZF confirmed). Connecting the GitHub org
+    (HasanAsgap) is blocked: the "Authorize GitHub" button stays disabled
+    until the GitHub account enables 2FA (also required before 16 Jan
+    2027). Until then the app-context dev-status read still 401s, and
+    the panel still shows "PRs unavailable". Whether connecting the org
+    clears the app's 401 is UNVERIFIED until connected + re-tested — see
+    `docs/JUDGES.md` for the exact re-test (expected: a real PR #1,
+    unapproved + failing checks, deducts 18 → 31; approved + passing,
+    deducts 0 → 49). Until then the remote-link fallback (below) is the
+    only PR signal, and it never deducts.
   - **Remote-link fallback (fix round 4, G2 layer C).** When dev-status
     fails, the app parses the issue's remote links for PR URLs
     (GitHub/Bitbucket/GitLab) using the `read:jira-work` scope it already
@@ -331,11 +390,11 @@ of 0 when the read fails (`counts.prsUnknown`).
 
 | Criterion (20% each) | Where ShipCheck answers it |
 |---|---|
-| Technological Implementation | Pure, unit-tested scoring engine (`src/scoring.js`, 52 tests incl. KVS history + PR-read guardrail + per-project config + dependency graph + remote-link PR parsing) with hard gates + what-if simulation (MCP tool + interactive panel preview, both using the project's configured weights); Forge Custom UI + Rovo agent + `rovo:mcp` (4 tools) + `rovo:skill` module; KVS score history with TrendPanel (needs the `storage:app` scope, added fix round 4 — admin re-consent once after deploy); drift trigger `avi:jira:updated:issue` re-scores on every issue change; Teamwork Graph curated reads with a Jira-only fallback that never throws; PRs fall back to remote-link parsing (status UNKNOWN, never deducted) when dev-status 401s |
+| Technological Implementation | Pure, unit-tested scoring engine (`src/scoring.js`, 58 tests incl. KVS history + PR-read guardrail + per-project config + dependency graph + remote-link PR parsing + live SHIP-1 baseline: 49 / what-if 49 → 64 / PR deductions) with hard gates + what-if simulation (MCP tool + interactive panel preview, both using the project's configured weights); Forge Custom UI + Rovo agent + `rovo:mcp` (4 tools) + `rovo:skill` module; KVS score history with TrendPanel (needs the `storage:app` scope, added fix round 4 — admin re-consent once after deploy); drift trigger `avi:jira:updated:issue` + `avi:jira:commented:issue` re-scores on every issue change or comment; Teamwork Graph curated reads with a Jira-only fallback that never throws; PRs fall back to remote-link parsing (status UNKNOWN, never deducted) when dev-status 401s |
 | Design | One question per surface: issue panel answers "ship or not" in seconds (gauge + NO-GO gate banner + checklist with a next action per finding); dependency-graph SVG (epic ↔ blockers ↔ children, clickable nodes); project dashboard ranks epics lowest-first + per-project scoring settings; every finding names its evidence and a next action; interactive what-if preview and score trend in the panel |
 | Potential Impact | Every release go/no-go meeting runs on this question; the score replaces gut feel with auditable evidence, and the what-if shows exactly which fix moves the number |
 | Innovation / Idea | Gates, not vibes — the score is evidence, the gate is the decision; the same deterministic engine is the panel, the Rovo agent, and the MCP server, so an external agent asks the same question and gets the same answer; per-project PolicyConfig (weights + bands in KVS, tuned on the dashboard) instead of hardcoded weights; a drift trigger keeps the trend alive without anyone opening the panel |
-| Presentation | Demo video v3 (2:45, <5 min) with the 33 s live MCP clip (1:05–1:38; SHIP-1 39 Not ready, what-if 39 → 54, closing on real browser screenshots), live demo project on the demo site (SHIP-1 39) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + `rovo:skill` module so a third-party agent can try the tools in 2 minutes, and this README mapping; v4 shot list ready (moving screen recordings + Public flip after a 90+ re-judge) |
+| Presentation | Demo video v3 (2:45, <5 min) with the 33 s live MCP clip (1:05–1:38; SHIP-1 39 Not ready, what-if 39 → 54 — recorded when the live baseline was 39; now 49 / 49 → 64, v4 re-records it — closing on real browser screenshots), live demo project on the demo site (SHIP-1 49) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + `rovo:skill` module so a third-party agent can try the tools in 2 minutes, and this README mapping; v4 shot list ready (moving screen recordings + Public flip after a 90+ re-judge) |
 
 ## Shipped (features, not roadmap)
 
@@ -358,8 +417,8 @@ were moved here when they shipped:
    coding agents (4 tools, gates, grounding rules).
 4. **Rovo MCP tool** — ✅ SHIPPED 3 Des 2026 (round 2): the same four
    tools exposed over MCP (`rovo:mcp`, key `shipcheck-mcp`), verified live
-   4/4 on SHIP-1 (score 39, what-if 39 → 54). See "Live MCP response
-   examples" above.
+   4/4 on SHIP-1 (live baseline now 49, what-if 49 → 64; the 39 → 54 run
+   was the pre-link state — see "Live MCP response examples" above).
 5. **Per-project scoring settings (G4)** — ✅ SHIPPED fix round 4:
    PolicyConfig in KVS (`src/config.js`): 6 tunable weights + 2 band
    thresholds per project, edited on the Release Dashboard, validated +
@@ -370,11 +429,17 @@ were moved here when they shipped:
    panel (`src/graph.js` + `DependencyGraph`): epic ↔ blockers (red) ↔
    children, from the same engine input as the score; node clicks navigate
    via `router.navigate` (live mode).
-7. **Drift trigger (G7)** — ✅ SHIPPED fix round 4: `trigger` module
-   `avi:jira:updated:issue` re-scores a changed issue and records a KVS
+7. **Drift trigger (G7)** — ✅ SHIPPED fix round 4, extended round 5:
+   `trigger` module `avi:jira:updated:issue` + `avi:jira:commented:issue`
+   re-scores a changed issue (or a commented one) and records a KVS
    snapshot, so the trend grows without anyone opening the panel.
-   Read-only; needs the `storage:app` scope (G1). Production verification
-   (edit a SHIP issue → Forge log line) is pending a browser check.
+   Read-only; needs the `storage:app` scope (G1). Round-5 finding: the
+   round-4 verification used a comment as the stimulus, but
+   `updated:issue` fires on field changes ONLY (comments never fire it on
+   Jira Cloud) — the comment event closes that gap. Production
+   verification steps (change a field, wait 3+ min, look for
+   `drift-trigger-done` + `readiness-computed` in the Forge logs) are in
+   `docs/JUDGES.md`.
 8. **Remote-link PR fallback (G2 layer C)** — ✅ SHIPPED fix round 4:
    when dev-status fails, PR URLs are parsed from the issue's remote
    links (`src/prs.js`); signals carry state UNKNOWN and are never
