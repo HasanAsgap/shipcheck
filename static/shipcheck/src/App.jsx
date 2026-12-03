@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { invoke, router, view } from '@forge/bridge';
-import { computeReadiness, simulateWhatIf, isDone } from '../../../src/scoring.js';
+import { computeReadiness, simulateWhatIf, isDone, WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS } from '../../../src/scoring.js';
+import { buildGraph } from '../../../src/graph.js';
 import { issueBrowsePath, evidenceNav } from '../../../src/urls.js';
 import { DEMO_EPICS } from './demo-fixtures.js';
 
@@ -100,6 +101,158 @@ function BlockerLinks({ blockers, fallback, onOpenIssue }) {
   );
 }
 
+// Dependency graph (G8, fix round 4): the epic, its blockers and its
+// children as an SVG, built from the same engine input as the score —
+// not a static picture. Node clicks navigate via router.navigate (live
+// mode only; demo mode is static). Blockers sit above the epic in red
+// (they hold the release back); children hang below it.
+const GRAPH_STYLE = {
+  epic: { fill: '#E9F2FF', stroke: '#0C66E4' },
+  blocker: { fill: '#FFECEB', stroke: '#C9372C' },
+  childDone: { fill: '#DCFFF1', stroke: '#1F8456' },
+  childOpen: { fill: '#FFF7D6', stroke: '#946F00' },
+};
+
+function DependencyGraph({ input, onOpenIssue }) {
+  if (!input) return null;
+  const g = buildGraph(input);
+  if (g.nodes.length <= 1) return null; // Epic alone: nothing to map.
+  const byKey = new Map(g.nodes.map((n) => [n.key, n]));
+  const styleOf = (n) =>
+    n.kind === 'epic' ? GRAPH_STYLE.epic
+    : n.kind === 'blocker' ? GRAPH_STYLE.blocker
+    : n.done ? GRAPH_STYLE.childDone : GRAPH_STYLE.childOpen;
+  const short = (s) => (s && s.length > 24 ? `${s.slice(0, 21)}…` : s || '');
+  const hidden = [];
+  if (g.truncated.blockers > 0) hidden.push(`+${g.truncated.blockers} blocker(s)`);
+  if (g.truncated.children > 0) hidden.push(`+${g.truncated.children} child issue(s)`);
+  return (
+    <div className="card">
+      <h2>Dependency graph</h2>
+      <p className="subtitle">Blockers hold the epic back (red); children hang below it. Click a node to open it.</p>
+      <svg className="graph" viewBox={`0 0 800 ${g.height}`} role="img" aria-label="Dependency graph">
+        <defs>
+          <marker id="graph-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#8993A4" />
+          </marker>
+        </defs>
+        {g.edges.map((e, i) => {
+          const a = byKey.get(e.from);
+          const b = byKey.get(e.to);
+          if (!a || !b) return null;
+          return (
+            <line key={i} x1={a.x} y1={a.y + 18} x2={b.x} y2={b.y - 18}
+              stroke={e.kind === 'blocks' ? '#C9372C' : '#8993A4'}
+              strokeWidth={e.kind === 'blocks' ? 2 : 1.5} markerEnd="url(#graph-arrow)" />
+          );
+        })}
+        {g.nodes.map((n) => {
+          const s = styleOf(n);
+          const inner = (
+            <g>
+              <rect x={n.x - 70} y={n.y - 18} width="140" height="36" rx="8" fill={s.fill} stroke={s.stroke} strokeWidth="1.5" />
+              <text x={n.x} y={n.y - 1} textAnchor="middle" className="graph-key">{n.key}</text>
+              <text x={n.x} y={n.y + 13} textAnchor="middle" className="graph-label">{short(n.label)}</text>
+            </g>
+          );
+          return onOpenIssue ? (
+            <g key={n.key} className="graph-node" onClick={() => onOpenIssue(n.key)}>
+              <title>{`${n.key} — ${n.label || n.status}`}</title>
+              {inner}
+            </g>
+          ) : (
+            <g key={n.key}>{inner}</g>
+          );
+        })}
+      </svg>
+      {hidden.length > 0 ? <p className="muted">Showing the first {6} per row — {hidden.join(', ')} not shown.</p> : null}
+    </div>
+  );
+}
+
+const WEIGHT_LABELS = {
+  blockerEach: 'Per open blocker',
+  openChildrenRatioMax: 'Open children (max)',
+  prUnapprovedEach: 'Per unapproved PR',
+  dueOverdue: 'Overdue due date',
+  noDecisionPage: 'No decision page',
+  noTestEvidence: 'No test evidence',
+};
+
+// Per-project scoring settings (G4): number inputs for the tunable
+// weights + the two band thresholds, saved to KVS via the new resolvers.
+// Lives on the Release Dashboard (project page), not the issue panel.
+// Values are clamped server-side; a save that needed clamping says so.
+function ProjectSettings({ projectKey }) {
+  const [config, setConfig] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [status, setStatus] = useState('');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    invoke('getProjectConfig', { projectKey })
+      .then((res) => { if (!cancelled && res?.ok) { setConfig(res.config); setDraft(res.config); } })
+      .catch(() => { if (!cancelled) setStatus('Could not load the project settings.'); });
+    return () => { cancelled = true; };
+  }, [projectKey]);
+  if (!config || !draft) return null;
+  const setWeight = (k, v) => setDraft({ ...draft, weights: { ...draft.weights, [k]: v } });
+  const setBand = (k, v) => setDraft({ ...draft, bands: { ...draft.bands, [k]: v } });
+  const save = async () => {
+    setSaving(true);
+    setStatus('');
+    try {
+      const res = await invoke('saveProjectConfig', { projectKey, config: draft });
+      if (res?.ok) {
+        setConfig(res.config);
+        setDraft(res.config);
+        setStatus(res.errors?.length > 0 ? `Saved with adjustments: ${res.errors.join('; ')}` : 'Saved. New checks use these weights.');
+      } else {
+        setStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);
+      }
+    } catch (e) {
+      setStatus(`Could not save: ${String(e?.message || e)}`);
+    } finally { setSaving(false); }
+  };
+  const reset = async () => {
+    setSaving(true);
+    try {
+      const res = await invoke('saveProjectConfig', { projectKey, config: { weights: { ...WEIGHTS }, bands: { ...DEFAULT_BANDS } } });
+      if (res?.ok) { setConfig(res.config); setDraft(res.config); setStatus('Reset to defaults.'); }
+    } finally { setSaving(false); }
+  };
+  return (
+    <div className="card">
+      <h2>Project scoring settings — {projectKey}</h2>
+      <p className="subtitle">
+        Deduction weights and score bands for this project. Saved per project; the panel, Rovo and MCP all use them.
+        {' '}{config.customized ? 'Custom weights are active.' : 'Using the defaults.'}
+      </p>
+      <div className="settings-grid">
+        {TUNABLE_WEIGHTS.map((k) => (
+          <label key={k} className="settings-row">
+            {WEIGHT_LABELS[k]}
+            <input type="number" min="0" value={draft.weights[k]} onChange={(e) => setWeight(k, Number(e.target.value))} />
+          </label>
+        ))}
+        <label className="settings-row">
+          Ready at (score ≥)
+          <input type="number" min="50" max="100" value={draft.bands.readyAt} onChange={(e) => setBand('readyAt', Number(e.target.value))} />
+        </label>
+        <label className="settings-row">
+          At risk at (score ≥)
+          <input type="number" min="0" max="99" value={draft.bands.atRiskAt} onChange={(e) => setBand('atRiskAt', Number(e.target.value))} />
+        </label>
+      </div>
+      <div className="settings-actions">
+        <button className="btn" onClick={save} disabled={saving}>Save settings</button>
+        <button className="btn" onClick={reset} disabled={saving}>Reset to defaults</button>
+        {status ? <span className="muted">{status}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 function TrendPanel({ issueKey }) {
   const [history, setHistory] = useState(null);
   useEffect(() => {
@@ -140,7 +293,7 @@ function TrendPanel({ issueKey }) {
   );
 }
 
-function WhatIfPanel({ input, readiness }) {
+function WhatIfPanel({ input, readiness, weights, bands }) {
   const [selBlockers, setSelBlockers] = useState([]);
   const [selChildren, setSelChildren] = useState(false);
   const [selApprove, setSelApprove] = useState([]);
@@ -150,7 +303,12 @@ function WhatIfPanel({ input, readiness }) {
   if (!input) return null;
   const openBlockers = (input.blockers || []).filter((b) => !isDone(b.status));
   const openChildren = (input.children || []).filter((c) => !isDone(c.status));
-  const openPRs = (input.pullRequests || []).filter((pr) => !['MERGED', 'DECLINED'].includes(String(pr.state || '').toUpperCase()));
+  // Remote-link PRs (state UNKNOWN) are not offered as approve/fix toggles:
+  // the engine cannot judge a review state it cannot see, so simulating
+  // an approval on one would show a misleading +0.
+  const openPRs = (input.pullRequests || []).filter(
+    (pr) => pr.source !== 'remote-link' && !['MERGED', 'DECLINED'].includes(String(pr.state || '').toUpperCase()),
+  );
   const unapproved = openPRs.filter((pr) => !pr.approved);
   const failing = openPRs.filter((pr) => pr.checksFailed);
   const findingIds = new Set((readiness.findings || []).map((f) => f.id));
@@ -168,7 +326,7 @@ function WhatIfPanel({ input, readiness }) {
         fixChecks: selFix,
         linkDecisionPage: selDecision,
         addTestEvidence: selTests,
-      })
+      }, weights || WEIGHTS, bands || DEFAULT_BANDS)
     : null;
   const afterStyle = sim ? BAND_STYLE[sim.after.band] || BAND_STYLE.Unknown : null;
   return (
@@ -230,7 +388,7 @@ function WhatIfPanel({ input, readiness }) {
   );
 }
 
-function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl }) {
+function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl, config }) {
   const counts = readiness.counts || {};
   return (
     <div className="card">
@@ -244,7 +402,13 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpen
       <div className="counts">
         <span>{counts.openChildren ?? 0} / {counts.children ?? 0} child issues open</span>
         <span>{counts.openBlockers ?? 0} open blockers</span>
-        <span>{counts.prsUnknown ? 'PRs unavailable — could not be read' : `${counts.openPullRequests ?? 0} open PRs`}</span>
+        <span>
+          {counts.prsFromRemoteLinks > 0
+            ? `${counts.openPullRequests ?? 0} open PRs (${counts.prsFromRemoteLinks} linked from the issue, status unknown)`
+            : counts.prsUnknown
+              ? 'PRs unavailable — could not be read'
+              : `${counts.openPullRequests ?? 0} open PRs`}
+        </span>
         <span>{counts.linkedPages ?? 0} linked pages</span>
       </div>
       {(readiness.gates || []).length > 0 ? (
@@ -268,6 +432,11 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpen
       <p className="source">
         Source: {demo ? 'Demo data (sample, not your Jira)' : source === 'twg+jira' ? 'Teamwork Graph + Jira' : 'Jira only — Teamwork Graph unavailable, score from Jira data alone'}
       </p>
+      {config?.customized ? (
+        <p className="source">
+          Scored with {config.projectKey}’s custom weights (Ready ≥ {config.bands?.readyAt}, At risk ≥ {config.bands?.atRiskAt}).
+        </p>
+      ) : null}
       {(notes || []).length > 0 ? (
         <ul className="notes">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
       ) : null}
@@ -336,6 +505,7 @@ export default function App() {
             })}
           </tbody>
         </table>
+        <ProjectSettings projectKey={state.projectKey} />
       </div>
     );
   }
@@ -357,6 +527,7 @@ export default function App() {
           ))}
         </div>
         <ReadinessCard title={`${epic.key} — ${epic.label}`} subtitle="Epic · demo" readiness={readiness} demo notes={readiness.notes} />
+        <DependencyGraph input={epic.input} />
         <WhatIfPanel input={epic.input} readiness={readiness} />
       </div>
     );
@@ -378,8 +549,10 @@ export default function App() {
         notes={d.readiness.notes}
         onOpenIssue={openIssue}
         siteUrl={state.siteUrl}
+        config={d.config}
       />
-      <WhatIfPanel input={d.input} readiness={d.readiness} />
+      <DependencyGraph input={d.input} onOpenIssue={openIssue} />
+      <WhatIfPanel input={d.input} readiness={d.readiness} weights={d.config?.weights} bands={d.config?.bands} />
       <TrendPanel issueKey={d.issueKey} />
     </div>
   );

@@ -146,6 +146,16 @@ modules:
       handler: actions.listMissingContextAction
     - key: simulateWhatIfAction
       handler: actions.simulateWhatIfAction
+    - key: driftTrigger
+      handler: trigger.handler
+  # Drift trigger (G7, fix round 4): re-scores an issue when it changes in
+  # Jira, so the score history grows without anyone opening the panel.
+  # Read-only (no Jira writes); the snapshot needs the storage:app scope (G1).
+  trigger:
+    - key: shipcheck-issue-drift-trigger
+      function: driftTrigger
+      events:
+        - avi:jira:updated:issue
 resources:
   - key: main
     path: static/shipcheck/build
@@ -153,6 +163,13 @@ resources:
     path: prompts
 permissions:
   scopes:
+    # storage:app (fix round 4, G1): Score History (src/history.js) and the
+    # per-project scoring config (src/config.js, G4) both persist in Forge
+    # KVS. The scope was MISSING before — KVS calls failed silently and the
+    # panel showed "No history yet" after many live checks (verified 3 Dec
+    # 2026). Adding a scope requires the site admin to re-consent once after
+    # deploy; until then KVS features degrade to defaults, never break.
+    - storage:app
     - read:jira-work
     - read:jira-user
     - read:confluence-content.summary

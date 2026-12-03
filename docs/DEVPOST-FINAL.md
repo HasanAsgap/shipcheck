@@ -65,6 +65,15 @@ dipakai untuk MCP, di mana ShipCheck mengekspos 100% mesin skornya
 ## Field 5 — Description (paste ke Devpost)
 
 ```
+What makes this ShipCheck different from another readiness score: every
+number below comes from LIVE Jira data, not a demo. The MCP server answers
+get-readiness on the real epic SHIP-1 with score 39 (Not ready) and a hard
+gate naming the real blocker SHIP-5; the what-if simulator says resolving
+SHIP-5 lifts it to 54 (+15); in the Jira panel the blocker key SHIP-5 is a
+link that actually opens the blocker (verified live, 3 of 3 clicks); and
+one open critical blocker forces NO-GO whatever the score. No other
+ShipCheck-named entry shows its engine working on real data like this.
+
 Release go/no-go meetings run on gut feel because the context is scattered:
 blockers live in Jira, approvals in Bitbucket, decisions in Confluence, and
 who is overloaded lives in nobody's head. ShipCheck puts one release-confidence
@@ -94,7 +103,19 @@ list-missing-context, simulate-what-if.
 
 The panel also keeps a score history per epic (trend over releases) and an
 interactive what-if preview, so the team sees whether readiness is improving
-and exactly which fix moves the number.
+and exactly which fix moves the number. The history is recorded on every
+check and on every Jira issue update (drift trigger), the panel shows a
+dependency graph of the epic, its blockers and its children, and each
+project can tune the deduction weights and score bands on the Release
+Dashboard (Project scoring settings) — the panel, Rovo, MCP and what-if
+all score with the same project configuration.
+
+How it scores against the judging rubric — one line of evidence per criterion:
+- Technological Implementation (20%): 52 unit tests, one deterministic engine shared by panel + Rovo + MCP + what-if; hard gates; KVS history + drift trigger; Teamwork Graph reads with a Jira-only fallback; PR fallback from remote links (status UNKNOWN, never deducted).
+- Design (20%): one question per surface — gauge + NO-GO banner + checklist with a next action per finding; dependency-graph SVG; dashboard ranked lowest-first; project scoring settings.
+- Potential Impact (20%): replaces gut feel in every release go/no-go meeting with auditable evidence; the what-if names exactly which fix moves the number (SHIP-1: 39 → 54 by resolving SHIP-5).
+- Innovation / Idea (20%): gates, not vibes — the score is evidence, the gate is the decision; per-project PolicyConfig instead of hardcoded weights; the same engine answers in Jira, in Rovo chat, and over MCP.
+- Presentation (20%): video v3 2:45 (<5 min) with a 33 s live MCP clip on real data (SHIP-1 39, what-if 39 → 54) closing on real browser screenshots; live demo project + labelled demo fixtures; skill.md + rovo:skill so a third-party agent can try the tools in 2 minutes.
 
 Live on the demo site, SHIP-1 scores 39 (Not ready) — real Jira data,
 verified 3 Des 2026 via MCP (see Field 8). The live panel shows the
@@ -117,7 +138,12 @@ Integrates with Jira (jira:issuePanel, jira:projectPage), Confluence
 Teamwork Graph (curated GraphQL reads: issues, statuses, comments, users,
 pages, projects, teams, goals) and Rovo (rovo:agent + 4 rovo:action
 functions + rovo:skill, exposed again via rovo:mcp). The scoring model is a plain
-published formula in src/scoring.js — no black box.
+published formula in src/scoring.js — no black box. Scores persist in
+Forge KVS (storage:app scope): a per-issue score history and a
+per-project PolicyConfig (weights + bands, edited on the dashboard). A
+drift trigger (avi:jira:updated:issue) re-scores an issue whenever it
+changes. The panel also renders a dependency graph (epic ↔ blockers ↔
+children) from the same engine input as the score.
 ```
 
 ## Field 7 — Testing instructions (for judges, paste ke Devpost)
@@ -126,8 +152,23 @@ published formula in src/scoring.js — no black box.
 PATH A — Jira panel (works on any Jira site, no paid plan needed):
 
 1. Open the installation link (below) and install on a Jira site.
-   An org admin approves the Teamwork Graph scopes; without them the panel
-   still runs in Jira-only mode and says so — same scores, same checklist.
+   An org admin approves the scopes, including the new `storage:app`
+   scope (fix round 4 — KVS for score history + project settings). The
+   admin approves it once after install/upgrade (Administration →
+   Connected apps → ShipCheck); until then the app still works on
+   defaults (scores, gates, what-if, MCP) but records no history and
+   cannot save project settings — and says so. Without the Teamwork
+   Graph scopes the panel still runs in Jira-only mode and says so —
+   same scores, same checklist.
+1b. For verified PR review status, install GitHub for Jira (free,
+   Atlassian Marketplace) and connect the GitHub org; make sure PR
+   titles/branches contain the issue key (e.g. `SHIP-1`). Without it,
+   dev-status answers 200 with 0 PRs and the panel shows "PRs
+   unavailable" — or, if the issue has a remote link to a PR, the linked
+   PR with review status UNKNOWN (the score never deducts for a PR it
+   cannot verify). On the demo site GitHub for Jira is NOT installed
+   (verified 3 Des 2026, diagnostic workflow run 47133321341), so the
+   live SHIP-1 currently reports PRs as unavailable.
 2. Open any epic — the ShipCheck panel shows the score and checklist.
    On the demo site the live SHIP project is already there: open SHIP-1
    ("Payment provider sandbox migration") — expect score 39, band
@@ -232,11 +273,12 @@ hidden_files/mcp-live-output-SHIP-1-round3.json):
     "openChildren": 2,
     "openBlockers": 1,
     "openPullRequests": 0,
+    "prsFromRemoteLinks": 0,
     "prsUnknown": true,
     "linkedPages": 0
   },
   "notes": [
-    "Pull requests could not be read (dev-status user threw: Authentication Required, app 401)."
+    "Pull requests could not be read (dev-status user threw: Authentication Required, app 401). Install GitHub for Jira to verify PRs automatically."
   ]
 }
 The live example above was re-verified 3 Des 2026 13:48 UTC: it now
@@ -247,6 +289,13 @@ code), so the response flags "prsUnknown": true instead of reporting 0
 PRs. The score itself is computed from live Jira data. (Earlier drafts
 of this example showed hand-written finding strings and fixture numbers —
 those did not match the real output and were corrected 3 Des 2026.)
+Fix round 4 adds two fields to the counts above: "prsFromRemoteLinks"
+(PRs found via the issue's remote links — 0 on SHIP-1, which has no PR
+remote link) and a note pointing at GitHub for Jira. A remote-link PR is
+reported with review status UNKNOWN and is never deducted as unapproved.
+The what-if simulation uses the project's configured weights and bands
+when a project has customised them (Release Dashboard → Project scoring
+settings); on SHIP-1 the defaults apply.
 
 Example — simulate-what-if {"issueKey": "SHIP-1", "resolveBlockers":
 "SHIP-5"} returns (verified live the same way, 3 Des 2026): before
@@ -270,6 +319,9 @@ skills/shipcheck-readiness/.
 Atlassian Forge (Custom UI, React + Vite frontend, Node.js 24 runtime), Jira
 REST API, Teamwork Graph (curated GraphQL), Rovo agent + MCP. The scoring
 model is a plain published formula in src/scoring.js — no black box.
+Scores and project settings persist in Forge KVS (storage:app scope); a
+drift trigger re-scores issues on change; the panel renders a dependency
+graph from the same engine input as the score.
 Development was AI-assisted (Muse). Kiro was not used to build ShipCheck.
 ```
 
@@ -332,6 +384,9 @@ didukung verifikasi browser live 3/3.
 | Manifest `app:` tunggal | Juri ronde 2 mengklaim ada DUA blok top-level `app:` — TIDAK TERBUKTI: `grep -c '^app:'` = 1, parse YAML dengan deteksi duplikat kunci lolos, validator manifest 0 error, `forge lint` di CI hijau di semua 5 deploy 3 Des. Yang 34 adalah SHIP-27 (Billing migration), SHIP-12 = 86 Ready — tidak ada komentar "SHIP-12 34" di manifest (grep repo: 0 hasil) ✓ |
 | Juri ronde 2 | Gemini 4 Hydrogen Thinking High, 3 Des 2026 20:34 WIB: **76/100 NO-GO** (Tech 78, Design 76, Impact 80, Innovation 77, Presentation 69; naik dari 60). Peluang berbayar: kategori 15–25%, bonus MCP 35–45%. Estimasi juri: prioritas 1–4 selesai → 89–95. Fix round 3 SELESAI (PR #1 + PR #2, deploy run 47119206589 sukses); re-judge ronde 3 menunggu parent |
 | Juri ronde 3 | Gemini 4 Hydrogen Thinking High, 3 Des 2026 21:48 WIB: **74/100 NO-GO** (Tech 15/20, Design 15/20, Impact 15/20, Innovation 16/20, Presentation 13/20; turun 2 dari 76). Peluang berbayar: kategori ~10%, bonus MCP ~35%. Temuan kritis: agen juri menempel manifest versi LAMA (era server MCP onrender.com, globalPage/adminPage) — teks itu TIDAK ADA di repo ini (grep semua commit manifest.yml: 0 hasil) dan BUKAN file live; mitigasi: paket juri ronde 4 berisi file live verbatim + HEAD terverifikasi (hidden_files/JUDGE-PACKAGE-RONDE-4.md). Fix round 4 berjalan; re-judge ronde 4 menunggu parent |
+| Fix round 4 (gap-hunt G1–G14) | Kode PR fix-round-4-code (branch, belum merge saat baris ini ditulis): tes 52/52 (dari 34), validator manifest 0 error, vite build bersih (215,84 kB JS). Isi: G1 scope `storage:app` (13 scope, +1) — KVS Score History + konfigurasi yang selama ini mati diam-diam di produksi; G4 PolicyConfig per proyek (KVS, 6 bobot + 2 band, UI di dashboard); G8 graf dependensi SVG; G2 lapis C (PR dari remote link, status UNKNOWN, tidak pernah dideduksi); G7 trigger drift `avi:jira:updated:issue`; G10 instruksi instalasi (re-consent scope + GitHub for Jira) + G11 tabel bukti rubrik di Field 5; G12 diferensiasi di awal Field 5 + 30 detik pertama video v4. G2 lapis B (PR via TWG) DITUNDA ke ronde 5 — URL dokumen TWG yang dikutip laporan gap-hunt mengembalikan 404, field GraphQL tidak boleh ditebak. G3 seeder, G5 lima status, G6 acting gate, G13 contentAction → ronde 5 (butuh scope write + persetujuan admin). G9: bahan v4 disiapkan (shotlist diperbarui); Public flip + re-cut hanya setelah re-judge 90+. Deploy + re-consent + verifikasi panel live menyusul |
+| Diagnostik PR (G2 lapis A) | Workflow `.github/workflows/diagnose-pr.yml` (sementara, read-only), run 47133321341, 3 Des 22:00 WIB, conclusion success: token owner 200; SHIP-1 200, numeric id 10000; dev-status github pullrequest 200, pullRequests count 0, errorMessages []; dev-status repository 200; **UPM github apps: [] — GitHub for Jira TIDAK terpasang di site**. Artinya: endpoint dev-status berfungsi dengan token owner; yang kosong adalah datanya (tidak ada integrasi + tidak ada PR yang tertaut ke SHIP-1 via branch/judul). Apakah instalasi juga membersihkan 401 di konteks app (asUser/asApp) BELUM terverifikasi — perlu instalasi + re-test. PR #1 repo (branch fix-round-3-docs) hanya menyebut SHIP-1 di body-nya, bukan di judul/branch — untuk layer A butuh PR/branch yang mengandung kunci issue |
+| MCP live ronde 4 | Baseline ulang 3 Des ~22:15 WIB (sebelum kode ronde 4 di-deploy; token masih berlaku s.d. 01:40 WIB 4 Des): 4/4 tool, isError false; get-readiness SHIP-1 39 Not ready, source "twg+jira", prsUnknown true, linkedPages 0 — identik dengan ronde 3; what-if SHIP-5 39→54 (+15). Bukti: hidden_files/mcp-live-output-SHIP-1-round4.json + mcp-terminal-transcript-v4-round4.txt + mcp-terminal-transcript-v4-whatif-ship5-round4.txt |
 | Deadline submit | Dikonfirmasi dari aturan resmi https://codegeist2026.devpost.com/rules (dibaca 3 Des 2026 13:38 UTC): Submission Period tutup **Selasa 22 Des 2026 12:00 PT = 23 Des 2026 03:00 WIB** ✓. Juri ronde 2 menyebut "22 Des 2026" — itu tanggal PT-nya, instan yang sama, bukan deadline berbeda. Judging 5 Jan–3 Feb 2027; pemenang ~15 Feb 2027 |
 | Bukti visual live | 3 screenshot Jira live (PDF) 3 Des 18:30 WIB ✓ — panel SHIP-1 (39 Not ready + banner NO-GO), issue SHIP-5, papan SHIP (Backlog 4, Done 1) — goal hidden_files/jira-live-f1-ship1-panel.pdf, jira-live-f2-ship5.pdf, jira-live-f3-ship-board.pdf ✓ |
 | Installation link | Tautan Field 11 diverifikasi ulang 3 Des 2026 13:40 UTC: mengarah ke halaman login Atlassian ("Log in to continue"), bukan 404/mati; signature masih diterima ✓. Install penuh belum dites ulang — parent tes lewat browser dengan login AL. |

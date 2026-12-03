@@ -30,3 +30,5 @@ Use this skill whenever a developer, tech lead, release manager, or external cod
 - Issue keys are case-insensitive but must be exact. If the key is unknown, ask for it instead of guessing.
 - The score is deterministic: same Jira state, same score. If the score changed since the last check, something in Jira changed — find what changed via `list-blockers` / `list-missing-context` before explaining the delta.
 - If a tool note says pull requests could not be read (dev-status 401), the PR checks are UNKNOWN — do not report "0 PRs" as if there were no pull requests. Say the PR state could not be read and name the note.
+- A pull request reported with state UNKNOWN came from a remote link on the issue (the PR exists and is linked, but its review state was never verified). Never call it "open", "unapproved", or "failing" — say "linked, review status unknown".
+- Scores may use the project's own weights and bands (get-readiness returns `config.customized`). Never assume the default weights (blocker 15, Ready ≥ 80) when explaining a score — read `config` first.
