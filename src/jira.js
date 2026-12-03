@@ -119,27 +119,43 @@ async function fetchBlockers(issue, notes, siteUrl) {
 }
 
 async function fetchPullRequests(issueId, notes) {
-  try {
-    const res = await api.asApp().requestJira(route`/rest/dev-status/1.0/issue/detail?issueId=${issueId}`);
-    if (!res.ok) {
-      notes.push(`Pull requests could not be read (dev-status ${res.status}).`);
-      return [];
+  // dev-status 401 asApp (verified 3 Des 2026, panel + MCP alike): the
+  // endpoint needs user context on this site, so try the viewing user
+  // first (they hold the "View Development Tools" permission) and fall
+  // back to the app identity. The caller must know the difference between
+  // "no PRs" and "could not read PRs", so this returns { list, failed }.
+  const attempts = [
+    { who: 'user', request: () => api.asUser().requestJira(route`/rest/dev-status/1.0/issue/detail?issueId=${issueId}`) },
+    { who: 'app', request: () => api.asApp().requestJira(route`/rest/dev-status/1.0/issue/detail?issueId=${issueId}`) },
+  ];
+  const statuses = [];
+  for (const { who, request } of attempts) {
+    try {
+      const res = await request();
+      if (!res.ok) {
+        statuses.push(`${who} ${res.status}`);
+        continue;
+      }
+      const json = await res.json();
+      const detail = Array.isArray(json?.detail) ? json.detail[0] : null;
+      const prs = Array.isArray(detail?.pullRequests) ? detail.pullRequests : [];
+      return {
+        failed: false,
+        list: prs.map((pr) => ({
+          id: pr.id || pr.url || pr.name || 'pr',
+          title: pr.name || pr.title || 'Pull request',
+          state: String(pr.status || 'OPEN').toUpperCase(),
+          approved: pr.reviewers?.some((rv) => rv.approved) || pr.approved === true,
+          checksFailed: pr.overallState === 'FAILED' || pr.status === 'FAILED',
+          url: pr.url || null,
+        })),
+      };
+    } catch (e) {
+      statuses.push(`${who} threw: ${String(e?.message || e).slice(0, 60)}`);
     }
-    const json = await res.json();
-    const detail = Array.isArray(json?.detail) ? json.detail[0] : null;
-    const prs = Array.isArray(detail?.pullRequests) ? detail.pullRequests : [];
-    return prs.map((pr) => ({
-      id: pr.id || pr.url || pr.name || 'pr',
-      title: pr.name || pr.title || 'Pull request',
-      state: String(pr.status || 'OPEN').toUpperCase(),
-      approved: pr.reviewers?.some((rv) => rv.approved) || pr.approved === true,
-      checksFailed: pr.overallState === 'FAILED' || pr.status === 'FAILED',
-      url: pr.url || null,
-    }));
-  } catch (e) {
-    notes.push(`Pull requests could not be read: ${String(e?.message || e).slice(0, 120)}`);
-    return [];
   }
+  notes.push(`Pull requests could not be read (dev-status ${statuses.join(', ') || 'unreachable'}).`);
+  return { failed: true, list: [] };
 }
 
 function confluencePageIdFromUrl(url) {
@@ -219,11 +235,12 @@ export async function collectReadiness(issueKey, context = {}) {
   const issueJson = fetched.issue;
   const f = issueJson.fields || {};
 
-  const [children, pullRequests, pages] = await Promise.all([
+  const [children, prResult, pages] = await Promise.all([
     fetchChildren(key, notes),
     fetchPullRequests(issueJson.id, notes),
     fetchLinkedPages(issueJson, notes),
   ]);
+  const pullRequests = prResult.list;
   const blockers = await fetchBlockers(issueJson, notes, context.siteUrl || null);
 
   // Assignees: the epic's children assignees + the epic assignee.
@@ -266,6 +283,9 @@ export async function collectReadiness(issueKey, context = {}) {
     children,
     blockers,
     pullRequests,
+    // True when the dev-status read failed: 0 open PRs then means
+    // "unknown", not "none" — the panel shows "PRs unavailable" instead.
+    prsUnknown: prResult.failed === true,
     pages,
     assigneeLoad,
     comments,

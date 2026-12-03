@@ -417,3 +417,27 @@ test('weights table is internally consistent', () => {
   assert.equal(WEIGHTS.blockerCap, 45);
   assert.ok(WEIGHTS.prTotalCap >= WEIGHTS.prUnapprovedEach);
 });
+
+test('flags unknown PR reads instead of reporting zero PRs', () => {
+  const base = {
+    now: NOW,
+    issue: baseIssue,
+    children: [child('SHIP-2'), testChild()],
+    blockers: [],
+    pullRequests: [],
+    pages: [page()],
+    assigneeLoad: [],
+    comments: [],
+  };
+  // Read failed (dev-status 401): 0 open PRs means "unknown", not "none".
+  const unknown = computeReadiness({ ...base, prsUnknown: true });
+  assert.equal(unknown.counts.openPullRequests, 0);
+  assert.equal(unknown.counts.prsUnknown, true);
+  // Read succeeded with no PRs: genuinely none.
+  const none = computeReadiness({ ...base, prsUnknown: false });
+  assert.equal(none.counts.openPullRequests, 0);
+  assert.equal(none.counts.prsUnknown, false);
+  // Flag absent (old callers / demo fixtures): defaults to false.
+  const legacy = computeReadiness(base);
+  assert.equal(legacy.counts.prsUnknown, false);
+});
