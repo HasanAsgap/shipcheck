@@ -110,7 +110,7 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 | `prompts/prompt.md` | Rovo agent prompt |
 | `scripts/validate-manifest.mjs` | Local structural check (stand-in for `forge lint`, which needs login) |
 | `docs/DEMO-SEED.md` | How to build the 2-epic demo project in minutes |
-| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut v2 addendum (video 2:43, limit <5 min) |
+| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut v2/v3 addenda (current video v3, 2:45, limit <5 min) |
 | `docs/DEVPOST-DRAFT.md` | Submission text: title, description, testing instructions |
 | `scripts/seed-demo.mjs` | Seeds the SHIP demo project via Jira/Confluence REST (`npm run seed`, `--dry-run` to preview) |
 
@@ -124,9 +124,9 @@ npm run validate  # manifest structure + cross-references
 cd static/shipcheck && npm install && npm run build   # frontend → static/shipcheck/build
 ```
 
-## Install / test on a real site — DEPLOYED, HEAD 85637a03 (3 Des 2026)
+## Install / test on a real site — DEPLOYED, HEAD 88a7e8f1 (3 Des 2026)
 
-> **Status 3 Des 2026: deployed to production (HEAD 85637a03 — 6 deploy
+> **Status 3 Des 2026: deployed to production (HEAD 88a7e8f1 — 6 deploy
 > sukses 3 Des 2026: runs 47091194780, 47091996982, 47093006664,
 > 47097364199, 47098859864, 47119206589) and installed on Jira + Confluence at
 > https://aldyfitry67.atlassian.net. Installation link exists (see
@@ -142,8 +142,10 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 > sudah dibuat dan di-upload ke YouTube sebagai Unlisted untuk re-judge
 > (https://www.youtube.com/watch?v=9QSVf3YrdCY); video lama 2:04 masih
 > publik di YouTube (mAbREqXRxfk) dan masih menjadi link submission sampai
-> re-judge 90+. Juri ronde 2 (Gemini 4 Hydrogen, 3 Des 2026): 76/100 NO-GO
-> (naik dari 60); re-judge ronde 3 menunggu parent.
+> re-judge 90+. Juri ronde 3 (Gemini 4 Hydrogen, 3 Des 2026 21:48 WIB):
+> 74/100 NO-GO (Tech 15, Design 15, Impact 15, Innovation 16,
+> Presentation 13; peluang berbayar kategori ~10%, bonus MCP ~35%);
+> fix round 4 berjalan; re-judge ronde 4 menunggu parent.
 > Still open before submit: (1) re-judge round 3 → bila 90+, jadikan video
 > v3 Public dan ganti link submission, (2) `forge lint` runs in CI on every
 > deploy (latest run green); a local run needs Forge login.
@@ -195,7 +197,7 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 - 1:58–2:29 — How it works: Teamwork Graph for people/workload context, Jira REST for issues/PRs/pages, score falls back to Jira-only without TWG. The same four checks are also exposed over MCP.
 - 2:29–2:45 — End card: install link + "Apps for Software Teams, Best app with Atlassian MCP".
 
-## Live MCP response examples (verified 3 Des 2026, 18:20 WIB)
+## Live MCP response examples (verified 3 Des 2026, re-verified 13:48 UTC / 20:48 WIB — source now "twg+jira")
 
 Real output from the MCP client against the demo site
 (`aldyfitry67.atlassian.net`, epic SHIP-1). Full output in the goal
@@ -214,7 +216,7 @@ in `docs/DEVPOST-FINAL.md` Field 8.
     { "id": "critical-blocker", "title": "1 critical blocker open",
       "detail": "SHIP-5: Payment provider sandbox down" }
   ],
-  "source": "jira-only",
+  "source": "twg+jira",
   "topFindings": [
     "blocker: 1 open blocker",
     "blocker: Due date passed (2026-11-20)",
@@ -223,11 +225,9 @@ in `docs/DEVPOST-FINAL.md` Field 8.
     "medium: No test evidence linked"
   ],
   "counts": { "children": 3, "openChildren": 2, "openBlockers": 1,
-              "openPullRequests": 0, "linkedPages": 0 },
+              "openPullRequests": 0, "prsUnknown": true, "linkedPages": 0 },
   "notes": [
-    "Pull requests could not be read (dev-status 401).",
-    "Teamwork Graph could not read comments: error: Authentication Required",
-    "Teamwork Graph could not read linked goals: error: Authentication Required"
+    "Pull requests could not be read (dev-status user threw: Authentication Required, app 401)."
   ]
 }
 ```
@@ -235,7 +235,7 @@ in `docs/DEVPOST-FINAL.md` Field 8.
 ```json
 // simulate-what-if {"issueKey": "SHIP-1", "resolveBlockers": "SHIP-5"}
 {
-  "issueKey": "SHIP-1", "source": "jira-only",
+  "issueKey": "SHIP-1", "source": "twg+jira",
   "before": { "score": 39, "band": "Not ready",
               "gates": [{ "id": "critical-blocker",
                           "title": "1 critical blocker open",
@@ -259,23 +259,26 @@ of 0 when the read fails (`counts.prsUnknown`).
   first (`asUser`, who holds the "View Development Tools" permission) and
   falls back to the app identity — verified live 3 Des 13:48 UTC: in the
   MCP action context `asUser` throws "Authentication Required" and `asApp`
-  still returns 401, so the read stays blocked there (the panel runs the
-  same code in a real user session; its result is unverified — see the
-  fix-round-3 report). If both fail, the score still computes — PR
+  still returns 401, so the read stays blocked there. The panel runs the
+  same code in a real user session — verified live 3 Des 20:53 WIB, the
+  panel also cannot read PRs and shows "PRs unavailable" (dev-status user
+  threw: Authentication Required, app 401). If both fail, the score still computes — PR
   deductions are simply skipped — and the panel + MCP notes say so
   instead of silently reporting 0 PRs (`counts.prsUnknown: true`, panel
   shows "PRs unavailable"). A linked GitHub PR can only appear here if
   the site has the GitHub-for-Jira integration installed; whether the demo
   site has it is unverified — without it, GitHub PRs are not surfaced by
   dev-status even when they exist and reference the issue key.
-- **Teamwork Graph over MCP.** The MCP server token has no Teamwork Graph
-  read permission, so MCP calls return `source: "jira-only"` with
-  "Authentication Required" notes for comments/goals. The Jira panel runs
-  the same queries as the user (`asUser`, scopes approved at install) and
-  does read the graph — on SHIP-1 the queries succeed with genuinely
-  empty results (no comments, no goals yet), which is why the panel shows
-  "Source: Teamwork Graph + Jira" for the same issue. Same score either
-  way; the graph data does not change any finding on SHIP-1.
+- **Teamwork Graph over MCP.** Since fix round 3 (deploy 47119206589) the
+  MCP server token CAN read Teamwork Graph: MCP calls now return
+  `source: "twg+jira"` when the graph queries succeed (verified live
+  3 Des 13:48 UTC). On SHIP-1 the queries succeed with genuinely empty
+  results (no comments, no goals yet) — which is why the panel shows
+  "Source: Teamwork Graph + Jira" for the same issue. Before round 3 the
+  same calls returned `source: "jira-only"` with "Authentication Required"
+  notes; that behaviour is gone, but the fallback still exists — if a TWG
+  read fails, the call falls back to Jira data alone and says so. Same
+  score either way; the graph data does not change any finding on SHIP-1.
 - **Rovo needs a paid plan.** On a free site the Rovo agent does not run;
   the panel and the MCP tools work in Jira-only mode.
 
@@ -287,7 +290,7 @@ of 0 when the read fails (`counts.prsUnknown`).
 | Design | One question per surface: issue panel answers "ship or not" in seconds (gauge + NO-GO gate banner + checklist with a next action per finding); project dashboard ranks epics lowest-first; every finding names its evidence and a next action; interactive what-if preview and score trend in the panel |
 | Potential Impact | Every release go/no-go meeting runs on this question; the score replaces gut feel with auditable evidence, and the what-if shows exactly which fix moves the number |
 | Innovation / Idea | Gates, not vibes — the score is evidence, the gate is the decision; the same deterministic engine is the panel, the Rovo agent, and the MCP server, so an external agent asks the same question and gets the same answer |
-| Presentation | Demo video v2 (2:43, <5 min) with the 31 s live MCP clip (SHIP-1 39 Not ready, what-if 39 → 54), live demo project on the demo site (SHIP-1 39) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + `rovo:skill` module so a third-party agent can try the tools in 2 minutes, and this README mapping |
+| Presentation | Demo video v3 (2:45, <5 min) with the 33 s live MCP clip (1:05–1:38; SHIP-1 39 Not ready, what-if 39 → 54, closing on real browser screenshots), live demo project on the demo site (SHIP-1 39) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + `rovo:skill` module so a third-party agent can try the tools in 2 minutes, and this README mapping |
 
 ## Shipped (features, not roadmap)
 
