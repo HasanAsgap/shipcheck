@@ -21,6 +21,9 @@ h2 { font-size: 16px; margin: 0; }
 .gate strong { font-size: 14px; }
 .gate span { font-size: 13px; }
 .gate a { color: #0C66E4; }
+.linklike { background: none; border: none; padding: 0; font: inherit; color: #0C66E4; text-decoration: underline; cursor: pointer; }
+.gate .linklike { color: #0C66E4; }
+.finding .linklike { font-size: 13px; color: #0C66E4; }
 .gate .gate-note { color: #7A1F1A; font-style: italic; }
 .findings { list-style: none; padding: 0; margin: 10px 0 0; }
 .finding { border-top: 1px solid #EBECF0; padding: 10px 0; }

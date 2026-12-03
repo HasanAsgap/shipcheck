@@ -1,7 +1,37 @@
 import React, { useEffect, useState } from 'react';
-import { invoke, view } from '@forge/bridge';
+import { invoke, router, view } from '@forge/bridge';
 import { computeReadiness, simulateWhatIf, isDone } from '../../../src/scoring.js';
+import { issueBrowsePath, evidenceNav } from '../../../src/urls.js';
 import { DEMO_EPICS } from './demo-fixtures.js';
+
+// Links inside the Forge Custom UI iframe cannot navigate the host tab: the
+// iframe is sandboxed, so a plain <a target="_blank"> renders but its click
+// does nothing (verified in the browser 3 Dec 2026 — href correct, click
+// dead). Navigation must go through the official @forge/bridge router:
+// router.navigate with a relative URL moves the host Jira tab to that page
+// (same tab, no prompt); router.open opens an external URL in a new tab
+// (the user is prompted first). Failures are swallowed on purpose — a
+// declined external link or a missing bridge must never break the panel.
+async function openIssue(key) {
+  const path = issueBrowsePath(key);
+  if (!path) return;
+  try {
+    await router.navigate(path);
+  } catch {
+    // Stay on the panel; nothing is lost.
+  }
+}
+
+async function openEvidence(url, siteUrl) {
+  const nav = evidenceNav(url, siteUrl);
+  if (!nav) return;
+  try {
+    if (nav.kind === 'path') await router.navigate(nav.path);
+    else await router.open(nav.url);
+  } catch {
+    // Same as above.
+  }
+}
 
 const BAND_STYLE = {
   Ready: { bg: '#DCFFF1', fg: '#1F8456', label: 'Ready to ship' },
@@ -32,34 +62,37 @@ function Gauge({ score, band }) {
   );
 }
 
-function Finding({ f }) {
+function Finding({ f, onOpenIssue, siteUrl }) {
   return (
     <li className={`finding sev-${f.severity}`}>
       <div className="finding-head">
         <span className="sev">{f.severity}</span>
         <strong>{f.title}</strong>
       </div>
-      {f.detail ? <p className="finding-detail"><BlockerLinks blockers={f.blockers} fallback={f.detail} /></p> : null}
+      {f.detail ? <p className="finding-detail"><BlockerLinks blockers={f.blockers} fallback={f.detail} onOpenIssue={onOpenIssue} /></p> : null}
       <p className="finding-action">Next: {f.action}</p>
-      {f.url ? <a href={f.url} target="_blank" rel="noreferrer">Open evidence ↗</a> : null}
+      {f.url && siteUrl ? <button type="button" className="linklike" onClick={() => openEvidence(f.url, siteUrl)}>Open evidence ↗</button> : null}
     </li>
   );
 }
 
-// Renders blocker keys as real anchors to /browse/<KEY> when a deep link is
-// known (panel path, site URL supplied), and falls back to the plain detail
-// text otherwise (demo fixtures, Rovo/MCP payloads without a site URL).
-// A plain anchor inside the Forge iframe cannot navigate the host Jira tab,
-// so links open in a new tab — the same pattern as the existing "Open
-// evidence ↗" link.
-function BlockerLinks({ blockers, fallback }) {
+// Renders blocker keys as bridge-navigation buttons when the panel runs
+// live (onOpenIssue supplied), and falls back to plain text otherwise —
+// in demo mode the keys do not exist on the site, so navigating to them
+// would land on a Jira error page. A plain anchor is NOT used here: inside
+// the sandboxed Custom UI iframe its click does nothing (see openIssue).
+function BlockerLinks({ blockers, fallback, onOpenIssue }) {
   if (!Array.isArray(blockers) || blockers.length === 0) return <>{fallback}</>;
   return (
     <>
       {blockers.map((b, i) => (
         <span key={b.key || i}>
           {i > 0 ? ' | ' : ''}
-          {b.url ? <a href={b.url} target="_blank" rel="noreferrer">{b.key}</a> : <span>{b.key}</span>}
+          {onOpenIssue && b.key ? (
+            <button type="button" className="linklike" onClick={() => onOpenIssue(b.key)}>{b.key}</button>
+          ) : (
+            <span>{b.key}</span>
+          )}
           {b.summary ? `: ${b.summary}` : ''}
         </span>
       ))}
@@ -197,7 +230,7 @@ function WhatIfPanel({ input, readiness }) {
   );
 }
 
-function ReadinessCard({ title, subtitle, readiness, source, notes, demo }) {
+function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl }) {
   const counts = readiness.counts || {};
   return (
     <div className="card">
@@ -219,7 +252,7 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo }) {
           {(readiness.gates || []).map((g) => (
             <p key={g.id} className="gate">
               <strong>⛔ NO-GO gate: {g.title}</strong>
-              <span><BlockerLinks blockers={g.blockers} fallback={g.detail} /></span>
+              <span><BlockerLinks blockers={g.blockers} fallback={g.detail} onOpenIssue={onOpenIssue} /></span>
               <span className="gate-note">The score is not the verdict while this gate is open.</span>
             </p>
           ))}
@@ -229,7 +262,7 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo }) {
         <p className="all-clear">✓ Nothing blocking this release. All checks pass.</p>
       ) : (
         <ul className="findings">
-          {readiness.findings.map((f) => <Finding key={f.id} f={f} />)}
+          {readiness.findings.map((f) => <Finding key={f.id} f={f} onOpenIssue={onOpenIssue} siteUrl={siteUrl} />)}
         </ul>
       )}
       <p className="source">
@@ -263,7 +296,7 @@ export default function App() {
       if (!issueKey) throw new Error('No issue in context.');
       const res = await invoke('getReadiness', { issueKey, context: { cloudId: ctx?.cloudId || null, siteUrl: ctx?.siteUrl || null } });
       if (!res.ok) throw new Error(res.error || 'Could not load readiness.');
-      setState({ mode: 'live', issueKey, data: res });
+      setState({ mode: 'live', issueKey, data: res, siteUrl: ctx?.siteUrl || null });
     } catch (e) {
       setState({ mode: 'demo', error: String(e?.message || e) });
     }
@@ -343,6 +376,8 @@ export default function App() {
         readiness={d.readiness}
         source={d.source}
         notes={d.readiness.notes}
+        onOpenIssue={openIssue}
+        siteUrl={state.siteUrl}
       />
       <WhatIfPanel input={d.input} readiness={d.readiness} />
       <TrendPanel issueKey={d.issueKey} />
