@@ -1,5 +1,13 @@
 # ShipCheck — demo video script (target 3:45, hard limit <5:00)
 
+> STATUS 3 Des 2026: file ini adalah naskah syuting ORIGINAL v1 (3:45) +
+> addenda re-cut. Video SAAT INI adalah v3 (2:45, Unlisted
+> https://www.youtube.com/watch?v=9QSVf3YrdCY) — lihat "Addendum — re-cut v3"
+> di bawah. Dua baris narasi v1 sudah DIPERBAIKI di re-cut v2/v3: "three tools"
+> → "four tools", dan bonus penutup "Best Teamwork Graph integration" →
+> "Best app with Atlassian MCP". Jangan kutip naskah v1 sebagai isi video
+> saat ini.
+
 Public YouTube video for the Codegeist 2026 submission. Narration is in English
 (judges + submission materials are English). AL records the screen and posts it
 to his own YouTube channel; this script is the shot list — follow it in order.
@@ -63,7 +71,7 @@ SAY: "Under the hood, ShipCheck reads Atlassian's Teamwork Graph — work, peopl
 decisions and outcomes, connected — plus Jira for issues, pull requests and
 pages. The scoring is a plain, published formula: start at 100, deduct for each
 risk, every deduction capped. And if Teamwork Graph is unavailable, the panel
-still renders from Jira data alone and says so — 'Jira only'. The same three
+still renders from Jira data alone and says so — 'Jira only'. The same four
 tools are also exposed over MCP, so external agents can ask the same questions."
 
 ## 3:20–3:45 — Close
@@ -71,8 +79,8 @@ tools are also exposed over MCP, so external agents can ask the same questions."
 ON SCREEN: Back on SHIP-12, gauge 86. Overlay the installation link.
 SAY: "ShipCheck — Release Confidence for Jira. Know in one glance whether an
 epic is ready to ship, and exactly what is still missing. Install it from the
-link below. Built for Codegeist 2026 — Apps for Software Teams, Best Teamwork
-Graph integration."
+link below. Built for Codegeist 2026 — Apps for Software Teams, Best app with
+Atlassian MCP."
 ON SCREEN: End card: "ShipCheck · Codegeist 2026 · Installation link in the
 description".
 
@@ -100,7 +108,87 @@ The current public video (`https://www.youtube.com/watch?v=mAbREqXRxfk`, 2:04)
 is Jira-only and has no MCP clip. Record the 25–35s live MCP clip below and
 re-cut the video to ~2:35–2:45 before submitting.
 
-### Prerequisites
+### ✅ RE-CUT v2 EXECUTED 3 Dec 2026 (file: shipcheck-demo-recut-v2.mp4, ~2:43)
+
+- Narration fully re-recorded, ONE voice (Helio), corrected text — see "Re-cut v2
+  narration" below. Fixes: seg3 "Two things left" (matches the 2 findings on
+  screen, no fake "Click it"), seg7 "four tools" + hard-gate sentence, NO
+  "Jira-only" anywhere (title card, how-it-works card footer, and narration all
+  fixed), seg8 bonus "Best app with Atlassian MCP", seg2 demo-mode disclosure.
+- Live MCP clip (31s) inserted after the dashboard scene, rendered from the
+  VERIFIED live output `hidden_files/mcp-live-output-SHIP-1.json` (2026-12-03
+  11:19 UTC): get-readiness SHIP-1 = 39 Not ready + critical-blocker gate
+  (SHIP-5), simulate-what-if 39 → 54 (+15), closing on the LIVE DATA panel
+  still (SHIP-1, 39/100, red NO-GO banner, deep link to SHIP-5).
+- NOT uploaded to YouTube and NOT submitted to Devpost — parent decides after
+  re-judge 90+. Verification report: `hidden_files/VIDEO-RECUT-20261203.md`.
+- Still missing (needs parent browser capture): real Jira-chrome footage of the
+  live panel + an actual deep-link click on SHIP-5. The v2 clip proves the MCP
+  chain with real tool output; the panel still is a faithful rendering of that
+  same verified JSON in the app's own visual language, labelled LIVE DATA.
+
+### ✅ RE-CUT v3 EXECUTED 3 Des 2026 (file: shipcheck-demo-recut-v3.mp4, ~2:45)
+
+- Penutup klip MCP (dulu 8 detik still render) kini 10 detik screenshot
+  browser ASLI (full-page PDF, 3 Des 18:48–18:49 WIB, pasca-perbaikan deep
+  link commit 3dd9103): panel ShipCheck live SHIP-1 (gauge 39/100, Not ready,
+  banner NO-GO + link SHIP-5) → halaman SHIP-5 sesudah klik (Priority
+  Highest). Klik deep link terverifikasi live 3/3 (banner, finding,
+  "Open evidence") 3 Des 18:48 WIB. Caption bar + kotak highlight ditambahkan;
+  konten Jira tidak diubah.
+- Narasi seg-mcp direkam ulang (suara sama, Helio) + satu kalimat baru:
+  "And in Jira, clicking SHIP-5 opens the blocker — live." (32,04 dtk).
+  Semua perbaikan v2 dipertahankan. TIDAK di-upload ke YouTube, TIDAK
+  disubmit ke Devpost — parent putuskan setelah re-judge 90+. Verifikasi:
+  `hidden_files/VIDEO-RECUT-V3-20261203.md`.
+- Kejujuran: kliknya ditunjukkan sebagai urutan still sebelum/sesudah, bukan
+  rekaman gerakan kursor. Frame terminal MCP tetap render dari JSON live
+  terverifikasi.
+
+### Re-cut v2 narration (verbatim, as recorded)
+
+- seg1 (title): "ShipCheck — Release Confidence for Jira."
+- seg2 (problem): "Every release, the same meeting. Twelve open tickets, a due
+  date, and one question nobody can answer from the screen: is this epic
+  actually ready to ship? This is the demo mode — the same engine, on sample
+  data."
+- seg3 (SHIP-12, 86): "ShipCheck puts the answer on the epic itself. Checkout
+  revamp scores 86 — Ready. One number, and a checklist of exactly what is
+  still missing. Two things left: three of ten child issues still open, and one
+  pull request without an approval."
+- seg4 (SHIP-27, 34): "Same project, same data model, opposite answer. Billing
+  migration scores 34 — Not ready. One open blocker, a payment sandbox that is
+  down. Six of twelve child issues still open. The due date already passed. No
+  decision page in Confluence, and no test evidence at all. Nothing here is a
+  guess — every finding names its evidence and the next action."
+- seg5 (dashboard): "At project level the same scores become a ranking. The
+  riskiest epic is always on top, so the release meeting starts with the work
+  that needs attention instead of a status round."
+- seg-mcp (live MCP clip, 31s v2 / 33s v3): "ShipCheck exposes the same engine over
+  Atlassian MCP — four tools, no mocks. Here it is, live: get-readiness on
+  SHIP-1 returns 39 — Not ready — with the hard gate firing on one critical
+  blocker: SHIP-5, the payment sandbox that's down. And the what-if: resolve
+  SHIP-5, and the score rises to 54, At risk, with the gate cleared. The same
+  deterministic score, now inside any MCP client."
+  v3 menambahkan kalimat penutup (32,04 dtk): "And in Jira, clicking SHIP-5
+  opens the blocker — live."
+- seg6 (Rovo): "The same score answers in chat. Ask the ShipCheck agent — and
+  it answers from the same data: 34, Not ready, with the blockers listed. Then
+  ask: what is blocking SHIP-12? It names the one unapproved pull request.
+  That is the whole release conversation, in two questions."
+- seg7 (how it works): "Under the hood, ShipCheck reads Jira for issues, pull
+  requests and pages, plus Atlassian's Teamwork Graph — work, people,
+  decisions and outcomes, connected. The scoring is a plain, published formula:
+  start at 100, deduct for each risk, every deduction capped. And when a
+  critical blocker is open, a hard gate fires: the release is Not ready,
+  whatever the score. The same four tools are also exposed over MCP, so
+  external agents can ask the same questions."
+- seg8 (close): "ShipCheck — Release Confidence for Jira. Know in one glance
+  whether an epic is ready to ship, and exactly what is still missing. Install
+  it from the link below. Built for Codegeist 2026 — Apps for Software Teams,
+  Best app with Atlassian MCP."
+
+### Prerequisites (original plan, for reference)
 - A Jira site / trial with **Rovo and MCP enabled** (Standard/Premium trial or
   Codegeist developer sandbox).
 - **ShipCheck installed** on that site via the installation link (with the demo
@@ -155,3 +243,38 @@ re-cut the video to ~2:35–2:45 before submitting.
 5. **Update the YouTube description**: change the bonus line to
    **Best app with Atlassian MCP** (remove "Best Teamwork Graph integration").
    If re-uploading creates a new URL, update Field 10 in `docs/DEVPOST-FINAL.md`.
+
+---
+
+## Addendum — re-cut v3 (2:45, CURRENT video, 3 Des 2026)
+
+Video saat ini: files/shipcheck-demo-recut-v3.mp4 (2:45, 1920x1080, 13,3 MB,
+sha256 d1acd592e01e1bff828bbf8eca868a3a5a00603580afaa295bcd7e7098bcbc69),
+di-upload Unlisted ke https://www.youtube.com/watch?v=9QSVf3YrdCY untuk
+re-judge (Codegeist 2026). Segmen (narasi satu suara, Helio):
+
+- 0:00–0:03 title card ("Best app with Atlassian MCP").
+- 0:03–0:17 the problem (mode demo diungkapkan lisan).
+- 0:17–0:33 SHIP-12: 86 Ready (demo data).
+- 0:33–0:56 SHIP-27: 34 Not ready (demo data) + red NO-GO gate banner.
+- 0:56–1:05 project dashboard (epics ranked lowest-first).
+- 1:05–1:38 LIVE MCP clip, 33 s: 4 tool MCP pada SHIP-1 live — get-readiness
+  39 Not ready + gate SHIP-5, simulate-what-if 39 → 54 (+15); penutup klip
+  adalah SCREENSHOT BROWSER ASLI (panel live SHIP-1 → halaman SHIP-5
+  sesudah klik tautan SHIP-5). Beda dari addendum MCP di atas: klip memakai
+  SHIP-1 live (39), bukan SHIP-27 demo (34).
+- 1:38–1:58 Rovo chat: "Is SHIP-1 ready to ship?"
+- 1:58–2:29 how it works (Teamwork Graph + Jira REST, Jira-only fallback).
+- 2:29–2:45 end card: install link + "Apps for Software Teams, Best app
+  with Atlassian MCP".
+
+Perbaikan dari temuan juri ronde 1: "three tools" → "four tools"; bonus
+"Best app with Atlassian MCP" di semua tempat (bukan Teamwork Graph);
+kontradiksi 00:25–00:30 diperbaiki ("Click it" dihapus); mode demo
+diungkapkan lisan.
+
+Catatan kejujuran: frame terminal MCP adalah RENDER dari JSON live yang
+terverifikasi (bukan rekaman layar terminal); klik deep link ditunjukkan
+sebagai still sebelum/sesudah (bukan gerakan kursor), didukung verifikasi
+browser live 3/3. Rekaman layar bergerak disiapkan untuk v4 (lihat
+hidden_files/VIDEO-V4-SHOTLIST.md di goal workspace).
