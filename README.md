@@ -119,7 +119,7 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 | `prompts/prompt.md` | Rovo agent prompt |
 | `scripts/validate-manifest.mjs` | Local structural check (stand-in for `forge lint`, which needs login) |
 | `docs/DEMO-SEED.md` | How to build the 2-epic demo project in minutes |
-| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut v2/v3 addenda (current video v3, 2:45, limit <5 min) |
+| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut v2/v3 addenda; current video v4 (~3:15, limit <5 min) — outline in README.md "Video v4 outline" |
 | `docs/DEVPOST-DRAFT.md` | Submission text: title, description, testing instructions |
 | `scripts/seed-demo.mjs` | Seeds the SHIP demo project via Jira/Confluence REST (`npm run seed`, `--dry-run` to preview) |
 
@@ -373,7 +373,7 @@ when the read fails (`counts.prsUnknown`).
     (GitHub/Bitbucket/GitLab) using the `read:jira-work` scope it already
     has. A parsed link proves the PR exists and is linked — its review
     state is UNKNOWN, so it is counted (`counts.prsFromRemoteLinks`) and
-    shown in the panel ("linked from the issue, status unknown") but NEVER
+    shown in the panel ("linked from the issue, review state unverified") but NEVER
     deducted as "unapproved" (the engine excludes `source: 'remote-link'`
     from PR deductions). Add a remote link on SHIP-1 to a GitHub PR and
     the panel shows it; the score does not change until the review state
@@ -396,7 +396,7 @@ when the read fails (`counts.prsUnknown`).
 
 | Criterion (20% each) | Where ShipCheck answers it |
 |---|---|
-| Technological Implementation | Pure, unit-tested scoring engine (`src/scoring.js`, 67 unit tests across the suite incl. KVS history + PR-read guardrail + per-project config + dependency graph + remote-link PR parsing + GitHub-API PR read + live SHIP-1 baseline: 49 / what-if 49 → 64 / PR deductions) with hard gates + what-if simulation (MCP tool + interactive panel preview, both using the project's configured weights); Forge Custom UI + Rovo agent + `rovo:mcp` (4 tools) + `rovo:skill` module; KVS score history with TrendPanel (needs the `storage:app` scope, added fix round 4 — admin re-consent once after deploy); drift trigger `avi:jira:updated:issue` + `avi:jira:commented:issue` + `avi:jira:assigned:issue` + `avi:jira:created/deleted:issuelink` re-scores on every issue change, comment, assignment or link change; Teamwork Graph curated reads with a Jira-only fallback that never throws; PRs are read live from the GitHub API (optional read-only PAT on the dashboard, 5,000/hour) because dev-status rejects Forge tokens — unreadable PRs fall back to remote-link parsing (status UNKNOWN, never deducted) |
+| Technological Implementation | Pure, unit-tested scoring engine (`src/scoring.js`, 67 unit tests across the suite incl. KVS history + PR-read guardrail + per-project config + dependency graph + remote-link PR parsing + GitHub-API PR read + live SHIP-1 baseline: 49 / what-if 49 → 64 / PR deductions) with hard gates + what-if simulation (MCP tool + interactive panel preview, both using the project's configured weights); Forge Custom UI + Rovo agent + `rovo:mcp` (4 tools) + `rovo:skill` module; KVS score history with TrendPanel (needs the `storage:app` scope, added fix round 4 — admin re-consent once after deploy); drift trigger `avi:jira:updated:issue` + `avi:jira:commented:issue` + `avi:jira:assigned:issue` + `avi:jira:created/deleted:issuelink` re-scores on every issue change, comment, assignment or link change; Teamwork Graph curated reads with a Jira-only fallback that never throws; PRs are read live from the GitHub API (optional read-only PAT on the dashboard, 5,000/hour) because dev-status rejects Forge tokens — unreadable PRs fall back to remote-link parsing (review state unverified, never deducted) |
 | Design | One question per surface: issue panel answers "ship or not" in seconds (gauge + NO-GO gate banner + checklist with a next action per finding); dependency-graph SVG (epic ↔ blockers ↔ children, clickable nodes); project dashboard ranks epics lowest-first + per-project scoring settings; every finding names its evidence and a next action; interactive what-if preview and score trend in the panel |
 | Potential Impact | Every release go/no-go meeting runs on this question; the score replaces gut feel with auditable evidence, and the what-if shows exactly which fix moves the number |
 | Innovation / Idea | Gates, not vibes — the score is evidence, the gate is the decision; the same deterministic engine is the panel, the Rovo agent, and the MCP server, so an external agent asks the same question and gets the same answer; per-project PolicyConfig (weights + bands in KVS, tuned on the dashboard) instead of hardcoded weights; a drift trigger keeps the trend alive without anyone opening the panel |
@@ -455,7 +455,7 @@ were moved here when they shipped:
 8. **Remote-link PR fallback (G2 layer C)** — ✅ SHIPPED fix round 4:
    when dev-status fails, PR URLs are parsed from the issue's remote
    links (`src/prs.js`); signals carry state UNKNOWN and are never
-   deducted. The panel shows "linked from the issue, status unknown".
+   deducted. The panel shows "linked from the issue, review state unverified".
 
 ## Roadmap (after the contest — the app keeps living)
 
