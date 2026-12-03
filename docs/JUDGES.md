@@ -8,8 +8,8 @@ for the panel or MCP (Rovo chat needs a paid plan).
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** HEAD 8ba4d5a2 (3 Des 2026), deploy run 47137114554 —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47137114554
+- **Deployed build:** HEAD 6a27d86c (deploy package; code HEAD 8d5acd5f), deploy run 47186437994 (4 Des 2026) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/47186437994
 - **Repo:** https://github.com/HasanAsgap/shipcheck (public, MIT)
 - Scopes include `storage:app` (score history + project settings in Forge
   KVS). An org admin approves the scopes once after install/upgrade

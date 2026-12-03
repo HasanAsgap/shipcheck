@@ -128,11 +128,12 @@ npm run validate  # manifest structure + cross-references
 cd static/shipcheck && npm install && npm run build   # frontend → static/shipcheck/build
 ```
 
-## Install / test on a real site — DEPLOYED, HEAD 8ba4d5a2 (3 Des 2026)
+## Install / test on a real site — DEPLOYED, code HEAD 8d5acd5f (4 Des 2026)
 
-> **Status 4 Des 2026: deployed to production (HEAD 8ba4d5a2 — 7 deploys
-> sukses 3 Des 2026: runs 47091194780, 47091996982, 47093006664,
-> 47097364199, 47098859864, 47119206589, 47137114554) and installed on Jira + Confluence at
+> **Status 4 Des 2026: deployed to production (code HEAD 8d5acd5f — fix
+> round 5; deploy package HEAD 6a27d86c, deploy run 47186437994 sukses —
+> 8 deploys 3–4 Des 2026: runs 47091194780, 47091996982, 47093006664,
+> 47097364199, 47098859864, 47119206589, 47137114554, 47186437994) and installed on Jira + Confluence at
 > https://aldyfitry67.atlassian.net. Installation link exists (see
 > docs/DEVPOST-FINAL.md Field 11) and was re-verified live 3 Des 2026
 > (resolves to the Atlassian login page, not a 404). Live baseline 3 Des
@@ -155,7 +156,8 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 > sampai re-judge 90+. Juri ronde 4 (Gemini 4 Hydrogen, 4 Des 2026 02:07
 > WIB): 74/100 NO-GO (Tech 15, Design 15, Impact 15, Innovation 16,
 > Presentation 13; peluang berbayar kategori ~10%, bonus MCP ~35%);
-> fix round 5 berjalan (lihat laporan fix round 5 di goal workspace).
+> fix round 5 SELESAI (PR #10 kode + PR #11 docs + PR #12 zip, deploy run
+> 47186437994 sukses, tes 58/58 di CI); re-judge ronde 5 menunggu parent.
 > Still open before submit: (1) re-judge round 5 → bila 90+, jadikan video
 > v4 Public dan ganti link submission, (2) `forge lint` runs in CI on every
 > deploy (latest run green); a local run needs Forge login.
@@ -327,7 +329,7 @@ of 0 when the read fails (`counts.prsUnknown`).
 
 ## Verified evidence (for the judge — everything below is a link, not a claim)
 
-- **Deployed build:** HEAD 8ba4d5a2, deploy run 47137114554 (GitHub Actions, 3 Des 2026) — https://github.com/HasanAsgap/shipcheck/actions/runs/47137114554
+- **Deployed build:** HEAD 6a27d86c (deploy package; code HEAD 8d5acd5f), deploy run 47186437994 (GitHub Actions, 4 Des 2026) — https://github.com/HasanAsgap/shipcheck/actions/runs/47186437994. Unit tests 58/58 in CI: run 47185508851.
 - **Unit tests:** 58/58 pass — `src/scoring.test.js` (26, incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR deductions), `src/trigger.test.js` (4), `src/urls.test.js` (7), `src/config.test.js` (7), `src/graph.test.js` (4), `src/history.test.js` (7), `src/prs.test.js` (3). CI runs them on every push/PR: `.github/workflows/test.yml`.
 - **PolicyConfig (per-project weights + bands, KVS):** `src/config.js` (+ `src/config.test.js`, 7 tests); the settings UI is the "Project scoring settings" card on the Release Dashboard (`static/shipcheck/src/App.jsx`).
 - **Panel frontend + dependency-graph SVG:** `static/shipcheck/src/App.jsx` (panel, gauge, WhatIfPanel, TrendPanel) + `src/graph.js` (`DependencyGraph`); see it live on SHIP-1 in the demo site — https://aldyfitry67.atlassian.net/browse/SHIP-1 (panel) and the Release Dashboard (`jira:projectPage`) on the SHIP project.
