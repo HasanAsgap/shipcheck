@@ -39,10 +39,31 @@ function Finding({ f }) {
         <span className="sev">{f.severity}</span>
         <strong>{f.title}</strong>
       </div>
-      {f.detail ? <p className="finding-detail">{f.detail}</p> : null}
+      {f.detail ? <p className="finding-detail"><BlockerLinks blockers={f.blockers} fallback={f.detail} /></p> : null}
       <p className="finding-action">Next: {f.action}</p>
       {f.url ? <a href={f.url} target="_blank" rel="noreferrer">Open evidence ↗</a> : null}
     </li>
+  );
+}
+
+// Renders blocker keys as real anchors to /browse/<KEY> when a deep link is
+// known (panel path, site URL supplied), and falls back to the plain detail
+// text otherwise (demo fixtures, Rovo/MCP payloads without a site URL).
+// A plain anchor inside the Forge iframe cannot navigate the host Jira tab,
+// so links open in a new tab — the same pattern as the existing "Open
+// evidence ↗" link.
+function BlockerLinks({ blockers, fallback }) {
+  if (!Array.isArray(blockers) || blockers.length === 0) return <>{fallback}</>;
+  return (
+    <>
+      {blockers.map((b, i) => (
+        <span key={b.key || i}>
+          {i > 0 ? ' | ' : ''}
+          {b.url ? <a href={b.url} target="_blank" rel="noreferrer">{b.key}</a> : <span>{b.key}</span>}
+          {b.summary ? `: ${b.summary}` : ''}
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -198,7 +219,7 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo }) {
           {(readiness.gates || []).map((g) => (
             <p key={g.id} className="gate">
               <strong>⛔ NO-GO gate: {g.title}</strong>
-              <span>{g.detail}</span>
+              <span><BlockerLinks blockers={g.blockers} fallback={g.detail} /></span>
               <span className="gate-note">The score is not the verdict while this gate is open.</span>
             </p>
           ))}

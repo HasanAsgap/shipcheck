@@ -106,6 +106,11 @@ export function computeReadiness(input) {
 
   // 1. Open blockers — the strongest signal. Each open "is blocked by" link.
   const openBlockers = blockers.filter((b) => !isDone(b.status));
+  // The blockers shown in the finding/gate detail (max 3), with their deep
+  // links when known — the panel renders each key as a real anchor, so the
+  // blocker text is clickable instead of plain text (verified defect 3 Des
+  // 2026: the gate detail "SHIP-5: ..." was not a link).
+  const shownBlockers = openBlockers.slice(0, 3).map((b) => ({ key: b.key, summary: b.summary || '', url: b.url || null }));
   if (openBlockers.length > 0) {
     const amount = Math.min(openBlockers.length * w.blockerEach, w.blockerCap);
     deduct('open-blockers', amount, {
@@ -114,6 +119,7 @@ export function computeReadiness(input) {
       title: `${openBlockers.length} open blocker${openBlockers.length > 1 ? 's' : ''}`,
       detail: openBlockers.slice(0, 3).map((b) => `${b.key}: ${b.summary || ''}`).join(' | '),
       url: openBlockers[0]?.url || null,
+      blockers: shownBlockers,
       action: `Resolve or re-scope ${openBlockers[0]?.key || 'the blockers'} before shipping.`,
     });
   }
@@ -270,16 +276,25 @@ export function computeReadiness(input) {
     /^(highest|critical)$/i.test(String(b.priority || '').trim()),
   );
   if (criticalBlockers.length > 0) {
+    const shown = criticalBlockers.slice(0, 3);
     gates.push({
       id: 'critical-blocker',
       title: `${criticalBlockers.length} critical blocker${criticalBlockers.length > 1 ? 's' : ''} open`,
-      detail: criticalBlockers.slice(0, 3).map((b) => `${b.key}: ${b.summary || '(no summary)'}`).join(' | '),
+      detail: shown.map((b) => `${b.key}: ${b.summary || '(no summary)'}`).join(' | '),
+      // Deep link(s): the panel renders each blocker key as an anchor to
+      // /browse/<KEY>. Null when the site URL was not supplied (Rovo/MCP) —
+      // the panel then falls back to the plain detail text.
+      url: shown[0]?.url || null,
+      blockers: shown.map((b) => ({ key: b.key, summary: b.summary || '', url: b.url || null })),
     });
   } else if (openBlockers.length > 0) {
+    const shown = openBlockers.slice(0, 3);
     gates.push({
       id: 'open-blocker',
       title: `${openBlockers.length} open blocker${openBlockers.length > 1 ? 's' : ''}`,
-      detail: openBlockers.slice(0, 3).map((b) => `${b.key}: ${b.summary || '(no summary)'}`).join(' | '),
+      detail: shown.map((b) => `${b.key}: ${b.summary || '(no summary)'}`).join(' | '),
+      url: shown[0]?.url || null,
+      blockers: shown.map((b) => ({ key: b.key, summary: b.summary || '', url: b.url || null })),
     });
   }
   let band = bandOf(score);

@@ -96,6 +96,50 @@ test('one blocker costs exactly 15 points — and a Highest blocker is a hard ga
   assert.match(r.gates[0].detail, /SHIP-99/);
 });
 
+test('gate + finding carry the blocker deep link when the URL is known', () => {
+  const url = 'https://aldyfitry67.atlassian.net/browse/SHIP-99';
+  const r = computeReadiness({
+    now: NOW,
+    issue: baseIssue,
+    children: [child('SHIP-2'), testChild()],
+    blockers: [{ key: 'SHIP-99', summary: 'DB migration', status: 'To Do', priority: 'Highest', url }],
+    pullRequests: [],
+    pages: [page()],
+    assigneeLoad: [],
+    comments: [],
+  });
+  // Gate: the blocker key renders as a real anchor in the panel.
+  assert.equal(r.gates.length, 1);
+  assert.equal(r.gates[0].url, url);
+  assert.deepEqual(r.gates[0].blockers, [{ key: 'SHIP-99', summary: 'DB migration', url }]);
+  // Finding: same link list, plus the existing first-blocker url.
+  const f = r.findings.find((x) => x.id === 'open-blockers');
+  assert.ok(f, 'open-blockers finding exists');
+  assert.equal(f.url, url);
+  assert.deepEqual(f.blockers, [{ key: 'SHIP-99', summary: 'DB migration', url }]);
+});
+
+test('gate + finding degrade to plain text when no URL is known (Rovo/MCP path)', () => {
+  const r = computeReadiness({
+    now: NOW,
+    issue: baseIssue,
+    children: [child('SHIP-2'), testChild()],
+    blockers: [{ key: 'SHIP-99', summary: 'DB migration', status: 'To Do', priority: 'Highest', url: null }],
+    pullRequests: [],
+    pages: [page()],
+    assigneeLoad: [],
+    comments: [],
+  });
+  assert.equal(r.gates[0].url, null);
+  assert.deepEqual(r.gates[0].blockers, [{ key: 'SHIP-99', summary: 'DB migration', url: null }]);
+  const f = r.findings.find((x) => x.id === 'open-blockers');
+  assert.equal(f.url, null);
+  assert.deepEqual(f.blockers, [{ key: 'SHIP-99', summary: 'DB migration', url: null }]);
+  // Detail text is unchanged, so the panel fallback renders exactly as before.
+  assert.match(r.gates[0].detail, /SHIP-99: DB migration/);
+  assert.match(f.detail, /SHIP-99: DB migration/);
+});
+
 test('a non-critical blocker caps the band at At risk (score still 85)', () => {
   const r = computeReadiness({
     now: NOW,
