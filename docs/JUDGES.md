@@ -8,8 +8,8 @@ for the panel or MCP (Rovo chat needs a paid plan).
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** HEAD 6a27d86c (deploy package; code HEAD 8d5acd5f), deploy run 47186437994 (4 Des 2026) —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47186437994
+- **Deployed build:** HEAD 6a27d86c (deploy package; code HEAD 309a33f9), deploy run 47186437994 (4 Des 2026) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/47186437994 — unit tests 67/67 in CI (run 47196145654). Fix round 6 deploys after PR #16.
 - **Repo:** https://github.com/HasanAsgap/shipcheck (public, MIT)
 - Scopes include `storage:app` (score history + project settings in Forge
   KVS). An org admin approves the scopes once after install/upgrade
@@ -90,34 +90,78 @@ provider sandbox migration"):
 ## 5. Drift trigger verification (exact steps)
 
 The trigger re-scores an issue when it changes, so the score history grows
-without anyone opening the panel. Two events are subscribed (manifest.yml
-`trigger` module): `avi:jira:updated:issue` (any FIELD modified) and
-`avi:jira:commented:issue` (a comment created or edited).
+without anyone opening the panel. Five events are subscribed (manifest.yml
+`trigger` module): `avi:jira:updated:issue` (any FIELD modified),
+`avi:jira:commented:issue` (a comment created or edited),
+`avi:jira:assigned:issue` (assignee changed) and
+`avi:jira:created:issuelink` / `avi:jira:deleted:issuelink` (a link created
+or deleted). The handler logs `drift-trigger-received` on entry (fix round
+6) — look for that line FIRST: if it is absent, the event was never
+delivered by the platform, which is not a handler bug.
 
-**Field change (the reliable stimulus):**
+**Field change (the reliable stimulus — use a REAL scoring field):**
 
 1. Open SHIP-2 ("Migrate sandbox credentials") in Jira.
-2. Add the label `shipcheck-verify` (a non-scoring field — the score must
-   NOT change).
-3. Wait at least 3 minutes. Forge delivers trigger events on a platform
-   queue that can take up to 3 minutes — checking after 1 minute proves
-   nothing.
+2. Set its due date to 2026-11-20 (a past date — a scoring field; the
+   score of SHIP-2 itself drops, so a new TrendPanel point IS expected
+   for SHIP-2). This does not change SHIP-1's score (children are
+   counted by status, not by due date).
+3. Wait at least 5 minutes. Forge delivers trigger events on a platform
+   queue that can take minutes — checking after 1 minute proves nothing.
 4. In the Atlassian Developer Console → ShipCheck → Production → Logs,
-   look for BOTH lines for SHIP-2 (no panel open during the wait):
-   `drift-trigger-done` (with `eventType: "avi:jira:updated:issue"`) and
-   `readiness-computed` for the same key. A no-change trigger correctly
-   adds NO new TrendPanel point (snapshots are recorded only when the
-   score/band changed or >24h passed — src/history.js `shouldAppend`) —
-   the log lines are the proof, not a new point.
+   look for all THREE lines for SHIP-2 (no panel open during the wait):
+   `drift-trigger-received`, `drift-trigger-done` (with
+   `eventType: "avi:jira:updated:issue"`) and `readiness-computed` for
+   the same key. The log lines are the proof.
+5. Optionally revert the due date afterwards (another trigger event —
+   expect the same three lines again).
 
-**Comment (the second stimulus):**
+Do NOT use a label as the stimulus: the round-5 verification added the
+label `shipcheck-verify` to SHIP-2 and produced NO `updated:issue`
+invocation in the Forge logs within 1 hour (only the `commented:issue`
+invocation at 19:59:30 UTC; confirmed again by diagnose-logs run
+47196271677). The events reference says `updated:issue` fires "when any
+field on an issue is modified", so a label change SHOULD fire it — the
+missing invocation is a delivery/test question, and the due-date test
+above settles it with a field the engine actually scores.
+
+**Comment (verified live):**
 
 1. Post any comment on SHIP-1.
-2. Wait at least 3 minutes.
+2. Wait at least 5 minutes.
 3. Look for `drift-trigger-done` with
    `eventType: "avi:jira:commented:issue"` and key SHIP-1, plus
-   `readiness-computed` for SHIP-1. Again, no new TrendPanel point is
-   expected (score unchanged at 49) — the log lines are the proof.
+   `readiness-computed` for SHIP-1. Verified live 3 Des 19:59:30 UTC
+   (score 49, source "jira-only"). No new TrendPanel point is expected
+   (score unchanged at 49) — the log lines are the proof.
+
+**Assignment (new in round 6):**
+
+1. Assign SHIP-2 to yourself (or change its assignee).
+2. Wait at least 5 minutes.
+3. Look for `drift-trigger-done` with
+   `eventType: "avi:jira:assigned:issue"` and key SHIP-2. The score
+   depends on assignee load, and per a Jan 2026 Developer Community
+   report `updated:issue` is not reliably delivered for assignments
+   unless the assigned event is subscribed too. Unassign afterwards to
+   restore the demo data.
+
+**Link create/delete (new in round 6):**
+
+1. Link SHIP-2 to SHIP-3 with link type "relates to" (NOT "is blocked
+   by" — a blocker link would change SHIP-1's score; "relates to"
+   changes no score, so the log lines are the proof).
+2. Wait at least 5 minutes.
+3. Look for `drift-trigger-done` with
+   `eventType: "avi:jira:created:issuelink"` for BOTH SHIP-2 and SHIP-3
+   (the handler re-scores both ends of the link).
+4. Delete the link again and wait 5 minutes — expect
+   `drift-trigger-done` with `eventType: "avi:jira:deleted:issuelink"`
+   for both keys. Link changes do NOT fire `updated:issue` (no UPDATED
+   issuelink event exists), so without these events a linked/unlinked
+   blocker would never re-score the epic. Web-link (remote link) changes
+   fire NO Forge event at all (JRACLOUD-96013) — a known platform gap;
+   the panel re-reads remote links on every load instead.
 
 **Why this matters:** the round-4 verification used a comment as the
 stimulus for `updated:issue` — but on Jira Cloud, comments do NOT fire
@@ -126,35 +170,53 @@ Forge events reference lists `avi:jira:commented:issue` as the separate
 comment event). The trigger code was not at fault; the test was. The
 comment event (added fix round 5) closes the gap.
 
-## 6. PR test (once GitHub for Jira is connected)
+## 6. PR test (GitHub API read — dev-status 401 is permanent)
 
 Status on the demo site: GitHub for Jira ("GitHub for Atlassian" v6.12.0)
-is INSTALLED, but the GitHub org (HasanAsgap) is NOT connected — the
-"Authorize GitHub" button stays disabled until the GitHub account enables
-2FA (also required before 16 Jan 2027). Until then the dev-status read
-returns 401 and the panel reports "PRs unavailable". The re-test below runs
-the moment the org is connected:
+is INSTALLED and the GitHub org (HasanAsgap) IS connected since 4 Des
+2026 02:42 WIB ("HasanAsgap is now connected!", All repos). The
+dev-status read STILL returns 401 for the app — and it always will: the
+Forge product-REST reference says an operation must support OAuth 2.0
+and "Only /rest/api/3 paths are supported", and
+`/rest/dev-status/1.0/…` is not under `/rest/api/3`, so "Calling an
+unsupported operation with asUser() returns a 401" (same 401 "scope does
+not match" in the Atlassian Community, 2025-04-16). Connecting the org
+syncs PR data into Jira but cannot change how the endpoint authenticates
+Forge tokens. Control experiment (diagnose-pr run 47196265113, 4 Des
+03:28 WIB): the same endpoint with the site-owner API token answers 200
+with 0 PRs and no errors — it works with user credentials and rejects
+only Forge tokens. (It returns 0 PRs even with user credentials because
+PR #1's title/branch do not mention SHIP-1 — dev-status was never going
+to feed PR #1 anyway.)
 
-1. Connect the GitHub org: Atlassian Administration → Connected apps →
-   GitHub for Jira → Connect GitHub Cloud → authorize org HasanAsgap.
-2. Check the raw dev-status shape first: call
-   `/rest/dev-status/1.0/issue/detail` for SHIP-1 (numeric id 10000) with
-   the site-owner token — the same endpoint the app reads (src/jira.js
-   `fetchPullRequests`). The app's mapping was written for the Bitbucket
-   dev-status shape; GitHub's shape is unverified live — if the fields
-   differ, the mapping must be fixed before the panel can read PRs.
-3. Open SHIP-1 in the panel. Expected once PR #1 is read from dev-status:
-   - PR #1 unapproved + checks failing → score 31 (49 − 18:
+So the app no longer uses dev-status at all. It reads PRs live from the
+GitHub API (`src/github.js`, G2 layer D, fix round 6) using the remote
+link already on the issue:
+
+1. Open SHIP-1 in the panel. PR #1 is linked from the issue and is
+   closed + merged (verified via the GitHub API 4 Des 2026) — expect it
+   shown with state MERGED and the score unchanged at 49 (a merged PR is
+   never deducted).
+2. For the live deduction test, link an OPEN PR from SHIP-1 (any
+   post-deploy PR — the docs/zip PRs work), then open the panel:
+   - PR unapproved + checks failing → score 31 (49 − 18:
      prUnapprovedEach 8 + prFailedChecksEach 10), finding
      "pull-requests", severity high.
-   - PR #1 approved + checks passing → score 49 (deduction 0).
-   - PR #1 unapproved only → score 41 (deduction 8).
+   - PR approved + checks passing → score 49 (deduction 0).
+   - PR unapproved only → score 41 (deduction 8).
    These three cases are locked in as unit tests (src/scoring.test.js,
-   "live SHIP-1" tests) — the engine already computes them; the live test
-   proves the dev-status read feeds the engine.
-4. Until the org is connected, the only PR signal is the remote-link
-   fallback: PR #1 is shown as "linked from the issue, status unknown" and
-   is NEVER deducted (counts.prsFromRemoteLinks: 1).
+   "live SHIP-1" tests, incl. the GitHub-API variants) — the engine
+   already computes them; the live test proves the GitHub-API read feeds
+   the engine.
+3. Optional PAT: on the Release Dashboard, the "GitHub PR read" card
+   accepts a fine-grained read-only PAT (5,000/hour instead of the
+   60/hour shared-IP quota; the token is write-only and never shown
+   back). Without a PAT the reads still work for public repos until the
+   shared quota is dry — a PR that cannot be read stays remote-link
+   UNKNOWN and is NEVER deducted (counts.prsFromRemoteLinks: 1).
+4. Until the round-6 deploy, the only PR signal is the remote-link
+   fallback: PR #1 is shown as "linked from the issue, status unknown"
+   and is NEVER deducted.
 
 ## 7. What is deliberately NOT claimed
 
@@ -162,7 +224,7 @@ the moment the org is connected:
   (counts.prsUnknown: true) instead of reporting 0 PRs. A remote-link PR
   is always labelled UNKNOWN.
 - **No LLM in the score.** The score is a deterministic formula
-  (src/scoring.js, 58 unit tests). $0 LLM cost — no model is invoked
+  (src/scoring.js, 67 unit tests). $0 LLM cost — no model is invoked
   anywhere in the scoring path.
 - **Demo data is labelled.** SHIP-12 (86) / SHIP-27 (34) are bundled
   fixtures, shown only via "View demo data" or the seeder, clearly labelled

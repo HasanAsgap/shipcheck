@@ -35,8 +35,10 @@ signal can zero the score alone. Bands: **≥80 Ready · 50–79 At risk · <50 
 | No activity in 14 days while work is open | −5 |
 
 The full model lives in `src/scoring.js` (pure function, unit-tested) — no
-hidden weights, no black box. A finding always names its evidence and the next
-action, e.g. "Resolve SHIP-5 before shipping."
+hidden weights, no black box. It costs $0 in LLM calls: no model is
+invoked anywhere in the scoring path, so the score never changes between
+checks and judging never burns a developer's AI budget. A finding always
+names its evidence and the next action, e.g. "Resolve SHIP-5 before shipping."
 
 **Hard gates — "gates, not vibes".** A gate never changes the numeric score;
 it decides the band, and is reported separately (`gates` in the output) so the
@@ -123,7 +125,7 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 ```bash
 export XDG_CONFIG_HOME=/tmp/forge-config   # VM workaround, see below
 npm install
-npm test          # 58 unit tests, scoring engine + URL helpers + KVS history + PR-read guardrail + drift trigger + live SHIP-1 baseline
+npm test          # 67 unit tests, scoring engine + URL helpers + KVS history + PR-read guardrail + drift trigger + live SHIP-1 baseline + GitHub-API PR read
 npm run validate  # manifest structure + cross-references
 cd static/shipcheck && npm install && npm run build   # frontend → static/shipcheck/build
 ```
@@ -329,13 +331,13 @@ of 0 when the read fails (`counts.prsUnknown`).
 
 ## Verified evidence (for the judge — everything below is a link, not a claim)
 
-- **Deployed build:** HEAD 6a27d86c (deploy package; code HEAD 8d5acd5f), deploy run 47186437994 (GitHub Actions, 4 Des 2026) — https://github.com/HasanAsgap/shipcheck/actions/runs/47186437994. Unit tests 58/58 in CI: run 47185508851.
-- **Unit tests:** 58/58 pass — `src/scoring.test.js` (26, incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR deductions), `src/trigger.test.js` (4), `src/urls.test.js` (7), `src/config.test.js` (7), `src/graph.test.js` (4), `src/history.test.js` (7), `src/prs.test.js` (3). CI runs them on every push/PR: `.github/workflows/test.yml`.
+- **Deployed build:** HEAD 6a27d86c (deploy package; code HEAD 309a33f9), deploy run 47186437994 (GitHub Actions, 4 Des 2026) — https://github.com/HasanAsgap/shipcheck/actions/runs/47186437994. Unit tests 67/67 in CI: run 47196145654.
+- **Unit tests:** 67/67 pass — `src/scoring.test.js` (28, incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR deductions incl. GitHub-API), `src/github.test.js` (6), `src/trigger.test.js` (5), `src/urls.test.js` (7), `src/config.test.js` (7), `src/graph.test.js` (4), `src/history.test.js` (7), `src/prs.test.js` (3). CI runs them on every push/PR: `.github/workflows/test.yml`.
 - **PolicyConfig (per-project weights + bands, KVS):** `src/config.js` (+ `src/config.test.js`, 7 tests); the settings UI is the "Project scoring settings" card on the Release Dashboard (`static/shipcheck/src/App.jsx`).
 - **Panel frontend + dependency-graph SVG:** `static/shipcheck/src/App.jsx` (panel, gauge, WhatIfPanel, TrendPanel) + `src/graph.js` (`DependencyGraph`); see it live on SHIP-1 in the demo site — https://aldyfitry67.atlassian.net/browse/SHIP-1 (panel) and the Release Dashboard (`jira:projectPage`) on the SHIP project.
 - **Teamwork Graph + Jira data layer:** `src/twg.js` (curated GraphQL, paging, retry) + `src/jira.js` (Jira/Confluence/dev-status reads; `collectReadiness` logs `readiness-computed`).
 - **Drift trigger:** `src/trigger.js` (+ `src/trigger.test.js`); the manifest `trigger` module subscribes to `avi:jira:updated:issue` + `avi:jira:commented:issue` — verification steps in `docs/JUDGES.md`.
-- **Live MCP evidence:** `hidden_files/mcp-live-output-SHIP-1-round4.json` in the goal workspace (4/4 tools, SHIP-1 39 pre-link state, source "twg+jira") + the 49 live-state block above.
+- **Live MCP evidence:** `docs/evidence/mcp-live-output-SHIP-1-round4.json` (4/4 tools, SHIP-1 39 pre-link state, source "twg+jira") + the terminal transcripts in the same folder + the 49 live-state block above. See `docs/evidence/README.md` for the era note (39 pre-link; live baseline now 49).
 - **Judge instructions:** `docs/JUDGES.md` — install on a clean site, seed data, expected numbers, trigger + PR verification steps.
 
 ## Known platform limits (read before judging the zeros)
@@ -353,18 +355,38 @@ of 0 when the read fails (`counts.prsUnknown`).
   deductions are simply skipped — and the panel + MCP notes say so
   instead of silently reporting 0 PRs (`counts.prsUnknown: true`, panel
   shows "PRs unavailable").
-  - **GitHub for Jira is INSTALLED on the demo site but the org is NOT
-    connected** (installed 3 Des 22:46 WIB, "GitHub for Atlassian" v6.12.0,
-    free; order R-45B-27D-N5R-4ZF confirmed). Connecting the GitHub org
-    (HasanAsgap) is blocked: the "Authorize GitHub" button stays disabled
-    until the GitHub account enables 2FA (also required before 16 Jan
-    2027). Until then the app-context dev-status read still 401s, and
-    the panel still shows "PRs unavailable". Whether connecting the org
-    clears the app's 401 is UNVERIFIED until connected + re-tested — see
-    `docs/JUDGES.md` for the exact re-test (expected: a real PR #1,
-    unapproved + failing checks, deducts 18 → 31; approved + passing,
-    deducts 0 → 49). Until then the remote-link fallback (below) is the
-    only PR signal, and it never deducts.
+  - **GitHub org connected 4 Des 2026 — the 401 is permanent, not a sync
+    delay.** The org (HasanAsgap) was connected 4 Des 02:42 WIB
+    ("HasanAsgap is now connected!", All repos) and the panel STILL
+    cannot read PRs via dev-status (verified live, round 5). Root cause,
+    proven from the Forge product-REST reference: an operation must
+    support OAuth 2.0 and "Only /rest/api/3 paths are supported" —
+    `/rest/dev-status/1.0/…` is not under `/rest/api/3`, so "Calling an
+    unsupported operation with asUser() returns a 401" (same 401 "scope
+    does not match" reported in the Atlassian Community, 2025-04-16).
+    Connecting the org syncs PR data into Jira but cannot change how the
+    endpoint authenticates Forge tokens. Control experiment (diagnose-pr
+    run 47196265113, 4 Des 03:28 WIB): the same endpoint with the
+    site-owner API token answers 200 with 0 PRs and no errors — it works
+    with user credentials and rejects only Forge tokens. (It returns 0
+    PRs even with user credentials because PR #1's title/branch do not
+    mention SHIP-1 — dev-status was never going to feed PR #1 anyway.)
+  - **GitHub API read (fix round 6, G2 layer D).** The backend now reads
+    PR state straight from `api.github.com` (`src/github.js`) using the
+    remote link already on the issue: open → OPEN, closed+merged →
+    MERGED, closed unmerged → DECLINED; approved = latest deciding
+    review; checksFailed = any completed check run with conclusion
+    `failure`. A PR read live is a JUDGED PR (`source: 'github-api'`)
+    and is deducted exactly like a dev-status PR (8 unapproved + 10
+    failed checks = 18). Unreadable PRs stay remote-link UNKNOWN, never
+    guessed. Unauthenticated reads are 60/hour on a shared Forge egress
+    IP (observed dry 4 Des 2026); a site admin can store a fine-grained
+    read-only PAT on the Release Dashboard ("GitHub PR read" card,
+    `getGithubPatStatus` / `saveGithubPat` / `clearGithubPat` resolvers)
+    for 5,000/hour. The token is write-only — never returned to the
+    client. External egress is declared in the manifest
+    (`permissions.external.fetch.backend: https://api.github.com`,
+    `inScopeEUD: false` — no Jira or user data leaves Atlassian).
   - **Remote-link fallback (fix round 4, G2 layer C).** When dev-status
     fails, the app parses the issue's remote links for PR URLs
     (GitHub/Bitbucket/GitLab) using the `read:jira-work` scope it already
@@ -374,7 +396,8 @@ of 0 when the read fails (`counts.prsUnknown`).
     deducted as "unapproved" (the engine excludes `source: 'remote-link'`
     from PR deductions). Add a remote link on SHIP-1 to a GitHub PR and
     the panel shows it; the score does not change until the review state
-    is verified via dev-status.
+    is verified via the GitHub API (layer D above) — dev-status can never
+    verify it for a Forge app.
 - **Teamwork Graph over MCP.** Since fix round 3 (deploy 47119206589) the
   MCP server token CAN read Teamwork Graph: MCP calls now return
   `source: "twg+jira"` when the graph queries succeed (verified live
@@ -392,7 +415,7 @@ of 0 when the read fails (`counts.prsUnknown`).
 
 | Criterion (20% each) | Where ShipCheck answers it |
 |---|---|
-| Technological Implementation | Pure, unit-tested scoring engine (`src/scoring.js`, 58 tests incl. KVS history + PR-read guardrail + per-project config + dependency graph + remote-link PR parsing + live SHIP-1 baseline: 49 / what-if 49 → 64 / PR deductions) with hard gates + what-if simulation (MCP tool + interactive panel preview, both using the project's configured weights); Forge Custom UI + Rovo agent + `rovo:mcp` (4 tools) + `rovo:skill` module; KVS score history with TrendPanel (needs the `storage:app` scope, added fix round 4 — admin re-consent once after deploy); drift trigger `avi:jira:updated:issue` + `avi:jira:commented:issue` re-scores on every issue change or comment; Teamwork Graph curated reads with a Jira-only fallback that never throws; PRs fall back to remote-link parsing (status UNKNOWN, never deducted) when dev-status 401s |
+| Technological Implementation | Pure, unit-tested scoring engine (`src/scoring.js`, 67 unit tests across the suite incl. KVS history + PR-read guardrail + per-project config + dependency graph + remote-link PR parsing + GitHub-API PR read + live SHIP-1 baseline: 49 / what-if 49 → 64 / PR deductions) with hard gates + what-if simulation (MCP tool + interactive panel preview, both using the project's configured weights); Forge Custom UI + Rovo agent + `rovo:mcp` (4 tools) + `rovo:skill` module; KVS score history with TrendPanel (needs the `storage:app` scope, added fix round 4 — admin re-consent once after deploy); drift trigger `avi:jira:updated:issue` + `avi:jira:commented:issue` + `avi:jira:assigned:issue` + `avi:jira:created/deleted:issuelink` re-scores on every issue change, comment, assignment or link change; Teamwork Graph curated reads with a Jira-only fallback that never throws; PRs are read live from the GitHub API (optional read-only PAT on the dashboard, 5,000/hour) because dev-status rejects Forge tokens — unreadable PRs fall back to remote-link parsing (status UNKNOWN, never deducted) |
 | Design | One question per surface: issue panel answers "ship or not" in seconds (gauge + NO-GO gate banner + checklist with a next action per finding); dependency-graph SVG (epic ↔ blockers ↔ children, clickable nodes); project dashboard ranks epics lowest-first + per-project scoring settings; every finding names its evidence and a next action; interactive what-if preview and score trend in the panel |
 | Potential Impact | Every release go/no-go meeting runs on this question; the score replaces gut feel with auditable evidence, and the what-if shows exactly which fix moves the number |
 | Innovation / Idea | Gates, not vibes — the score is evidence, the gate is the decision; the same deterministic engine is the panel, the Rovo agent, and the MCP server, so an external agent asks the same question and gets the same answer; per-project PolicyConfig (weights + bands in KVS, tuned on the dashboard) instead of hardcoded weights; a drift trigger keeps the trend alive without anyone opening the panel |
