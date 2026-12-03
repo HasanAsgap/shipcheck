@@ -1,6 +1,4 @@
-> **CATATAN: Draf ini sudah tidak berlaku (superseded).**
-> Bonus prize telah diganti dari Teamwork Graph ke **Best app with Atlassian MCP**.
-> Pakai `docs/DEVPOST-FINAL.md` sebagai draf resmi pengisian Devpost.
+> **SUPERSEDED — do not use.** The bonus prize changed from Teamwork Graph to **Best app with Atlassian MCP**. Use `docs/DEVPOST-FINAL.md` as the official Devpost draft.
 
 # ShipCheck — Devpost submission draft (Codegeist 2026)
 
