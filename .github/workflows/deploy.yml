@@ -71,9 +71,16 @@ jobs:
         working-directory: app
         run: forge lint --non-interactive
 
+      # MAJOR_VERSION_RULE (fix round 4): adding a scope (storage:app)
+      # triggers a major version upgrade in production, and plain
+      # `forge deploy` refuses it (run 47136543288: "The deploy failed due
+      # to 1 approval requested"). The flag below is the documented
+      # acknowledgement for exactly that case; the scope addition itself
+      # is intentional (G1) and the admin re-consents at install time
+      # (the install steps below use --confirm-scopes).
       - name: Deploy to production
         working-directory: app
-        run: forge deploy -e production --non-interactive
+        run: forge deploy -e production --non-interactive --approve MAJOR_VERSION_RULE
 
       - name: Install app on dev site (Jira)
         working-directory: app
