@@ -1,7 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateConfig, defaultConfig, projectConfigKey } from './config.js';
+import {
+  validateConfig,
+  defaultConfig,
+  projectConfigKey,
+  getProjectConfig,
+  saveProjectConfig,
+} from './config.js';
 import { WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS } from './scoring.js';
+
+// A Map-backed KVS stub, so the config read/write paths run without Forge.
+const mapStore = (initial = {}) => {
+  const m = new Map(Object.entries(initial));
+  return {
+    get: async (k) => m.get(k),
+    set: async (k, v) => { m.set(k, v); },
+    delete: async (k) => { m.delete(k); },
+  };
+};
 
 test('defaults are the published weights and bands, not customized', () => {
   const d = defaultConfig();
@@ -51,4 +67,53 @@ test('validateConfig rejects atRiskAt >= readyAt and resets both bands', () => {
 
 test('every tunable weight has a range', () => {
   for (const k of TUNABLE_WEIGHTS) assert.ok(k in WEIGHTS, k);
+});
+
+test('getProjectConfig: the project property wins over KVS (fix round 8)', async () => {
+  const store = mapStore({ 'project-config:SHIP': { weights: { blockerEach: 3 }, bands: {} } });
+  const c = await getProjectConfig('SHIP', {
+    store,
+    fetchProperty: async () => ({ weights: { blockerEach: 5 }, bands: { readyAt: 90 } }),
+  });
+  assert.equal(c.weights.blockerEach, 5);
+  assert.equal(c.bands.readyAt, 90);
+  assert.equal(c.source, 'project-property');
+  assert.equal(c.customized, true);
+});
+
+test('getProjectConfig: no property falls back to KVS, then defaults', async () => {
+  const store = mapStore({ 'project-config:SHIP': { weights: { blockerEach: 7 }, bands: {} } });
+  const fromKvs = await getProjectConfig('SHIP', { store, fetchProperty: async () => null });
+  assert.equal(fromKvs.weights.blockerEach, 7);
+  assert.equal(fromKvs.source, 'kvs');
+
+  const fromDefaults = await getProjectConfig('SHIP', { store: mapStore(), fetchProperty: async () => null });
+  assert.deepEqual(fromDefaults.weights, WEIGHTS);
+  assert.equal(fromDefaults.source, 'defaults');
+  assert.equal(fromDefaults.customized, false);
+});
+
+test('getProjectConfig: a malformed property or a throwing fetcher falls back to KVS', async () => {
+  const store = mapStore({ 'project-config:SHIP': { weights: { blockerEach: 7 }, bands: {} } });
+  const malformed = await getProjectConfig('SHIP', { store, fetchProperty: async () => 'not-an-object' });
+  assert.equal(malformed.source, 'kvs');
+  const throwing = await getProjectConfig('SHIP', {
+    store,
+    fetchProperty: async () => { throw new Error('rest down'); },
+  });
+  assert.equal(throwing.source, 'kvs');
+});
+
+test('saveProjectConfig returns the property mirror for the admin', async () => {
+  const store = mapStore();
+  const r = await saveProjectConfig('SHIP', { weights: { blockerEach: 5 }, bands: {} }, store);
+  assert.equal(r.ok, true);
+  assert.equal(r.config.weights.blockerEach, 5);
+  assert.deepEqual(r.propertyBody, { weights: r.config.weights, bands: r.config.bands });
+  assert.match(r.mirror, /shipcheck-config/);
+  assert.match(r.mirror, /SHIP/);
+  // And the value is really in the store for the next read.
+  const back = await getProjectConfig('SHIP', { store, fetchProperty: async () => null });
+  assert.equal(back.weights.blockerEach, 5);
+  assert.equal(back.source, 'kvs');
 });

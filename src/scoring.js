@@ -82,11 +82,11 @@ function hasTestEvidence(children, pages) {
 
 /**
  * @param {object} input
- * @param {object} input.issue { key, summary, status, duedate, updated }
- * @param {Array}  input.children [{ key, summary, status, issuetype, assignee, labels, updated }]
+ * @param {object} input.issue { key, summary, status, duedate, updated, url? }
+ * @param {Array}  input.children [{ key, summary, status, issuetype, assignee, labels, updated, url? }]
  * @param {Array}  input.blockers [{ key, summary, status, priority, url }]
  * @param {Array}  input.pullRequests [{ id, title, state, approved, checksFailed, url }]
- * @param {boolean} [input.prsUnknown] — true when the PR source could not be read (dev-status failed); 0 open PRs then means "unknown", not "none"
+ * @param {boolean} [input.prsUnknown] — true when the PR source could not be read at all; 0 open PRs then means "unknown", not "none"
  * @param {Array}  input.pages [{ id, title, url, lastUpdated }] (lastUpdated may be null = unknown)
  * @param {Array}  input.assigneeLoad [{ accountId, displayName, openCount }]
  * @param {Array}  input.comments [{ createdAt }]
@@ -147,16 +147,17 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
       severity: openChildren.length / children.length > 0.5 ? 'high' : 'medium',
       title: `${openChildren.length} of ${children.length} child issues still open`,
       detail: openChildren.slice(0, 3).map((c) => c.key).join(', '),
-      url: null,
+      // Deep link to the first still-open child, when the site URL is known.
+      url: openChildren[0]?.url || null,
       action: 'Close, defer or split the remaining child issues.',
     });
   }
 
   // 3. Pull requests: unapproved + failing checks.
-  // Only dev-status PRs are judged here. Remote-link PRs (source
-  // 'remote-link', state 'UNKNOWN') prove a PR exists but say nothing
-  // about review state — deducting for them as "unapproved" would punish
-  // the score for evidence we cannot see (gap-hunt G2/G5, fix round 4).
+  // Only judged PRs are deducted here (live GitHub-API reads). Remote-link
+  // PRs (source 'remote-link', state 'UNKNOWN') prove a PR exists but say
+  // nothing about review state — deducting for them as "unapproved" would
+  // punish the score for evidence we cannot see (gap-hunt G2/G5, fix round 4).
   // They are counted below and surfaced as an informational finding.
   const remoteLinkPRs = pullRequests.filter((pr) => pr.source === 'remote-link');
   const judgedPRs = pullRequests.filter((pr) => pr.source !== 'remote-link');
@@ -197,7 +198,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
         severity: 'blocker',
         title: `Due date passed (${issue.duedate})`,
         detail: `Was due ${Math.ceil(-daysToDue)} day(s) ago and is still open.`,
-        url: null,
+        url: issue.url || null,
         action: 'Re-plan the date or cut scope to meet it.',
       });
     } else if (daysToDue <= w.dueSoonDays && openChildren.length > 0) {
@@ -206,7 +207,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
         severity: 'high',
         title: `Due in ${Math.ceil(daysToDue)} day(s) with ${openChildren.length} open child issue(s)`,
         detail: `Due ${issue.duedate}.`,
-        url: null,
+        url: issue.url || null,
         action: 'Confirm the date is still realistic with the team.',
       });
     }
@@ -220,7 +221,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
         severity: 'medium',
         title: 'No linked Confluence decision or spec page',
         detail: 'Nothing in the graph links this work to a written decision.',
-        url: null,
+        url: issue.url || null,
         action: 'Link the decision/spec page, or write one.',
       });
     } else {
@@ -254,7 +255,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
         severity: 'medium',
         title: 'No test evidence linked',
         detail: 'No child issue or page mentions testing/QA.',
-        url: null,
+        url: issue.url || null,
         action: 'Add a test plan or link the test results.',
       });
     }
@@ -269,7 +270,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
       severity: 'medium',
       title: `${overloaded.length} assignee${overloaded.length > 1 ? 's' : ''} overloaded (>${w.overloadThreshold} open items)`,
       detail: overloaded.map((a) => `${a.displayName || a.accountId}: ${a.openCount} open`).join(' | '),
-      url: null,
+      url: issue.url || null,
       action: 'Rebalance work before the release.',
     });
   }
@@ -289,7 +290,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
           severity: 'low',
           title: `No activity in ${Math.floor(daysBetween(newest, now))} days`,
           detail: 'Last update was over two weeks ago.',
-          url: null,
+          url: issue.url || null,
           action: 'Check whether this work is still active.',
         });
       }
@@ -348,10 +349,10 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
         (pr) => !['MERGED', 'DECLINED'].includes(String(pr.state || '').toUpperCase()),
       ).length,
       // How many of the counted PRs come from remote links (review state
-      // unknown) rather than dev-status. 0 in the common case.
+      // unknown) rather than a live PR read. 0 in the common case.
       prsFromRemoteLinks: remoteLinkPRs.length,
-      // True when the dev-status read failed: 0 open PRs then means
-      // "unknown", not "none".
+      // True when the PR source could not be read at all: 0 open PRs then
+      // means "unknown", not "none".
       prsUnknown: input.prsUnknown === true,
       linkedPages: pages.length,
     },

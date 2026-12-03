@@ -21,6 +21,14 @@
 // The handler never throws: a bad event is logged and ignored. It never
 // writes to Jira — it only reads and records a snapshot.
 //
+// IDENTITY (fix round 8): the trigger runs WITHOUT user context, so its
+// reads are asApp BY DESIGN (src/jira.js: the trigger path uses the
+// app-only reader and never attempts asUser). That is the sanctioned
+// asApp carve-out: the trigger only re-scores and records a snapshot +
+// a risk-cache entry (src/riskcache.js) — it never shows data to a user,
+// so no permission boundary is crossed. Panel / Rovo / MCP reads are
+// asUser-first (see src/jira.js).
+//
 // WHY the comment event exists (round-5 finding, verified against the
 // Atlassian Forge events reference 4 Dec 2026): `avi:jira:updated:issue`
 // fires on field changes ONLY — on Jira Cloud, comments do NOT fire it

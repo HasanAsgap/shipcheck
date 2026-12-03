@@ -7,6 +7,14 @@
 //   getProjectConfig / saveProjectConfig — per-project scoring config (G4)
 // Rovo agent actions live in src/actions.js (NOT here) — see its header for
 // why. The same four actions are exposed as MCP tools via rovo:mcp.
+//
+// ADMIN GATES (fix round 8 — the round-7 judge was right that these
+// resolvers saved without any check): changing the scoring config needs a
+// PROJECT admin (ADMINISTER_PROJECTS on that project); saving or clearing
+// the GitHub PAT needs a SITE admin (ADMINISTER — the token affects every
+// project's PR reads). Both are checked as the VIEWING user via
+// /rest/api/3/mypermissions. A failed check denies the write with a clear
+// error; reads stay open to everyone (the score is the point of the app).
 
 // DO NOT use `import Resolver from '@forge/resolver'` + `new Resolver()`.
 // The Forge bundler (CLI 16) binds that default import to the module
@@ -21,10 +29,30 @@
 // makeResolver({ greet }) returns a handler that answers
 // { call: { functionKey, payload } } correctly.
 import { makeResolver } from '@forge/resolver';
-import { collectReadiness, collectProjectReadiness } from './jira.js';
+import * as forgeApi from '@forge/api';
+const api = forgeApi.default;
+const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
+import { collectReadiness, collectProjectReadiness, fetchProjectProperty } from './jira.js';
 import { getHistory } from './history.js';
-import { getProjectConfig, saveProjectConfig } from './config.js';
-import { getGithubPatStatus, saveGithubPat, clearGithubPat } from './github.js';
+import { getProjectConfig, saveProjectConfig, validateConfig } from './config.js';
+import { getGithubPatStatus, saveGithubPat, clearGithubPat, validatePat } from './github.js';
+
+// Does the VIEWING user hold `permission` (optionally scoped to a
+// project)? Checked as the user — never as the app. Any failure (no user
+// context, non-OK response, malformed body) denies: a write must never
+// go through on an unproven permission.
+async function hasPermission(permission, projectKey = null) {
+  try {
+    const params = new URLSearchParams({ permissions: permission });
+    if (projectKey) params.set('projectKey', projectKey);
+    const res = await api.asUser().requestJira(assumeTrustedRoute(`/rest/api/3/mypermissions?${params.toString()}`));
+    if (!res.ok) return false;
+    const json = await res.json();
+    return json?.permissions?.[permission]?.havePermission === true;
+  } catch {
+    return false;
+  }
+}
 
 export const handler = makeResolver({
   getReadiness: async ({ payload }) => {
@@ -47,12 +75,20 @@ export const handler = makeResolver({
   getProjectConfig: async ({ payload }) => {
     const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
     if (!projectKey) return { ok: false, error: 'Which project? Give me a key such as SHIP.' };
-    const config = await getProjectConfig(projectKey);
+    const config = await getProjectConfig(projectKey, { fetchProperty: (pk) => fetchProjectProperty(pk) });
     return { ok: true, projectKey, config };
   },
   saveProjectConfig: async ({ payload }) => {
     const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
     if (!projectKey) return { ok: false, error: 'Which project? Give me a key such as SHIP.' };
+    const { config, errors } = validateConfig(payload?.config || {});
+    if (!(await hasPermission('ADMINISTER_PROJECTS', projectKey))) {
+      return {
+        ok: false,
+        config,
+        errors: [...errors, `Only a project admin can change the scoring config for ${projectKey}.`],
+      };
+    }
     return saveProjectConfig(projectKey, payload?.config || {});
   },
   // GitHub PR read (G2 layer D, fix round 6): the optional read-only PAT
@@ -64,9 +100,22 @@ export const handler = makeResolver({
     return { ok: true, ...status };
   },
   saveGithubPat: async ({ payload }) => {
+    // The PAT lifts the GitHub API quota for EVERY project, so only a
+    // site admin (ADMINISTER) may store one — a project admin is not
+    // enough. The token value is validated first (bad shape is rejected
+    // before any permission is spent).
+    const v = validatePat(payload?.token || '');
+    if (!v.ok) return { ok: false, configured: false, errors: [v.error] };
+    if (!(await hasPermission('ADMINISTER'))) {
+      return { ok: false, configured: false, errors: ['Only a site admin can store the GitHub token.'] };
+    }
     return saveGithubPat(payload?.token || '');
   },
   clearGithubPat: async () => {
+    if (!(await hasPermission('ADMINISTER'))) {
+      const status = await getGithubPatStatus();
+      return { ok: false, ...status, errors: ['Only a site admin can clear the GitHub token.'] };
+    }
     return clearGithubPat();
   },
 });

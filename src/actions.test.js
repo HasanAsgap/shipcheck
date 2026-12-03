@@ -1,0 +1,88 @@
+// Unit tests for the MCP response mappers (src/actions.js) — run with
+// `npm test` (node:test, no deps). Only the PURE mappers are tested here;
+// the actions themselves call collectReadiness (Forge) and are verified
+// live instead (docs/evidence/).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { compactReadiness, blockersResponse, missingResponse } from './actions.js';
+
+const SITE = 'https://aldyfitry67.atlassian.net';
+const fakeR = {
+  issueKey: 'SHIP-1',
+  identity: 'user',
+  issue: { key: 'SHIP-1', summary: 'Payment provider sandbox migration', status: 'Backlog' },
+  readiness: {
+    score: 49,
+    band: 'Not ready',
+    gates: [
+      {
+        id: 'critical-blocker',
+        title: '1 critical blocker open',
+        detail: 'SHIP-5: Payment provider sandbox down',
+        url: `${SITE}/browse/SHIP-5`,
+        blockers: [{ key: 'SHIP-5', summary: 'Payment provider sandbox down', url: `${SITE}/browse/SHIP-5` }],
+      },
+    ],
+    findings: [
+      { id: 'open-blockers', severity: 'blocker', title: '1 open blocker', detail: 'SHIP-5: Payment provider sandbox down', url: `${SITE}/browse/SHIP-5`, action: 'Resolve or re-scope SHIP-5 before shipping.' },
+      { id: 'due-overdue', severity: 'blocker', title: 'Due date passed (2026-11-20)', detail: 'Was due 14 day(s) ago and is still open.', url: `${SITE}/browse/SHIP-1`, action: 'Re-plan the date or cut scope to meet it.' },
+      { id: 'no-test-evidence', severity: 'medium', title: 'No test evidence linked', detail: 'No child issue or page mentions testing/QA.', url: `${SITE}/browse/SHIP-1`, action: 'Add a test plan or link the test results.' },
+    ],
+    counts: { children: 3, openChildren: 2, openBlockers: 1, openPullRequests: 0, prsFromRemoteLinks: 0, prsUnknown: false, linkedPages: 1 },
+    notes: ['1 PR(s) read live from the GitHub API.'],
+  },
+  input: {
+    blockers: [
+      { key: 'SHIP-5', summary: 'Payment provider sandbox down', status: { name: 'To Do' }, priority: 'Highest', url: `${SITE}/browse/SHIP-5` },
+      { key: 'SHIP-9', summary: 'Old blocker, resolved', status: { name: 'Done' }, priority: 'High', url: `${SITE}/browse/SHIP-9` },
+    ],
+  },
+  source: 'twg+jira',
+  goals: [{ name: 'Ship v2.4' }],
+};
+
+test('blockersResponse returns the FULL contract — key, summary, status, priority, url', () => {
+  const r = blockersResponse(fakeR);
+  assert.equal(r.issueKey, 'SHIP-1');
+  assert.equal(r.score, 49);
+  assert.equal(r.band, 'Not ready');
+  assert.equal(r.openBlockerCount, 1);
+  assert.equal(r.identity, 'user');
+  assert.deepEqual(r.blockers, [
+    { key: 'SHIP-5', summary: 'Payment provider sandbox down', status: 'To Do', priority: 'Highest', url: `${SITE}/browse/SHIP-5` },
+    { key: 'SHIP-9', summary: 'Old blocker, resolved', status: 'Done', priority: 'High', url: `${SITE}/browse/SHIP-9` },
+  ]);
+  // The old shape ({title, detail, action}) is gone.
+  assert.equal('title' in r.blockers[0], false);
+  assert.equal('detail' in r.blockers[0], false);
+  assert.equal('action' in r.blockers[0], false);
+});
+
+test('blockersResponse tolerates a missing input (no blockers linked)', () => {
+  const r = blockersResponse({ ...fakeR, input: undefined, readiness: { ...fakeR.readiness, counts: { ...fakeR.readiness.counts, openBlockers: 0 } } });
+  assert.deepEqual(r.blockers, []);
+  assert.equal(r.openBlockerCount, 0);
+});
+
+test('missingResponse drops the blocker finding and keeps real URLs', () => {
+  const r = missingResponse(fakeR);
+  assert.equal(r.issueKey, 'SHIP-1');
+  assert.equal(r.missing.length, 2);
+  assert.deepEqual(r.missing.map((m) => m.title), ['Due date passed (2026-11-20)', 'No test evidence linked']);
+  assert.equal(r.missing[0].url, `${SITE}/browse/SHIP-1`);
+  assert.equal(r.missing[1].url, `${SITE}/browse/SHIP-1`);
+  assert.deepEqual(r.linkedGoals, ['Ship v2.4']);
+  assert.equal(r.identity, 'user');
+});
+
+test('compactReadiness carries the identity field', () => {
+  const r = compactReadiness(fakeR);
+  assert.equal(r.identity, 'user');
+  assert.equal(r.score, 49);
+  assert.equal(r.gates[0].url, `${SITE}/browse/SHIP-5`);
+  assert.deepEqual(r.topFindings, [
+    'blocker: 1 open blocker',
+    'blocker: Due date passed (2026-11-20)',
+    'medium: No test evidence linked',
+  ]);
+});

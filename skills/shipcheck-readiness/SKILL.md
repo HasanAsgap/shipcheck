@@ -14,7 +14,7 @@ Use this skill whenever a developer, tech lead, release manager, or external cod
 
 ## Tools (ShipCheck MCP server)
 - `get-readiness` — 0-100 score, band, hard gates, top findings for one issue key.
-- `list-blockers` — open blockers only, with the next action for each.
+- `list-blockers` — every linked blocker with key, summary, status, priority and deep link.
 - `list-missing-context` — everything that is missing (tests, PR approvals, checks, decision links, goals).
 - `simulate-what-if` — re-score under stated assumptions (resolve blockers, approve PRs, fix checks, link a decision page, add test evidence).
 
@@ -29,6 +29,7 @@ Use this skill whenever a developer, tech lead, release manager, or external cod
 - Every number in your answer must come from a tool call in this conversation. If a tool returns an error (e.g. the issue does not exist), say so and stop — do not fall back to a guessed score.
 - Issue keys are case-insensitive but must be exact. If the key is unknown, ask for it instead of guessing.
 - The score is deterministic: same Jira state, same score. If the score changed since the last check, something in Jira changed — find what changed via `list-blockers` / `list-missing-context` before explaining the delta.
-- If a tool note says pull requests could not be read (dev-status 401), the PR checks are UNKNOWN — do not report "0 PRs" as if there were no pull requests. Say the PR state could not be read and name the note.
+- If a tool note says PR links were found but their review status is unknown (e.g. "1 PR link(s) found on the issue — review status unknown (GitHub API: rate-limited)"), the PR checks are UNKNOWN — do not report "0 PRs" as if there were no pull requests. Say the PR state could not be read and name the note.
 - A pull request reported with state UNKNOWN came from a remote link on the issue (the PR exists and is linked, but its review state was never verified). Never call it "open", "unapproved", or "failing" — say "linked, review status unknown".
 - Scores may use the project's own weights and bands (get-readiness returns `config.customized`). Never assume the default weights (blocker 15, Ready ≥ 80) when explaining a score — read `config` first.
+- A project may also enforce the gate with the ShipCheck ship-gate workflow validator: in block mode it refuses the Done transition while a Highest/Critical blocker is still open. The validator never overrides a human — a project admin changes its mode (off/warn/block).

@@ -2,9 +2,10 @@
 
 Use this file to let a third-party agent ask ShipCheck whether a Jira work
 item is ready to ship. ShipCheck is a Forge app (Codegeist 2026) that scores
-release confidence 0–100 from Jira, Bitbucket (via Jira dev-status),
-Confluence, and Atlassian's Teamwork Graph — with a deterministic,
-unit-tested formula, not an LLM guess.
+release confidence 0–100 from Jira, Confluence, and Atlassian's Teamwork
+Graph — with a deterministic, unit-tested formula, not an LLM guess.
+Pull requests are read live from the GitHub API via the remote link on
+the issue (Bitbucket/GitLab links are shown with review state unknown).
 
 ## Connect
 
@@ -39,6 +40,7 @@ contributed, `jira-only` otherwise).
       { "id": "critical-blocker", "title": "1 critical blocker open", "detail": "SHIP-40: Payment provider sandbox down" }
     ],
     "source": "twg+jira",
+    "identity": "user",
     "topFindings": [
       "blocker: 1 open blocker",
       "blocker: Due date passed (2026-11-20)",
@@ -68,11 +70,26 @@ simulation is computed, not guessed.
   fresh decision page and test evidence lifts it further to 76 (At risk).
 
 ### list-blockers
-"What is blocking this work item?" Returns the open "is blocked by"
-issues with priority, status, and a deep link (when the call comes from
-the Jira panel, where the site URL is known).
+"What is blocking this work item?" Returns every linked "is blocked by"
+issue with its full fields — key, summary, status, priority, and a real
+Jira deep link — plus the count of open blockers. (Before fix round 8
+this returned one prose summary per finding; the contract below is the
+current one.)
 
 - Input: `{ "issueKey": "SHIP-27" }`
+- Example output:
+  ```json
+  {
+    "issueKey": "SHIP-1",
+    "score": 49,
+    "band": "Not ready",
+    "openBlockerCount": 1,
+    "blockers": [
+      { "key": "SHIP-5", "summary": "Payment provider sandbox down", "status": "To Do", "priority": "Highest", "url": "https://aldyfitry67.atlassian.net/browse/SHIP-5" }
+    ],
+    "identity": "user"
+  }
+  ```
 
 ### list-missing-context
 "What context is still missing before this can ship?" Returns
@@ -101,7 +118,10 @@ blocker caps the band at At risk. Gates never change the numeric score.
 
 ## Permissions
 
-Every read is permission-filtered for the person asking: Teamwork Graph
-reads run as the user, and MCP tools only see what that user can see on
-the site. If a source cannot be read, the answer says so in `notes`
-instead of pretending there is nothing there.
+Every read is permission-filtered for the person asking: Jira and
+Confluence reads run as the viewing user first (Teamwork Graph reads run
+as the user too), and the app identity is only a fallback for invocations
+with no user at all. `get-readiness` returns `identity: "user"` when
+every read ran as you — that field is the proof, not a claim. If a
+source cannot be read, the answer says so in `notes` instead of
+pretending there is nothing there.

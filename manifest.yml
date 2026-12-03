@@ -148,6 +148,23 @@ modules:
       handler: actions.simulateWhatIfAction
     - key: driftTrigger
       handler: trigger.handler
+    - key: validateShipTransition
+      handler: validator.validateShipTransition
+  # Ship gate (fix round 8): a workflow validator on the transition to
+  # Done. Modes off / warn (default) / block, set per project in the Jira
+  # project property `shipcheck-ship-gate` (read with read:jira-work — no
+  # write scope). The validator enforces the add-only risk cache
+  # (src/riskcache.js) and fails OPEN on any error — a broken check never
+  # freezes a release. See src/validator.js + docs/JUDGES.md §9.
+  jira:workflowValidator:
+    - key: shipcheck-ship-gate
+      name: ShipCheck ship gate
+      description: Blocks the transition to Done while a Highest/Critical blocker is still open (block mode only; warn is the default and never blocks).
+      function: validateShipTransition
+      # Both project types: the default is company-managed only, and the
+      # demo site's project type is not guaranteed — the gate logic itself
+      # is project-type agnostic (see src/validator.js).
+      projectTypes: ['company-managed', 'team-managed']
   # Drift trigger (G7, fix round 4; comment event added round 5;
   # issuelink + assigned events added round 6): re-scores an issue when it
   # changes in Jira, so the score history grows without anyone opening the

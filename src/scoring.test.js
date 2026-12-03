@@ -632,3 +632,47 @@ test('live SHIP-1: a merged GitHub-API PR (PR #1) is never deducted', () => {
   assert.equal(r.counts.openPullRequests, 0);
   assert.equal(r.findings.some((x) => x.id === 'pull-requests'), false);
 });
+
+test('finding URLs (fix round 8): issue-level findings link the epic, open-children links the first open child', () => {
+  const site = 'https://aldyfitry67.atlassian.net';
+  const input = {
+    now: NOW,
+    issue: { ...baseIssue, duedate: '2026-11-20', url: `${site}/browse/SHIP-1` },
+    children: [
+      { ...child('SHIP-2', 'In Progress'), url: `${site}/browse/SHIP-2` },
+      { ...child('SHIP-3', 'In Progress'), url: `${site}/browse/SHIP-3` },
+      child('SHIP-4'),
+    ],
+    blockers: [],
+    pullRequests: [],
+    pages: [page()],
+    assigneeLoad: [],
+    comments: [],
+  };
+  const r = computeReadiness(input);
+  const children = r.findings.find((x) => x.id === 'open-children');
+  assert.ok(children);
+  assert.equal(children.url, `${site}/browse/SHIP-2`);
+  const overdue = r.findings.find((x) => x.id === 'due-overdue');
+  assert.ok(overdue);
+  assert.equal(overdue.url, `${site}/browse/SHIP-1`);
+  const noTest = r.findings.find((x) => x.id === 'no-test-evidence');
+  assert.ok(noTest);
+  assert.equal(noTest.url, `${site}/browse/SHIP-1`);
+});
+
+test('finding URLs stay null when the site URL is unknown (Rovo/MCP without serverInfo)', () => {
+  const input = {
+    now: NOW,
+    issue: { ...baseIssue, duedate: '2026-11-20' },
+    children: [{ ...child('SHIP-2', 'In Progress') }, testChild()],
+    blockers: [],
+    pullRequests: [],
+    pages: [page()],
+    assigneeLoad: [],
+    comments: [],
+  };
+  const r = computeReadiness(input);
+  assert.equal(r.findings.find((x) => x.id === 'open-children').url, null);
+  assert.equal(r.findings.find((x) => x.id === 'due-overdue').url, null);
+});
