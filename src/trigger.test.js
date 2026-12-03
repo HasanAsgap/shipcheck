@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { issueKeyFromEvent } from './trigger.js';
+import { issueKeyFromEvent, issueIdsFromEvent } from './trigger.js';
 
 test('extracts the issue key from the trigger event', () => {
   assert.equal(issueKeyFromEvent({ issue: { key: 'SHIP-2' } }), 'SHIP-2');
@@ -26,11 +26,30 @@ test('comment events (avi:jira:commented:issue) carry the same issue object', ()
   assert.equal(issueKeyFromEvent(event), 'SHIP-1');
 });
 
-test('issue-link events carry IDs, not keys — deliberately not handled', () => {
+test('issue-link events carry IDs, not keys — resolved by the handler', () => {
   // avi:jira:created:issuelink payload: { id, sourceIssueId,
-  // destinationIssueId, ... } — no issue key. Resolving the key would need
-  // an extra REST call per event, so the trigger does not subscribe to
-  // issuelink events (see the manifest.yml comment). The extractor must not
-  // mistake the link id for an issue key.
+  // destinationIssueId, ... } — no issue key. The extractor must not
+  // mistake the link id for an issue key, and must return BOTH endpoint
+  // IDs (the handler resolves each and re-scores both ends).
   assert.equal(issueKeyFromEvent({ eventType: 'avi:jira:created:issuelink', id: '10002', sourceIssueId: '10000', destinationIssueId: '10001' }), '');
+  assert.deepEqual(
+    issueIdsFromEvent({ eventType: 'avi:jira:created:issuelink', id: '10002', sourceIssueId: '10000', destinationIssueId: '10001' }),
+    ['10000', '10001'],
+  );
+  assert.deepEqual(
+    issueIdsFromEvent({ eventType: 'avi:jira:deleted:issuelink', id: '10002', sourceIssueId: '10000', destinationIssueId: '10000' }),
+    ['10000'],
+  );
+  assert.deepEqual(issueIdsFromEvent({ eventType: 'avi:jira:updated:issue', issue: { key: 'SHIP-2' } }), []);
+  assert.deepEqual(issueIdsFromEvent({}), []);
+  assert.deepEqual(issueIdsFromEvent(null), []);
+});
+
+test('assigned events carry the same issue object as updated events', () => {
+  // avi:jira:assigned:issue (round 6): the score depends on assignee load,
+  // and the updated:issue event is not reliably delivered for assignments
+  // unless the assigned event is subscribed too (Developer Community,
+  // Jan 2026). Same payload shape, same key extraction.
+  const event = { eventType: 'avi:jira:assigned:issue', issue: { key: 'SHIP-2', id: '10001' } };
+  assert.equal(issueKeyFromEvent(event), 'SHIP-2');
 });

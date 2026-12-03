@@ -1,0 +1,5 @@
+$ node mcp-whatif-ship5.mjs   # simulate-what-if { issueKey: SHIP-1, resolveBlockers: SHIP-5 }
+[mcp] connected. Server: {"name":"integrations-service","version":"1.0"}
+
+simulate-what-if SHIP-5 -> {"issueKey":"SHIP-1","summary":"Payment provider sandbox migration","status":"Backlog","source":"twg+jira","before":{"score":49,"band":"Not ready","gates":[{"id":"critical-blocker","title":"1 critical blocker open","detail":"SHIP-5: Payment provider sandbox down","blockers":[{"key":"SHIP-5","summary":"Payment provider sandbox down"}]}]},"after":{"score":64,"band":"At risk","gates":[]},"delta":15,"applied":["Resolve blocker SHIP-5"]}
+isError: false

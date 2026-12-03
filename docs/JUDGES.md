@@ -8,8 +8,14 @@ for the panel or MCP (Rovo chat needs a paid plan).
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** HEAD 86a56276 (deploy package + code HEAD), deploy run 47197796236 (4 Des 2026, 21/21 steps green) —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47197796236 — unit tests 67/67 in CI (run 47196145654). Fix round 6 is LIVE.
+- **Deployed build:** main HEAD c8a2ba20 (docs + deploy-sync commit on the
+  same code as the deploy package HEAD 86a56276), deploy run 47197796236
+  (4 Des 2026, 21/21 steps green) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/47197796236 — unit
+  tests 67/67 in CI (run 47196145654). Fix round 6 is LIVE. This head
+  (fix round 7) also carries src/trigger.test.js + src/urls.js, which a
+  fresh clone of the previous HEAD (c8a2ba20) was missing (it ran 66/66)
+  — a clean clone of this head runs the full 67.
 - **Repo:** https://github.com/HasanAsgap/shipcheck (public, MIT)
 - Scopes include `storage:app` (score history + project settings in Forge
   KVS). An org admin approves the scopes once after install/upgrade
@@ -32,19 +38,20 @@ provider sandbox migration"):
   = 51 → 49.
 - **Hard gate:** 1 critical blocker open — SHIP-5 "Payment provider
   sandbox down" (Highest). The gate forces Not ready whatever the score.
-- **Findings (5):** 1 open blocker (SHIP-5); Due date passed (2026-11-20);
+- **Findings (4):** 1 open blocker (SHIP-5); Due date passed (2026-11-20);
   2 of 3 child issues still open (SHIP-3, SHIP-2); No test evidence
-  linked; 1 PR linked from the issue — review status unknown (PR #1).
+  linked. PR #1 is linked from the issue and is MERGED
+  (merged_at 2026-12-03T13:43:08Z), read live from the GitHub API — a
+  merged PR is never deducted, so there is no PR finding.
 - **Counts:** children 3, openChildren 2, openBlockers 1,
-  openPullRequests 1, prsFromRemoteLinks 1, prsUnknown true, linkedPages 1.
+  openPullRequests 0, prsFromRemoteLinks 0, prsUnknown false, linkedPages 1.
 - **TrendPanel:** 39 → 49, "improving" — the score rose when the Confluence
   decision page ("Decision: SHIP-1 ships only after the sandbox migration
   lands") was linked on 3 Des 2026.
 - **What-if:** checking "Resolve blocker SHIP-5" shows 49 Not ready → 64
-  At risk (+15), "Hard gate clears" — verified against the live scoring
-  engine 4 Des 2026; the panel's what-if was observed live at the 39
-  baseline as 39 → 54 (3 Des 20:53 WIB), re-observe in the browser to
-  confirm 49 → 64.
+  At risk (+15), "Hard gate clears" — observed live in the browser at
+  the 49 baseline (verification round 6, 3 Des 2026) and re-confirmed
+  against the live scoring engine and the MCP tool (4 Des 2026).
 - **Deep links:** clicking SHIP-5 in the NO-GO banner, in the finding row,
   or "Open evidence" navigates the same Jira tab to /browse/SHIP-5
   (verified live 3/3).
@@ -213,10 +220,12 @@ link already on the issue:
    60/hour shared-IP quota; the token is write-only and never shown
    back). Without a PAT the reads still work for public repos until the
    shared quota is dry — a PR that cannot be read stays remote-link
-   UNKNOWN and is NEVER deducted (counts.prsFromRemoteLinks: 1).
-4. Until the round-6 deploy, the only PR signal is the remote-link
-   fallback: PR #1 is shown as "linked from the issue, status unknown"
-   and is NEVER deducted.
+   UNKNOWN and is NEVER deducted (counts.prsFromRemoteLinks: 0 on the
+   demo site, because PR #1 reads cleanly as MERGED).
+4. Since the round-6 deploy (run 47197796236), the panel reads PR #1
+   live via the GitHub API (state MERGED, never deducted). The
+   remote-link fallback (status unknown, never deducted) remains only
+   for a PR the API cannot read.
 
 ## 7. What is deliberately NOT claimed
 
@@ -229,9 +238,52 @@ link already on the issue:
 - **Demo data is labelled.** SHIP-12 (86) / SHIP-27 (34) are bundled
   fixtures, shown only via "View demo data" or the seeder, clearly labelled
   DEMO DATA. The live SHIP-1 numbers (49 / 49 → 64) are real Jira data.
-- **Video v3 is 39-era.** The v3 clip (1:05–1:38) shows the live baseline
-  as it was when recorded (39, what-if 39 → 54). v4 re-records it at 49 /
-  49 → 64 with moving screen recordings only.
+- **Video v4 is 49-era.** The v4 clip (0:00–0:33) opens head-to-head
+  against the frozen rivals, then shows the live panel at 49 and the
+  MCP at 49 / what-if 49 → 64, all recorded 4 Des 2026. (File, duration
+  and sha256: see docs/DEVPOST-FINAL.md Field 10.)
 - **Not on the Marketplace.** ShipCheck is deliberately NOT listed on the
   Atlassian Marketplace: the installation link installs this exact build,
   so judges test the code in this repo, not a frozen store listing.
+
+## 8. Audit map — every file the judge should read
+
+The round-6 judge read only 8 URLs. If time is short, read these first —
+they are the whole engine, the panel, and the proof. Base:
+https://github.com/HasanAsgap/shipcheck/blob/main/
+
+Core (read in this order):
+- `src/scoring.js` — the deterministic score formula + weights + bands
+  (the 49 and the 49 → 64 live here).
+- `src/actions.js` — panel actions + `makeResolver` (the MCP 500 root
+  cause, fix round 2) + the what-if engine.
+- `src/trigger.js` — drift-trigger handler: `issueIdsFromEvent`,
+  subscribed events (`updated` / `commented` / `assigned` /
+  `created:issuelink` / `deleted:issuelink`), `drift-trigger-received`
+  logging.
+- `src/github.js` — PRs read live from api.github.com (G2 layer D):
+  open → OPEN, merged → MERGED, closed → DECLINED; approval + check
+  deductions 18/8/0.
+- `src/index.js` — Forge entry: panel, dashboard, trigger, MCP tool
+  registration.
+- `src/jira.js` / `src/prs.js` — Jira reads (Teamwork Graph + REST) and
+  the PR fallback chain (dev-status → remote link → GitHub API).
+- `manifest.yml` — modules, scopes (`storage:app`), trigger
+  subscriptions, MCP exposure, egress (`inScopeEUD: false`).
+- `static/shipcheck/src/App.jsx` — the panel + dashboard UI (gauge,
+  NO-GO banner, findings, what-if, dependency graph, TrendPanel,
+  "GitHub PR read" card, Project scoring settings).
+
+Proof (all live, all dated):
+- `docs/evidence/mcp-live-output-SHIP-1-round7.json` — fresh era-49 MCP
+  transcripts (get-readiness + list-blockers + list-missing-context +
+  simulate-what-if), run 4 Des 2026 04:16 WIB (2026-12-03 21:16 UTC).
+- `docs/evidence/mcp-terminal-transcript-v4-round7.txt` and
+  `mcp-terminal-transcript-v4-whatif-ship5-round7.txt` — the same run as
+  terminal transcripts (verbatim values).
+- `docs/evidence/` (older files) — round-4 snapshot (score 39, pre-link):
+  kept for history, labelled 39-era in docs/evidence/README.md.
+- `docs/DEVPOST-FINAL.md` — the submission text (Fields 1–11) + the
+  verification table with every live check and its date.
+- `README.md` — install, live numbers, Known limits (one version).
+- `skill.md` — the third-party-agent skill for the MCP tools.
