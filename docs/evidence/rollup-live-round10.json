@@ -1,0 +1,62 @@
+{
+  "run": "round-10",
+  "generated_at": "2026-12-03T23:44:58.809Z",
+  "method": "REAL groupEpicsByVersion from src/versions.js, run in Node against the live SHIP-1 row from the fresh MCP call (docs/evidence/mcp-live-output-SHIP-1-round10.json). No hand-computed numbers.",
+  "live_row_source": {
+    "issueKey": "SHIP-1",
+    "score": 49,
+    "band": "Not ready",
+    "counts": {
+      "children": 3,
+      "openChildren": 2,
+      "openBlockers": 1,
+      "openPullRequests": 0,
+      "prsFromRemoteLinks": 0,
+      "prsUnknown": false,
+      "linkedPages": 1
+    },
+    "identity": "user",
+    "source": "twg+jira"
+  },
+  "input_rows": [
+    {
+      "key": "SHIP-1",
+      "summary": "Payment provider sandbox migration",
+      "score": 49,
+      "band": "Not ready",
+      "openBlockers": 1,
+      "openChildren": 2,
+      "versions": []
+    }
+  ],
+  "rollup": [
+    {
+      "name": "Unreleased",
+      "epics": [
+        {
+          "key": "SHIP-1",
+          "summary": "Payment provider sandbox migration",
+          "score": 49,
+          "band": "Not ready",
+          "openBlockers": 1,
+          "openChildren": 2,
+          "versions": []
+        }
+      ],
+      "worstScore": 49,
+      "band": "Not ready",
+      "openBlockers": 1,
+      "openChildren": 2
+    }
+  ],
+  "code_citations": {
+    "grouper": "src/versions.js groupEpicsByVersion (pure; 5 tests in src/versions.test.js)",
+    "row_builder": "src/jira.js:549-564 collectProjectReadiness (JQL fetches fixVersions; versionsOf maps them; result.rollup = groupEpicsByVersion(rows), computed server-side)",
+    "render": "static/shipcheck/src/App.jsx:603 (dashboard load: rollup: res.rollup) and App.jsx:643-650 (Release roll-up card)"
+  },
+  "limits": [
+    "MCP tools do not expose fixVersions, so this evidence run groups SHIP-1 under \"Unreleased\" by design (versions: []). Whether SHIP-1 carries a fixVersion in Jira is read live only by the dashboard JQL (src/jira.js:549).",
+    "Only SHIP-1 is MCP-visible; the dashboard JQL lists every epic in the project. The full epic list + the rendered roll-up card are visible on the live Release Dashboard (parent, browser).",
+    "Multi-release grouping (two fixVersions, worst-epic band, Unreleased-last tiebreak) is covered by src/versions.test.js (5 tests), not by this single-row live run."
+  ]
+}

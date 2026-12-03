@@ -1,0 +1,51 @@
+{
+  "run_at": "2026-12-03T23:53:42.621Z",
+  "issueKey": "SHIP-1",
+  "assumption": {
+    "resolveBlockers": "SHIP-5"
+  },
+  "response": {
+    "content": [
+      {
+        "type": "text",
+        "text": "{\"issueKey\":\"SHIP-1\",\"summary\":\"Payment provider sandbox migration\",\"status\":\"Backlog\",\"source\":\"twg+jira\",\"identity\":\"user\",\"before\":{\"score\":49,\"band\":\"Not ready\",\"gates\":[{\"id\":\"critical-blocker\",\"title\":\"1 critical blocker open\",\"detail\":\"SHIP-5: Payment provider sandbox down\",\"url\":\"https://aldyfitry67.atlassian.net/browse/SHIP-5\",\"blockers\":[{\"key\":\"SHIP-5\",\"summary\":\"Payment provider sandbox down\",\"url\":\"https://aldyfitry67.atlassian.net/browse/SHIP-5\"}]}]},\"after\":{\"score\":64,\"band\":\"At risk\",\"gates\":[]},\"delta\":15,\"applied\":[\"Resolve blocker SHIP-5\"]}"
+      }
+    ],
+    "structuredContent": {
+      "issueKey": "SHIP-1",
+      "summary": "Payment provider sandbox migration",
+      "status": "Backlog",
+      "source": "twg+jira",
+      "identity": "user",
+      "before": {
+        "score": 49,
+        "band": "Not ready",
+        "gates": [
+          {
+            "id": "critical-blocker",
+            "title": "1 critical blocker open",
+            "detail": "SHIP-5: Payment provider sandbox down",
+            "url": "https://aldyfitry67.atlassian.net/browse/SHIP-5",
+            "blockers": [
+              {
+                "key": "SHIP-5",
+                "summary": "Payment provider sandbox down",
+                "url": "https://aldyfitry67.atlassian.net/browse/SHIP-5"
+              }
+            ]
+          }
+        ]
+      },
+      "after": {
+        "score": 64,
+        "band": "At risk",
+        "gates": []
+      },
+      "delta": 15,
+      "applied": [
+        "Resolve blocker SHIP-5"
+      ]
+    },
+    "isError": false
+  }
+}
