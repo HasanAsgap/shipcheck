@@ -24,6 +24,7 @@ import { makeResolver } from '@forge/resolver';
 import { collectReadiness, collectProjectReadiness } from './jira.js';
 import { getHistory } from './history.js';
 import { getProjectConfig, saveProjectConfig } from './config.js';
+import { getGithubPatStatus, saveGithubPat, clearGithubPat } from './github.js';
 
 export const handler = makeResolver({
   getReadiness: async ({ payload }) => {
@@ -53,5 +54,19 @@ export const handler = makeResolver({
     const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
     if (!projectKey) return { ok: false, error: 'Which project? Give me a key such as SHIP.' };
     return saveProjectConfig(projectKey, payload?.config || {});
+  },
+  // GitHub PR read (G2 layer D, fix round 6): the optional read-only PAT
+  // that lifts the GitHub API from the 60/hour shared-IP quota to
+  // 5,000/hour. The token value is NEVER returned to the client — only
+  // whether one is stored. Saving validates the shape server-side.
+  getGithubPatStatus: async () => {
+    const status = await getGithubPatStatus();
+    return { ok: true, ...status };
+  },
+  saveGithubPat: async ({ payload }) => {
+    return saveGithubPat(payload?.token || '');
+  },
+  clearGithubPat: async () => {
+    return clearGithubPat();
   },
 });

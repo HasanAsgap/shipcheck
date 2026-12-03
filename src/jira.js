@@ -25,6 +25,7 @@ import { computeReadiness } from './scoring.js';
 import { recordSnapshot } from './history.js';
 import { getProjectConfig } from './config.js';
 import { parsePrSignalsFromRemoteLinks } from './prs.js';
+import { fetchGithubPr, getGithubPat } from './github.js';
 import { issueUrl } from './urls.js';
 import { assigneeLoadFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
 
@@ -121,11 +122,18 @@ async function fetchBlockers(issue, notes, siteUrl) {
 }
 
 async function fetchPullRequests(issueId, issueKey, notes) {
-  // dev-status 401 asApp (verified 3 Des 2026, panel + MCP alike): the
-  // endpoint needs user context on this site, so try the viewing user
-  // first (they hold the "View Development Tools" permission) and fall
-  // back to the app identity. The caller must know the difference between
-  // "no PRs" and "could not read PRs", so this returns { list, failed }.
+  // dev-status 401 asApp/asUser (verified 3 Des 2026, panel + MCP alike,
+  // and STILL 401 after the GitHub org was connected 4 Des 2026): the
+  // endpoint /rest/dev-status/1.0/issue/detail is NOT an OAuth-2.0
+  // operation for Forge — the product-REST reference says "Only
+  // /rest/api/3 paths are supported" and "Calling an unsupported operation
+  // with asUser() returns a 401 error" (same 401 "scope does not match" in
+  // the Atlassian Community). No Forge scope covers dev-status, so the
+  // endpoint rejects Forge tokens whatever the sync state. Both attempts
+  // below are kept (they are the correct path if the platform ever opens
+  // the endpoint), and the live PR read happens in layer D instead.
+  // The caller must know the difference between "no PRs" and "could not
+  // read PRs", so this returns { list, failed }.
   const attempts = [
     { who: 'user', request: () => api.asUser().requestJira(route`/rest/dev-status/1.0/issue/detail?issueId=${issueId}`) },
     { who: 'app', request: () => api.asApp().requestJira(route`/rest/dev-status/1.0/issue/detail?issueId=${issueId}`) },
@@ -168,13 +176,49 @@ async function fetchPullRequests(issueId, issueKey, notes) {
   } catch {
     // Remote links unreadable too — the note below still explains the state.
   }
+  // G2 layer D (fix round 6): enrich the remote-link PRs with their LIVE
+  // state from the GitHub API (see src/github.js). A PR read live becomes
+  // a JUDGED PR (source 'github-api'): the engine deducts for it exactly
+  // like a dev-status PR. A PR that cannot be read stays a remote-link
+  // UNKNOWN signal — never guessed. `failed` is true only when NO PR
+  // state could be read at all; unknown-but-linked PRs are still counted
+  // via prsFromRemoteLinks.
+  const pat = await getGithubPat();
+  const judged = [];
+  const stillUnknown = [];
+  let githubReason = null;
+  for (const signal of remoteSignals) {
+    const r = await fetchGithubPr(signal.url, pat);
+    if (r.ok) judged.push(r.pr);
+    else {
+      stillUnknown.push(signal);
+      if (!githubReason) githubReason = r.reason;
+    }
+  }
+  if (judged.length > 0) {
+    notes.push(
+      `Jira dev-status does not accept Forge tokens (dev-status ${statuses.join(', ') || 'unreachable'} — platform limitation, see Known limits). ` +
+        `${judged.length} PR(s) read live from the GitHub API instead.` +
+        (stillUnknown.length > 0 ? ` ${stillUnknown.length} PR link(s) still unread — review status unknown.` : ''),
+    );
+    return { failed: false, list: [...judged, ...stillUnknown] };
+  }
   notes.push(
-    `Pull requests could not be read (dev-status ${statuses.join(', ') || 'unreachable'}).` +
+    `Pull requests could not be read (dev-status ${statuses.join(', ') || 'unreachable'} — the endpoint rejects Forge tokens; see Known limits).` +
       (remoteSignals.length > 0
-        ? ` ${remoteSignals.length} PR link(s) found on the issue — review status unknown.`
-        : ' Install GitHub for Jira to verify PRs automatically.'),
+        ? ` ${remoteSignals.length} PR link(s) found on the issue — review status unknown${githubReason ? ` (GitHub API: ${githubReason})` : ''}.`
+        : ' No PR links on the issue.'),
   );
   return { failed: true, list: remoteSignals };
+}
+
+// Resolve a numeric Jira issue id (as carried by issuelink event payloads,
+// which have NO key) to its key. Returns null when unreadable.
+export async function resolveIssueKey(issueId) {
+  const r = await jiraGet(`/rest/api/3/issue/${encodeURIComponent(issueId)}?fields=key`);
+  if (!r.ok) return null;
+  const key = r.json?.key;
+  return typeof key === 'string' && key.trim() ? key.trim().toUpperCase() : null;
 }
 
 function confluencePageIdFromUrl(url) {

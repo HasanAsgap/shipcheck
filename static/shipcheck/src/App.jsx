@@ -253,6 +253,62 @@ function ProjectSettings({ projectKey }) {
   );
 }
 
+// GitHub PR read (G2 layer D, fix round 6): an optional read-only PAT that
+// lifts the GitHub API from the 60/hour shared-IP quota to 5,000/hour.
+// The Jira dev-status PR read returns 401 for Forge tokens on every site
+// (dev-status is not a /rest/api/3 path — see README Known limits), so the
+// backend reads PRs straight from api.github.com instead. Lives on the
+// Release Dashboard, next to ProjectSettings. The token is write-only:
+// the UI never shows it back, and the resolver only reports whether one
+// is stored.
+function GithubPrSettings() {
+  const [configured, setConfigured] = useState(null);
+  const [token, setToken] = useState('');
+  const [status, setStatus] = useState('');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    invoke('getGithubPatStatus', {})
+      .then((res) => { if (!cancelled && res?.ok) setConfigured(res.configured === true); })
+      .catch(() => { if (!cancelled) setConfigured(false); });
+    return () => { cancelled = true; };
+  }, []);
+  if (configured === null) return null;
+  const save = async () => {
+    setSaving(true);
+    setStatus('');
+    try {
+      const res = await invoke('saveGithubPat', { token });
+      if (res?.ok) { setConfigured(true); setToken(''); setStatus('Saved. PRs will now be read with the token (5,000/hour).'); }
+      else setStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);
+    } catch (e) { setStatus(`Could not save: ${String(e?.message || e)}`); }
+    finally { setSaving(false); }
+  };
+  const clear = async () => {
+    setSaving(true);
+    try {
+      const res = await invoke('clearGithubPat', {});
+      if (res?.ok) { setConfigured(false); setStatus('Removed. PRs fall back to the unauthenticated GitHub API (60/hour, shared).'); }
+    } finally { setSaving(false); }
+  };
+  return (
+    <div className="card">
+      <h2>GitHub PR read</h2>
+      <p className="subtitle">
+        ShipCheck reads linked PRs live from the GitHub API (Jira dev-status rejects Forge tokens — see Known limits).
+        {' '}{configured ? 'A read-only token is stored — reads run at 5,000/hour.' : 'No token stored — reads use the unauthenticated API (60/hour, shared IP) and can fall back to “status unknown”.'}
+      </p>
+      <div className="settings-actions">
+        <input className="pat-input" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Fine-grained PAT, read-only, public repos" autoComplete="off" />
+        <button className="btn" onClick={save} disabled={saving || !token.trim()}>Save token</button>
+        <button className="btn" onClick={clear} disabled={saving || !configured}>Remove token</button>
+        {status ? <span className="muted">{status}</span> : null}
+      </div>
+      <p className="muted">The token is stored in Forge storage and never shown back. Use a fine-grained token with no repository permissions — it only needs to read public PR data.</p>
+    </div>
+  );
+}
+
 function TrendPanel({ issueKey }) {
   const [history, setHistory] = useState(null);
   useEffect(() => {
@@ -506,6 +562,7 @@ export default function App() {
           </tbody>
         </table>
         <ProjectSettings projectKey={state.projectKey} />
+        <GithubPrSettings />
       </div>
     );
   }

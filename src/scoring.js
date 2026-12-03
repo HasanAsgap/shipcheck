@@ -184,7 +184,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
       title: `${remoteLinkPRs.length} pull request${remoteLinkPRs.length > 1 ? 's' : ''} linked from the issue — review status unknown`,
       detail: remoteLinkPRs.slice(0, 3).map((pr) => pr.title || pr.id).join(' | '),
       url: remoteLinkPRs[0]?.url || null,
-      action: 'Install GitHub for Jira so review status is verified automatically.',
+      action: 'Save a read-only GitHub token on the Release Dashboard (or connect GitHub for Jira) so review status is verified automatically.',
     });
   }
 
