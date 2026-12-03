@@ -523,3 +523,77 @@ test('custom weights and bands change the score and the band', () => {
   assert.equal(sim.after.band, 'Ready'); // gate clears
   assert.equal(sim.delta, 5);
 });
+
+// --- Live SHIP-1 baseline (verified 3–4 Dec 2026) -------------------------
+// State on the live site after the Confluence decision page was linked
+// (linkedPages 1) and a remote-link PR #1 was added: blocker SHIP-5
+// (Highest), 2 of 3 children open, due 2026-11-20 overdue, no test
+// evidence. Engine-verified locally 4 Dec 2026 against the live engine:
+// score 49, band Not ready. These tests lock the numbers the video and
+// the Devpost write-up claim, so a future engine change fails loudly
+// instead of silently invalidating the submission.
+const liveShip1 = () => ({
+  now: '2026-12-03T15:00:00.000Z',
+  issue: { key: 'SHIP-1', summary: 'Payment provider sandbox migration', status: 'Backlog', duedate: '2026-11-20', updated: '2026-12-03T15:30:00.000Z' },
+  children: [
+    { key: 'SHIP-2', summary: 'Migrate sandbox credentials', status: 'To Do', issuetype: 'Task', assignee: null, labels: [], updated: '2026-12-03T10:00:00.000Z' },
+    { key: 'SHIP-3', summary: 'Update webhook endpoints', status: 'To Do', issuetype: 'Task', assignee: null, labels: [], updated: '2026-12-03T10:00:00.000Z' },
+    { key: 'SHIP-4', summary: 'Verify sandbox payouts', status: 'Done', issuetype: 'Task', assignee: null, labels: [], updated: '2026-12-03T10:00:00.000Z' },
+  ],
+  blockers: [{ key: 'SHIP-5', summary: 'Payment provider sandbox down', status: 'Backlog', priority: 'Highest', url: null }],
+  pullRequests: [{ id: 'remote-link:https://github.com/HasanAsgap/shipcheck/pull/1', title: 'Fix round 3 (docs)', state: 'UNKNOWN', approved: false, checksFailed: false, url: 'https://github.com/HasanAsgap/shipcheck/pull/1', source: 'remote-link' }],
+  prsUnknown: true,
+  pages: [{ id: '1441794', title: 'Decision: SHIP-1 ships only after the sandbox migration lands', url: 'https://aldyfitry67.atlassian.net/wiki/spaces/~71202057b019abcc404b0299795e3844a8126a/pages/1441794/Decision+SHIP-1+ships+only+after+the+sandbox+migration+lands', lastUpdated: '2026-12-03T15:30:00.000Z' }],
+  assigneeLoad: [],
+  comments: [{ createdAt: '2026-12-03T15:34:00.000Z' }],
+  notes: ['Pull requests could not be read (dev-status user threw: Authentication Required, app 401).'],
+});
+
+test('live SHIP-1 baseline scores 49 (Not ready) with the decision page linked', () => {
+  const r = computeReadiness(liveShip1());
+  // 15 blocker + 13 open children (2/3) + 15 overdue + 8 no test evidence = 51 -> 49.
+  assert.equal(r.score, 49);
+  assert.equal(r.band, 'Not ready');
+  assert.equal(r.counts.linkedPages, 1);
+  assert.equal(r.counts.openPullRequests, 1);
+  assert.equal(r.counts.prsFromRemoteLinks, 1);
+  assert.equal(r.counts.prsUnknown, true);
+  assert.equal(r.findings.some((f) => f.id === 'no-decision-page'), false);
+});
+
+test('live SHIP-1 what-if: resolving SHIP-5 lifts 49 to 64 (At risk), gate clears', () => {
+  const sim = simulateWhatIf(liveShip1(), { resolveBlockers: ['SHIP-5'] });
+  assert.equal(sim.before.score, 49);
+  assert.equal(sim.before.band, 'Not ready');
+  assert.equal(sim.after.score, 64);
+  assert.equal(sim.after.band, 'At risk');
+  assert.deepEqual(sim.after.gates, []);
+  assert.equal(sim.delta, 15);
+  assert.deepEqual(sim.applied, ['Resolve blocker SHIP-5']);
+});
+
+test('live SHIP-1: a real dev-status PR, unapproved + failing checks, deducts 18', () => {
+  // P0(a) prep for the live PR test (once the dev-status 401 clears):
+  // prUnapprovedEach 8 + prFailedChecksEach 10 = 18. Score 49 -> 31.
+  const input = liveShip1();
+  input.pullRequests = [{ id: 'pr-1', title: 'Fix round 3 (docs)', state: 'OPEN', approved: false, checksFailed: true, url: 'https://github.com/HasanAsgap/shipcheck/pull/1', source: 'dev-status' }];
+  input.prsUnknown = false;
+  const r = computeReadiness(input);
+  assert.equal(r.score, 31);
+  assert.equal(r.band, 'Not ready');
+  const f = r.findings.find((x) => x.id === 'pull-requests');
+  assert.ok(f);
+  assert.equal(f.severity, 'high');
+  assert.equal(r.counts.prsFromRemoteLinks, 0);
+});
+
+test('live SHIP-1: the same real PR approved + checks passing deducts 0; unapproved only deducts 8', () => {
+  const approved = liveShip1();
+  approved.pullRequests = [{ id: 'pr-1', title: 'Fix round 3 (docs)', state: 'OPEN', approved: true, checksFailed: false, url: 'https://github.com/HasanAsgap/shipcheck/pull/1', source: 'dev-status' }];
+  approved.prsUnknown = false;
+  assert.equal(computeReadiness(approved).score, 49);
+  const unapproved = liveShip1();
+  unapproved.pullRequests = [{ id: 'pr-1', title: 'Fix round 3 (docs)', state: 'OPEN', approved: false, checksFailed: false, url: 'https://github.com/HasanAsgap/shipcheck/pull/1', source: 'dev-status' }];
+  unapproved.prsUnknown = false;
+  assert.equal(computeReadiness(unapproved).score, 41);
+});
