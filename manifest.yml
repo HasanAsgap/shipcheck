@@ -251,19 +251,23 @@ permissions:
     - read:graph:project:jira
     - read:graph:team:atlassian
     - read:graph:goal:atlassian
-  # External egress (fix round 6, G2 layer D): the Forge backend reads PR
-  # state from the public GitHub API (api.github.com) because Jira's
-  # dev-status endpoint rejects Forge tokens (see src/github.js). Only
-  # public repo metadata is requested (PR title/state/reviews/check runs
-  # for a PR number taken from a remote link the admin put on the issue) —
-  # NO Jira data, NO user data and NO issue content leaves Atlassian, so
-  # inScopeEUD is false. Adding egress is a permissions change: the deploy
-  # approves the major version (see deploy.yml) and the admin re-consents
-  # at install time.
+  # External egress (fix round 6, G2 layer D; extended round 10, layer
+  # D2): the Forge backend reads PR state from the public GitHub API
+  # (api.github.com) and the public Bitbucket API (api.bitbucket.org)
+  # because Jira's dev-status endpoint rejects Forge tokens (see
+  # src/github.js, src/bitbucket.js). Only public repo metadata is
+  # requested (PR title/state/reviews/check runs or participants/build
+  # statuses for a PR number taken from a remote link the admin put on
+  # the issue) — NO Jira data, NO user data and NO issue content leaves
+  # Atlassian, so inScopeEUD is false. Adding egress is a permissions
+  # change: the deploy approves the major version (see deploy.yml) and
+  # the admin re-consents at install time.
   external:
     fetch:
       backend:
         - address: https://api.github.com
+          inScopeEUD: false
+        - address: https://api.bitbucket.org
           inScopeEUD: false
 app:
   runtime:

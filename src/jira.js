@@ -39,6 +39,7 @@ import { recordSnapshot } from './history.js';
 import { getProjectConfig, PROJECT_CONFIG_PROPERTY_KEY } from './config.js';
 import { parsePrSignalsFromRemoteLinks } from './prs.js';
 import { fetchGithubPr, getGithubPat } from './github.js';
+import { fetchBitbucketPr } from './bitbucket.js';
 import { issueUrl } from './urls.js';
 import { assigneeLoadFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
 import { recordRisk } from './riskcache.js';
@@ -264,26 +265,42 @@ async function fetchPullRequests(issueId, issueKey, notes, rc) {
   } catch {
     // Remote links unreadable too — the note below still explains the state.
   }
-  // G2 layer D (fix round 6): enrich the remote-link PRs with their LIVE
-  // state from the GitHub API (see src/github.js). A PR read live becomes
-  // a JUDGED PR (source 'github-api'): the engine deducts for it exactly
-  // like a verified PR. A PR that cannot be read stays a remote-link
-  // UNKNOWN signal — never guessed.
+  // G2 layer D (fix round 6) + D2 (fix round 10): enrich the remote-link
+  // PRs with their LIVE state from the GitHub API (see src/github.js) and
+  // the Bitbucket API (see src/bitbucket.js). A PR read live becomes a
+  // JUDGED PR (source 'github-api' / 'bitbucket-api'): the engine deducts
+  // for it exactly like a verified PR. A PR that cannot be read stays a
+  // remote-link UNKNOWN signal — never guessed. The GitHub-only note text
+  // is kept byte-identical when only GitHub PRs are judged (it is quoted
+  // in docs, the video and the MCP evidence).
   const pat = await getGithubPat();
   const judged = [];
   const stillUnknown = [];
-  let githubReason = null;
+  let githubCount = 0;
+  let bitbucketCount = 0;
+  let firstFailure = null; // { api, reason } of the first unread PR
   for (const signal of remoteSignals) {
-    const r = await fetchGithubPr(signal.url, pat);
-    if (r.ok) judged.push(r.pr);
-    else {
+    let r = await fetchGithubPr(signal.url, pat);
+    let api = 'GitHub API';
+    if (!r.ok && r.reason === 'not-a-github-pr') {
+      r = await fetchBitbucketPr(signal.url);
+      api = 'Bitbucket API';
+    }
+    if (r.ok) {
+      judged.push(r.pr);
+      if (r.pr.source === 'github-api') githubCount++;
+      else if (r.pr.source === 'bitbucket-api') bitbucketCount++;
+    } else {
       stillUnknown.push(signal);
-      if (!githubReason) githubReason = r.reason;
+      if (!firstFailure) firstFailure = { api, reason: r.reason };
     }
   }
   if (judged.length > 0) {
+    const parts = [];
+    if (githubCount > 0) parts.push(`${githubCount} PR(s) read live from the GitHub API.`);
+    if (bitbucketCount > 0) parts.push(`${bitbucketCount} PR(s) read live from the Bitbucket API.`);
     notes.push(
-      `${judged.length} PR(s) read live from the GitHub API.` +
+      parts.join(' ') +
         (stillUnknown.length > 0 ? ` ${stillUnknown.length} PR link(s) still unread — review status unknown.` : ''),
     );
     return { failed: false, list: [...judged, ...stillUnknown] };
@@ -291,7 +308,7 @@ async function fetchPullRequests(issueId, issueKey, notes, rc) {
   if (remoteSignals.length > 0) {
     notes.push(
       `${remoteSignals.length} PR link(s) found on the issue — review status unknown` +
-        (githubReason ? ` (GitHub API: ${githubReason})` : '') +
+        (firstFailure ? ` (${firstFailure.api}: ${firstFailure.reason})` : '') +
         '.',
     );
     return { failed: true, list: remoteSignals };
