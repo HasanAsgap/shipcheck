@@ -124,23 +124,26 @@ npm run validate  # manifest structure + cross-references
 cd static/shipcheck && npm install && npm run build   # frontend → static/shipcheck/build
 ```
 
-## Install / test on a real site — DEPLOYED, HEAD 3dd9103 (3 Des 2026)
+## Install / test on a real site — DEPLOYED, HEAD 85637a03 (3 Des 2026)
 
-> **Status 3 Des 2026: deployed to production (HEAD 3dd9103 — 5 deploy
+> **Status 3 Des 2026: deployed to production (HEAD 85637a03 — 6 deploy
 > sukses 3 Des 2026: runs 47091194780, 47091996982, 47093006664,
-> 47097364199, 47098859864) and installed on Jira + Confluence at
+> 47097364199, 47098859864, 47119206589) and installed on Jira + Confluence at
 > https://aldyfitry67.atlassian.net. Installation link exists (see
 > docs/DEVPOST-FINAL.md Field 11) and was re-verified live 3 Des 2026
 > (resolves to the Atlassian login page, not a 404). MCP live terverifikasi
-> 3 Des 2026 18:20 WIB: 4/4 tool mengembalikan JSON asli (SHIP-1: skor 39
-> Not ready, what-if 39 → 54) — bukti di `hidden_files/mcp-live-output-SHIP-1.json`
-> (goal workspace, bukan repo). Demo video re-cut v3 2:45 sudah dibuat dan
-> di-upload ke YouTube sebagai Unlisted untuk re-judge
+> 3 Des 2026 18:20 WIB dan re-verifikasi ronde 3 13:48 UTC: 4/4 tool
+> mengembalikan JSON asli (SHIP-1: skor 39 Not ready, what-if 39 → 54,
+> source kini "twg+jira") — bukti di `hidden_files/mcp-live-output-SHIP-1.json`
+> dan `hidden_files/mcp-live-output-SHIP-1-round3.json` (goal workspace,
+> bukan repo). Fix round 3 SELESAI (PR #1 docs + PR #2 code, merge ke main
+> 3 Des 13:45 UTC, deploy run 47119206589 sukses): tes 34/34, validator
+> manifest 0 error, `forge lint` hijau di CI. Demo video re-cut v3 2:45
+> sudah dibuat dan di-upload ke YouTube sebagai Unlisted untuk re-judge
 > (https://www.youtube.com/watch?v=9QSVf3YrdCY); video lama 2:04 masih
 > publik di YouTube (mAbREqXRxfk) dan masih menjadi link submission sampai
 > re-judge 90+. Juri ronde 2 (Gemini 4 Hydrogen, 3 Des 2026): 76/100 NO-GO
-> (naik dari 60); fix round 3 sedang jalan. Code verified (npm test 34/34,
-> manifest validator 0 errors, frontend build clean).
+> (naik dari 60); re-judge ronde 3 menunggu parent.
 > Still open before submit: (1) re-judge round 3 → bila 90+, jadikan video
 > v3 Public dan ganti link submission, (2) `forge lint` runs in CI on every
 > deploy (latest run green); a local run needs Forge login.
@@ -254,12 +257,17 @@ of 0 when the read fails (`counts.prsUnknown`).
   `/rest/dev-status/1.0/issue/detail`. On this site the call returns HTTP
   401 when made as the app (`asApp`); fix round 3 tries the viewing user
   first (`asUser`, who holds the "View Development Tools" permission) and
-  falls back to the app identity. If both fail, the score still computes —
-  PR deductions are simply skipped — and the panel + MCP notes say so
-  instead of silently reporting 0 PRs. A linked GitHub PR can only appear
-  here if the site has the GitHub-for-Jira integration installed; whether
-  the demo site has it is unverified — without it, GitHub PRs are not
-  surfaced by dev-status even when they exist and reference the issue key.
+  falls back to the app identity — verified live 3 Des 13:48 UTC: in the
+  MCP action context `asUser` throws "Authentication Required" and `asApp`
+  still returns 401, so the read stays blocked there (the panel runs the
+  same code in a real user session; its result is unverified — see the
+  fix-round-3 report). If both fail, the score still computes — PR
+  deductions are simply skipped — and the panel + MCP notes say so
+  instead of silently reporting 0 PRs (`counts.prsUnknown: true`, panel
+  shows "PRs unavailable"). A linked GitHub PR can only appear here if
+  the site has the GitHub-for-Jira integration installed; whether the demo
+  site has it is unverified — without it, GitHub PRs are not surfaced by
+  dev-status even when they exist and reference the issue key.
 - **Teamwork Graph over MCP.** The MCP server token has no Teamwork Graph
   read permission, so MCP calls return `source: "jira-only"` with
   "Authentication Required" notes for comments/goals. The Jira panel runs
