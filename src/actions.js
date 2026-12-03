@@ -25,7 +25,8 @@ const contextOf = (payload) => ({
   siteUrl: payload?.context?.siteUrl || null,
 });
 
-function compactReadiness(r) {
+// Pure mappers (exported for unit tests — they shape the MCP contract).
+export function compactReadiness(r) {
   const top = r.readiness.findings.slice(0, 5).map((f) => `${f.severity}: ${f.title}`);
   return {
     issueKey: r.issueKey,
@@ -35,6 +36,11 @@ function compactReadiness(r) {
     band: r.readiness.band,
     gates: r.readiness.gates,
     source: r.source,
+    // Whose permissions served the reads (fix round 8): 'user' means every
+    // read ran as the viewing user — the permission-filtered claim,
+    // verifiable from this field. 'app'/'mixed' means some read fell back
+    // to the app identity (see the note in r.readiness.notes).
+    identity: r.identity || 'unknown',
     topFindings: top,
     counts: r.readiness.counts,
     notes: r.readiness.notes,
@@ -53,21 +59,50 @@ export async function getReadinessAction(payload) {
   }
 }
 
+// Pure: the list-blockers MCP contract. Every linked "is blocked by"
+// issue, with its full fields — key, summary, status, priority and real
+// Jira deep link — never a prose summary.
+export function blockersResponse(r) {
+  return {
+    issueKey: r.issueKey,
+    score: r.readiness.score,
+    band: r.readiness.band,
+    openBlockerCount: r.readiness.counts.openBlockers,
+    blockers: (r.input?.blockers || []).map((b) => ({
+      key: b.key,
+      summary: b.summary || '',
+      status: b.status?.name || '',
+      priority: b.priority || null,
+      url: b.url || null,
+    })),
+    identity: r.identity || 'unknown',
+    notes: r.readiness.notes,
+  };
+}
+
+// Pure: the list-missing-context MCP contract.
+export function missingResponse(r) {
+  const missing = r.readiness.findings
+    .filter((f) => f.id !== 'open-blockers')
+    .map((f) => ({ severity: f.severity, title: f.title, detail: f.detail, action: f.action, url: f.url || null }));
+  return {
+    issueKey: r.issueKey,
+    score: r.readiness.score,
+    band: r.readiness.band,
+    missing,
+    linkedGoals: (r.goals || []).map((g) => g.name),
+    identity: r.identity || 'unknown',
+    notes: r.readiness.notes,
+  };
+}
+
 export async function listBlockersAction(payload) {
   try {
     const key = keyOf(payload);
     if (!key) return { error: 'Which work item? Give me a key such as SHIP-12.' };
     const r = await collectReadiness(key, contextOf(payload));
     if (!r.ok) return { error: r.error };
-    const blockers = r.readiness.findings.filter((f) => f.id === 'open-blockers');
-    return {
-      issueKey: r.issueKey,
-      score: r.readiness.score,
-      band: r.readiness.band,
-      openBlockerCount: r.readiness.counts.openBlockers,
-      blockers: blockers.map((f) => ({ title: f.title, detail: f.detail, action: f.action })),
-      notes: r.readiness.notes,
-    };
+    return blockersResponse(r);
   } catch (e) {
     return { error: `ShipCheck could not list blockers: ${String(e?.message || e).slice(0, 160)}` };
   }
@@ -79,17 +114,7 @@ export async function listMissingContextAction(payload) {
     if (!key) return { error: 'Which work item? Give me a key such as SHIP-12.' };
     const r = await collectReadiness(key, contextOf(payload));
     if (!r.ok) return { error: r.error };
-    const missing = r.readiness.findings
-      .filter((f) => f.id !== 'open-blockers')
-      .map((f) => ({ severity: f.severity, title: f.title, detail: f.detail, action: f.action, url: f.url || null }));
-    return {
-      issueKey: r.issueKey,
-      score: r.readiness.score,
-      band: r.readiness.band,
-      missing,
-      linkedGoals: (r.goals || []).map((g) => g.name),
-      notes: r.readiness.notes,
-    };
+    return missingResponse(r);
   } catch (e) {
     return { error: `ShipCheck could not list missing context: ${String(e?.message || e).slice(0, 160)}` };
   }
@@ -140,6 +165,7 @@ export async function simulateWhatIfAction(payload) {
       summary: r.issue.summary,
       status: r.issue.status,
       source: r.source,
+      identity: r.identity || 'unknown',
       ...sim,
     };
   } catch (e) {

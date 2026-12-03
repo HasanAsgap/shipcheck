@@ -18,13 +18,14 @@ const moduleSrc = {
   index: readFileSync(new URL('../src/index.js', import.meta.url), 'utf8'),
   actions: readFileSync(new URL('../src/actions.js', import.meta.url), 'utf8'),
   trigger: readFileSync(new URL('../src/trigger.js', import.meta.url), 'utf8'),
+  validator: readFileSync(new URL('../src/validator.js', import.meta.url), 'utf8'),
 };
 
 check(manifest.modules && typeof manifest.modules === 'object', 'modules missing');
 check(manifest.permissions?.scopes?.length > 0, 'permissions.scopes missing');
 check(manifest.app?.runtime?.name, 'app.runtime.name missing');
 
-const KNOWN_MODULES = new Set(['jira:issuePanel', 'jira:projectPage', 'rovo:agent', 'action', 'rovo:mcp', 'rovo:skill', 'function', 'trigger']);
+const KNOWN_MODULES = new Set(['jira:issuePanel', 'jira:projectPage', 'rovo:agent', 'action', 'rovo:mcp', 'rovo:skill', 'function', 'trigger', 'jira:workflowValidator']);
 for (const key of Object.keys(manifest.modules || {})) {
   check(KNOWN_MODULES.has(key), `unknown module type: ${key}`);
 }
@@ -55,6 +56,19 @@ for (const [modType, list] of Object.entries(manifest.modules || {})) {
         }
       }
     }
+  }
+}
+
+// jira:workflowValidator checks (preview module, fix round 8): key +
+// name + description are all required by the Forge manifest reference,
+// and exactly one of function / expression must be present.
+for (const v of manifest.modules['jira:workflowValidator'] || []) {
+  check(typeof v.key === 'string' && v.key.length > 0, `jira:workflowValidator: key missing`);
+  check(typeof v.name === 'string' && v.name.length > 0, `jira:workflowValidator/${v.key}: name is required`);
+  check(typeof v.description === 'string' && v.description.length > 0, `jira:workflowValidator/${v.key}: description is required`);
+  check(Boolean(v.function) !== Boolean(v.expression), `jira:workflowValidator/${v.key}: exactly one of function / expression is required`);
+  if (Array.isArray(v.projectTypes)) {
+    for (const pt of v.projectTypes) check(pt === 'company-managed' || pt === 'team-managed', `jira:workflowValidator/${v.key}: unknown projectType '${pt}'`);
   }
 }
 

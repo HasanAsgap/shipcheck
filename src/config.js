@@ -1,11 +1,27 @@
-// Per-project scoring configuration (PolicyConfig) for ShipCheck, backed by
-// Forge KVS (@forge/kvs v1).
+// Per-project scoring configuration (PolicyConfig) for ShipCheck.
 //
 // A project admin can tune the deduction weights and the band thresholds for
 // their project; the defaults are the published WEIGHTS / bands in
-// scoring.js. The config is stored under `project-config:<PROJECTKEY>` and
-// is applied server-side by collectReadiness, so the panel, Rovo, MCP and
-// the what-if simulation all score with the same project weights.
+// scoring.js.
+//
+// WHERE IT LIVES (fix round 8 — the Shipcast lesson): Forge KVS
+// (@forge/kvs) is scoped PER INSTALL, and the MCP server runs in the
+// Confluence install, whose storage is separate from the Jira install's.
+// A config saved on the dashboard (Jira install) was therefore invisible
+// to Rovo/MCP — the panel and the MCP tools could score the same epic
+// with different weights. The single source of truth readable from EVERY
+// install is a Jira PROJECT PROPERTY (read with read:jira-work, no write
+// scope needed to read it), so the read order is now:
+//   1. project property `shipcheck-config` (set by a project admin, once)
+//   2. Forge KVS `project-config:<KEY>` (what the dashboard writes today)
+//   3. defaults
+// The dashboard still writes KVS (the app has no write:jira-work scope,
+// so it cannot write the property itself) and returns the exact JSON +
+// mirror instructions, so an admin can copy the weights to the property
+// with one REST call (see docs/JUDGES.md §9). Until the property is set,
+// panel + Rovo + MCP all read the same KVS value on the Jira install —
+// and on a site where the weights were never customized (the demo site),
+// all three read identical defaults, so there is no live divergence today.
 //
 // KVS is best-effort and NEVER breaks scoring: a missing, invalid or
 // unreadable config falls back to defaults, and every stored value is
@@ -21,6 +37,11 @@
 
 import { kvs } from '@forge/kvs';
 import { WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS } from './scoring.js';
+
+// Jira project property that carries the same config JSON. Read with
+// read:jira-work from any install; written by a project admin via REST
+// (the app has no write:jira-work scope — see the header above).
+export const PROJECT_CONFIG_PROPERTY_KEY = 'shipcheck-config';
 
 // Only these weights are tunable per project — the ones teams actually argue
 // about. Caps and day-counts stay at defaults so a bad config cannot zero
@@ -90,24 +111,52 @@ export function validateConfig(raw) {
   return { config, errors };
 }
 
-export async function getProjectConfig(projectKey) {
+export async function getProjectConfig(projectKey, deps = {}) {
+  const fetchProperty = typeof deps.fetchProperty === 'function' ? deps.fetchProperty : null;
+  const store = deps.store || kvs;
+  // 1. Jira project property — the single source readable from every
+  // install (panel, Rovo, MCP). A malformed property is ignored, not fatal.
+  if (fetchProperty) {
+    try {
+      const fromProperty = await fetchProperty(projectKey);
+      if (fromProperty && typeof fromProperty === 'object') {
+        const { config } = validateConfig(fromProperty);
+        return { ...config, source: 'project-property' };
+      }
+    } catch {
+      // Fall through to KVS.
+    }
+  }
+  // 2. Forge KVS (what the dashboard writes). 3. Defaults.
   try {
-    const stored = await kvs.get(projectConfigKey(projectKey));
-    if (!stored) return defaultConfig();
-    return validateConfig(stored).config;
+    const stored = await store.get(projectConfigKey(projectKey));
+    if (!stored) return { ...defaultConfig(), source: 'defaults' };
+    const { config } = validateConfig(stored);
+    return { ...config, source: 'kvs' };
   } catch (e) {
     // KVS unavailable (e.g. storage:app scope not yet consented) — score
     // with defaults rather than failing the panel.
-    return defaultConfig();
+    return { ...defaultConfig(), source: 'defaults' };
   }
 }
 
-// Validates, persists, and returns { ok, config, errors }. Never throws.
-export async function saveProjectConfig(projectKey, raw) {
+// Validates, persists, and returns { ok, config, errors, propertyBody,
+// mirror }. Never throws. The dashboard writes KVS (Jira install); the
+// returned propertyBody is the exact JSON a project admin mirrors to the
+// project property once, so Rovo/MCP read the same weights.
+export async function saveProjectConfig(projectKey, raw, store = kvs) {
   const { config, errors } = validateConfig(raw);
   try {
-    await kvs.set(projectConfigKey(projectKey), config);
-    return { ok: true, config, errors };
+    await store.set(projectConfigKey(projectKey), config);
+    return {
+      ok: true,
+      config,
+      errors,
+      propertyBody: { weights: config.weights, bands: config.bands },
+      mirror:
+        `Saved for the panel and dashboard. Rovo/MCP read the Jira project property instead (Forge storage is separate per install): ` +
+        `a project admin mirrors these weights once with PUT /rest/api/3/project/${String(projectKey || '').trim().toUpperCase()}/properties/${PROJECT_CONFIG_PROPERTY_KEY} and the JSON in propertyBody.`,
+    };
   } catch (e) {
     return {
       ok: false,

@@ -187,6 +187,7 @@ function ProjectSettings({ projectKey }) {
   const [config, setConfig] = useState(null);
   const [draft, setDraft] = useState(null);
   const [status, setStatus] = useState('');
+  const [mirror, setMirror] = useState('');
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     let cancelled = false;
@@ -201,12 +202,14 @@ function ProjectSettings({ projectKey }) {
   const save = async () => {
     setSaving(true);
     setStatus('');
+    setMirror('');
     try {
       const res = await invoke('saveProjectConfig', { projectKey, config: draft });
       if (res?.ok) {
         setConfig(res.config);
         setDraft(res.config);
         setStatus(res.errors?.length > 0 ? `Saved with adjustments: ${res.errors.join('; ')}` : 'Saved. New checks use these weights.');
+        if (res?.mirror) setMirror(res.mirror);
       } else {
         setStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);
       }
@@ -219,13 +222,14 @@ function ProjectSettings({ projectKey }) {
     try {
       const res = await invoke('saveProjectConfig', { projectKey, config: { weights: { ...WEIGHTS }, bands: { ...DEFAULT_BANDS } } });
       if (res?.ok) { setConfig(res.config); setDraft(res.config); setStatus('Reset to defaults.'); }
+      else setStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);
     } finally { setSaving(false); }
   };
   return (
     <div className="card">
       <h2>Project scoring settings — {projectKey}</h2>
       <p className="subtitle">
-        Deduction weights and score bands for this project. Saved per project; the panel, Rovo and MCP all use them.
+        Deduction weights and score bands for this project. The panel and dashboard use them immediately; Rovo and MCP read them from the Jira project property — a project admin mirrors them once (see the note after saving).
         {' '}{config.customized ? 'Custom weights are active.' : 'Using the defaults.'}
       </p>
       <div className="settings-grid">
@@ -249,18 +253,20 @@ function ProjectSettings({ projectKey }) {
         <button className="btn" onClick={reset} disabled={saving}>Reset to defaults</button>
         {status ? <span className="muted">{status}</span> : null}
       </div>
+      {mirror ? <p className="muted">{mirror}</p> : null}
     </div>
   );
 }
 
 // GitHub PR read (G2 layer D, fix round 6): an optional read-only PAT that
 // lifts the GitHub API from the 60/hour shared-IP quota to 5,000/hour.
-// The Jira dev-status PR read returns 401 for Forge tokens on every site
-// (dev-status is not a /rest/api/3 path — see README Known limits), so the
-// backend reads PRs straight from api.github.com instead. Lives on the
-// Release Dashboard, next to ProjectSettings. The token is write-only:
-// the UI never shows it back, and the resolver only reports whether one
-// is stored.
+// Jira dev-status is NOT used for PRs (it returns 401 for Forge tokens on
+// every site — dev-status is not a /rest/api/3 path, see README Known
+// limits), so the backend reads PRs straight from api.github.com instead.
+// Lives on the Release Dashboard, next to ProjectSettings. The token is
+// write-only: the UI never shows it back, and the resolver only reports
+// whether one is stored. Saving or clearing needs a SITE admin (fix
+// round 8) — a project admin alone is not enough.
 function GithubPrSettings() {
   const [configured, setConfigured] = useState(null);
   const [token, setToken] = useState('');
@@ -289,6 +295,7 @@ function GithubPrSettings() {
     try {
       const res = await invoke('clearGithubPat', {});
       if (res?.ok) { setConfigured(false); setStatus('Removed. PRs fall back to the unauthenticated GitHub API (60/hour, shared).'); }
+      else setStatus(`Could not remove: ${(res?.errors || ['unknown error']).join('; ')}`);
     } finally { setSaving(false); }
   };
   return (
@@ -444,7 +451,7 @@ function WhatIfPanel({ input, readiness, weights, bands }) {
   );
 }
 
-function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl, config }) {
+function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl, config, identity }) {
   const counts = readiness.counts || {};
   return (
     <div className="card">
@@ -487,6 +494,7 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpen
       )}
       <p className="source">
         Source: {demo ? 'Demo data (sample, not your Jira)' : source === 'twg+jira' ? 'Teamwork Graph + Jira' : 'Jira only — Teamwork Graph unavailable, score from Jira data alone'}
+        {!demo && identity ? ` · Read as ${identity === 'user' ? 'you (permission-filtered)' : 'the app (no user context — may include items you cannot see)'}` : ''}
       </p>
       {config?.customized ? (
         <p className="source">
@@ -573,7 +581,7 @@ export default function App() {
     return (
       <div className="wrap">
         <div className="demo-banner">
-          <strong>DEMO DATA</strong> — sample epics, not your Jira. {state.error ? `Live data could not be loaded (${state.error}) — showing the demo instead.` : 'Pick an epic to preview the panel.'}
+          <strong>DEMO DATA</strong> — sample epics, not your Jira. {state.error ? 'Live data could not be loaded — showing the demo instead. Check the app logs, or try again.' : 'Pick an epic to preview the panel.'}
           <button className="btn" onClick={loadLive}>Try live data</button>
         </div>
         <div className="tabs">
@@ -607,6 +615,7 @@ export default function App() {
         onOpenIssue={openIssue}
         siteUrl={state.siteUrl}
         config={d.config}
+        identity={d.identity}
       />
       <DependencyGraph input={d.input} onOpenIssue={openIssue} />
       <WhatIfPanel input={d.input} readiness={d.readiness} weights={d.config?.weights} bands={d.config?.bands} />
