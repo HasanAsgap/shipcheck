@@ -1,0 +1,24 @@
+name: Test ShipCheck
+
+# Runs the unit tests + manifest validator on every push to main and every
+# pull request, so the test count claimed in the README is a clickable run,
+# not a local number. Does NOT deploy (see deploy.yml, manual dispatch).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install dependencies
+        run: npm ci
+      - name: Unit tests
+        run: npm test
+      - name: Manifest validator
+        run: npm run validate
