@@ -1,11 +1,12 @@
 # ShipCheck — demo video script (target 3:45, hard limit <5:00)
 
 > STATUS 4 Des 2026: file ini adalah naskah syuting ORIGINAL v1 (3:45) +
-> addenda re-cut. Video SAAT INI adalah v4 (~3:15, era-49 + head-to-head
-> 30 detik; file lokal files/shipcheck-demo-recut-v4.mp4, sha256 di
-> docs/DEVPOST-FINAL.md Field 10) — lihat "Video v4 outline" di README.md.
-> v3 (2:45, Unlisted https://www.youtube.com/watch?v=9QSVf3YrdCY) adalah
-> versi sebelumnya. Dua baris narasi v1 sudah DIPERBAIKI di re-cut v2/v3: "three tools"
+> addenda re-cut. Video SAAT INI adalah v5 (~2:57, klip MCP 46 detik
+> REKAMAN sesi terminal nyata + panel live SHIP-1 49; file lokal
+> files/shipcheck-demo-recut-v5.mp4, sha256 di docs/DEVPOST-FINAL.md
+> Field 10) — lihat "Video v5 outline" di README.md.
+> v4 (3:15, Unlisted https://youtu.be/MadgTqi0WCE) adalah versi sebelumnya.
+> Dua baris narasi v1 sudah DIPERBAIKI di re-cut v2/v3: "three tools"
 > → "four tools", dan bonus penutup "Best Teamwork Graph integration" →
 > "Best app with Atlassian MCP". Jangan kutip naskah v1 sebagai isi video
 > saat ini.
@@ -248,7 +249,7 @@ re-cut the video to ~2:35–2:45 before submitting.
 
 ---
 
-## Addendum — re-cut v3 (2:45, CURRENT video, 3 Des 2026)
+## Addendum — re-cut v3 (2:45, 3 Des 2026)
 
 Video saat ini: files/shipcheck-demo-recut-v3.mp4 (2:45, 1920x1080, 13,3 MB,
 sha256 d1acd592e01e1bff828bbf8eca868a3a5a00603580afaa295bcd7e7098bcbc69),
@@ -280,3 +281,107 @@ terverifikasi (bukan rekaman layar terminal); klik deep link ditunjukkan
 sebagai still sebelum/sesudah (bukan gerakan kursor), didukung verifikasi
 browser live 3/3. Rekaman layar bergerak disiapkan untuk v4 (lihat
 hidden_files/VIDEO-V4-SHOTLIST.md di goal workspace).
+
+---
+
+## Addendum — re-cut v5 (2:57, CURRENT video, 4 Des 2026)
+
+Video saat ini: files/shipcheck-demo-recut-v5.mp4 (2:57 / 176,50 dtk,
+1920x1080, 13,7 MB, sha256
+af0b747f8da90af2b70d9ef7e001e7265a0e086b5cc716475202e5467ae63eee).
+BELUM di-upload ke YouTube — parent yang upload + jadikan Public +
+ganti Field 10 di docs/DEVPOST-FINAL.md (saat ini masih URL v4).
+Build: `~/workspace/video-build/shipcheck/recut/build-recut-v5.py`;
+frame terminal: `recut/v5/build-frames` via `/tmp/render-mcp-v5.py`
+(pyte screen-buffer snapshots); narasi baru: `recut/narration/seg-mcp-v5.mp3`
+(43,92 dtk) + `recut/narration/seg-how-v5.mp3` (32,64 dtk), suara Helio
+(avocado_v2:MAI_03, sama seperti v3/v4). Segmen lain memakai narasi v4
+(seg2/seg3/seg4/seg5/seg6/seg8).
+
+Segmen (13 adegan, total 176,50 dtk):
+
+- 0:00–0:14 — The problem (SHIP-27 demo epic, seg2, demo mode diungkapkan
+  lisan).
+- 0:14–1:00 — **Live MCP clip, 46 detik, REKAMAN sesi terminal nyata**
+  (pty 120x30, `node /tmp/mcp-demo-v5.mjs`, 4 Des 2026, 14,0 dtk, exit 0;
+  frame mcp5-a/b/c/d adalah snapshot screen buffer terminal pada
+  t=3,8/7,3/11,1/14,05 dtk — teks + tata letak verbatim dari terminal,
+  warna ditambahkan renderer): connect + 4 tools, get-readiness SHIP-1
+  49 Not ready + gate SHIP-5 + `identity: user`, list-blockers full
+  contract (key/summary/status/priority/real URL), simulate-what-if
+  49 → 64 (+15, gate cleared); penutup klip screenshot browser ASLI
+  (panel SHIP-1 49 + banner NO-GO → what-if 49 → 64, "Hard gate clears").
+- 1:00–1:15 — SHIP-12: 86 Ready (demo data, seg3).
+- 1:15–1:39 — SHIP-27: 34 Not ready (demo data, seg4) + red NO-GO gate banner.
+- 1:39–1:48 — Project dashboard (seg5).
+- 1:48–2:08 — Rovo chat: "Is SHIP-1 ready to ship?" (seg6).
+- 2:08–2:41 — How it works (seg-how-v5): asUser reads, admin-gated
+  settings, ship-gate validator (warn default, block on request, fail-open).
+- 2:41–2:57 — End card (seg8).
+
+Perubahan vs v4:
+
+- **Head-to-head 33 detik DIPOTONG TOTAL** — video tidak lagi menyerang
+  kompetitor. Klaim "dokumen Gatekeeper saling bertentangan" juga HILANG
+  dari video: dicek ulang 4 Des 2026, README Gatekeeper saat ini TIDAK
+  memuat frasa "not one request has ever executed" dan LIMITS.md TIDAK
+  ADA di repo — klaim itu tidak terverifikasi dan tidak diulang di mana
+  pun. Analisis dmholr/Spec-to-Code TETAP ada di dokumen riset (klaim
+  juri "tidak ditemukan" adalah keterbatasan indeks pencarian, bukan
+  bukti tidak ada — keduanya diverifikasi dari kode GitHub).
+- **Klip terminal MCP kini rekaman nyata**, bukan render JSON (temuan
+  juri ronde 7). Bukti: `docs/evidence/mcp-live-output-SHIP-1-round8.json`
+  (full JSON) + `docs/evidence/mcp-terminal-session-round8.txt`
+  (transkrip verbatim sesi yang direkam).
+- **Segmen fixture dipindah setelah demo live** (dulu 0:33–1:35 di v4).
+
+Narasi baru v5 (verbatim, as recorded):
+
+- seg-mcp-v5 (43,92 dtk): "ShipCheck exposes the same engine over
+  Atlassian MCP — four tools, no mocks. Here it is, recorded live:
+  get-readiness on SHIP-1 returns 49 — Not ready — with the hard gate
+  firing on one critical blocker: SHIP-5, the payment sandbox that's
+  down. The read is permission-filtered: it runs as you, not as the app.
+  Next, list-blockers returns the full contract — key, summary, status,
+  priority, and a real link to SHIP-5. Then the what-if: resolve SHIP-5,
+  and the score rises to 64, At risk, with the gate cleared. The same
+  deterministic score, now inside any MCP client — and in Jira, the panel
+  shows the same 49, live."
+- seg-how-v5 (32,64 dtk): "Under the hood, ShipCheck reads Jira for
+  issues, pull requests and pages, plus Atlassian's Teamwork Graph —
+  work, people, decisions and outcomes, connected. Reads run as you, so
+  the panel only shows what you are allowed to see — and settings changes
+  need a project admin. When a critical blocker is open, a workflow
+  validator can stop the move to Done — or just warn — and it fails open,
+  so a bad day never blocks a release. The scoring is a plain, published
+  formula: start at 100, deduct for each risk, every deduction capped."
+
+Kejujuran produksi v5:
+
+- Frame terminal MCP adalah SNAPSHOT screen buffer dari sesi pty nyata
+  (bukan render JSON, bukan rekaman layar bergerak): hold tiap frame
+  (6/12/10/8 dtk) adalah pilihan edit, isinya verbatim dari terminal.
+  Sesi direkam 4 Des 2026, 14,0 dtk, exit 0; transkrip verbatim ada di
+  `docs/evidence/mcp-terminal-session-round8.txt`.
+- Stills panel penutup klip adalah tangkapan browser ASLI 3 Des 2026
+  (verifikasi ronde 6): skor 49, gate SHIP-5, dan 4 temuan identik dengan
+  live saat ini; hanya baris footnote note yang mendahului teks note
+  saat ini ("1 PR(s) read live from the GitHub API." — ditampilkan
+  verbatim di klip terminal detik sebelumnya). Bila parent bisa
+  re-capture panel pasca-deploy, stills bisa diganti tanpa mengubah
+  narasi (build script siap).
+
+Verifikasi (4 Des 2026):
+
+- ffprobe: durasi 176,50 dtk (< 5:00 ✓), 1920x1080, h264 + aac.
+- 9 frame diekstrak + DILIHAT: t=5 (problem), t=20 (mcp5-a connect),
+  t=40 (mcp5-c list-blockers full contract), t=55 (live panel 49),
+  t=70 (SHIP-12 86), t=90 (SHIP-27 34), t=115 (dashboard), t=140
+  (how-it-works), t=165 (end card). Semua benar. Frame tersimpan di
+  `recut/v5/verify/t*.png`.
+- Audio volumedetect: mean −28,0 dB, max −2,5 dB (tidak senyap, tidak
+  clipping).
+- Narasi vs adegan: seg-mcp-v5 43,92 dtk ≤ klip 46 dtk; seg-how-v5
+  32,64 dtk ≤ 33 dtk; seg2 13,75 ≤ 14,3 dtk; seg3 14,57 ≤ 15,1 dtk;
+  seg4 22,92 ≤ 23,4 dtk; seg5 8,95 ≤ 9,5 dtk; seg6 18,65 ≤ 19,2 dtk;
+  seg8 15,43 ≤ 16,0 dtk (tidak ada narasi yang terpotong `-shortest`).

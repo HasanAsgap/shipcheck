@@ -1,0 +1,35 @@
+$ node mcp-demo-v5.mjs --issue SHIP-1
+[mcp] connected. Server: integrations-service 1.0
+[mcp] tools: get-readiness, list-blockers, list-missing-context, simulate-what-if
+
+One question: is SHIP-1 ready to ship?
+
+> get-readiness {"issueKey": "SHIP-1"}
+  score: 49  band: Not ready
+  gate: 1 critical blocker open — SHIP-5: Payment provider sandbox down
+  identity: user (read as you, permission-filtered)
+  finding: blocker: 1 open blocker
+  finding: blocker: Due date passed (2026-11-20)
+  finding: high: 2 of 3 child issues still open
+  finding: medium: No test evidence linked
+  notes: 1 PR(s) read live from the GitHub API.
+
+> list-blockers {"issueKey": "SHIP-1"}
+  openBlockerCount: 1
+[
+  {
+    "key": "SHIP-5",
+    "summary": "Payment provider sandbox down",
+    "status": "Backlog",
+    "priority": "Highest",
+    "url": "https://aldyfitry67.atlassian.net/browse/SHIP-5"
+  }
+]
+
+> simulate-what-if {"issueKey": "SHIP-1", "resolveBlockers": "SHIP-5"}
+  before: 49 Not ready  ·  gate: critical-blocker (SHIP-5)
+  after:  64 At risk  ·  gates: []
+  delta: +15  ·  applied: Resolve blocker SHIP-5
+
+Resolve SHIP-5  →  49 Not ready  →  64 At risk  ·  gate cleared
+full JSON: docs/evidence/mcp-live-output-SHIP-1-round8.json
