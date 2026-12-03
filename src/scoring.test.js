@@ -524,14 +524,17 @@ test('custom weights and bands change the score and the band', () => {
   assert.equal(sim.delta, 5);
 });
 
-// --- Live SHIP-1 baseline (verified 3–4 Dec 2026) -------------------------
+// --- Live SHIP-1 baseline, ROUND-5 input (3 Des 2026) --------------------
 // State on the live site after the Confluence decision page was linked
-// (linkedPages 1) and a remote-link PR #1 was added: blocker SHIP-5
-// (Highest), 2 of 3 children open, due 2026-11-20 overdue, no test
-// evidence. Engine-verified locally 4 Dec 2026 against the live engine:
-// score 49, band Not ready. These tests lock the numbers the video and
-// the Devpost write-up claim, so a future engine change fails loudly
-// instead of silently invalidating the submission.
+// (linkedPages 1) and a remote-link PR #1 was added, BEFORE the GitHub-API
+// read (fix round 6): blocker SHIP-5 (Highest), 2 of 3 children open, due
+// 2026-11-20 overdue, no test evidence; PR #1 state UNKNOWN,
+// prsUnknown true. Engine-verified locally 4 Dec 2026 against the live
+// engine: score 49, band Not ready. The CURRENT live state (round 6+,
+// PR #1 MERGED, prsUnknown false) is locked by the GitHub-API tests
+// below; this input is kept as the round-5 regression case, so a future
+// engine change fails loudly instead of silently invalidating the
+// submission.
 const liveShip1 = () => ({
   now: '2026-12-03T15:00:00.000Z',
   issue: { key: 'SHIP-1', summary: 'Payment provider sandbox migration', status: 'Backlog', duedate: '2026-11-20', updated: '2026-12-03T15:30:00.000Z' },

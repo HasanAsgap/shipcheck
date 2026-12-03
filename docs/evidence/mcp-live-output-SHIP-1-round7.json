@@ -1,0 +1,228 @@
+{
+  "_note": "Live external-MCP session, era-49 (fix round 7). Access token obtained 4 Des 2026 04:16 WIB via OAuth refresh_token grant with the SAME DCR client_id (61u2BHBGgBhuMUYkTK5hMRlUQLRrt36E) — no new registration, no browser consent needed. get-readiness/list-blockers/list-missing-context from node mcp-client.mjs --issue SHIP-1; simulate-what-if SHIP-5 from a separate call with resolveBlockers SHIP-5 (the client hardcodes fixture IDs SHIP-40/pr-9, which do not exist on SHIP-1, so its own what-if returns delta 0 — kept verbatim).",
+  "connected_at": "2026-12-03T21:16:49.671Z",
+  "connected_at_wib": "4 Des 2026 04:16 WIB",
+  "issueKey": "SHIP-1",
+  "tools": [
+    "get-readiness",
+    "list-blockers",
+    "list-missing-context",
+    "simulate-what-if"
+  ],
+  "calls": {
+    "get-readiness": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"issueKey\":\"SHIP-1\",\"summary\":\"Payment provider sandbox migration\",\"status\":\"Backlog\",\"score\":49,\"band\":\"Not ready\",\"gates\":[{\"id\":\"critical-blocker\",\"title\":\"1 critical blocker open\",\"detail\":\"SHIP-5: Payment provider sandbox down\",\"blockers\":[{\"key\":\"SHIP-5\",\"summary\":\"Payment provider sandbox down\"}]}],\"source\":\"twg+jira\",\"topFindings\":[\"blocker: 1 open blocker\",\"blocker: Due date passed (2026-11-20)\",\"high: 2 of 3 child issues still open\",\"medium: No test evidence linked\"],\"counts\":{\"children\":3,\"openChildren\":2,\"openBlockers\":1,\"openPullRequests\":0,\"prsFromRemoteLinks\":0,\"prsUnknown\":false,\"linkedPages\":1},\"notes\":[\"Jira dev-status does not accept Forge tokens (dev-status user threw: Authentication Required, app 401 — platform limitation, see Known limits). 1 PR(s) read live from the GitHub API instead.\"]}"
+        }
+      ],
+      "structuredContent": {
+        "issueKey": "SHIP-1",
+        "summary": "Payment provider sandbox migration",
+        "status": "Backlog",
+        "score": 49,
+        "band": "Not ready",
+        "gates": [
+          {
+            "id": "critical-blocker",
+            "title": "1 critical blocker open",
+            "detail": "SHIP-5: Payment provider sandbox down",
+            "url": null,
+            "blockers": [
+              {
+                "key": "SHIP-5",
+                "summary": "Payment provider sandbox down",
+                "url": null
+              }
+            ]
+          }
+        ],
+        "source": "twg+jira",
+        "topFindings": [
+          "blocker: 1 open blocker",
+          "blocker: Due date passed (2026-11-20)",
+          "high: 2 of 3 child issues still open",
+          "medium: No test evidence linked"
+        ],
+        "counts": {
+          "children": 3,
+          "openChildren": 2,
+          "openBlockers": 1,
+          "openPullRequests": 0,
+          "prsFromRemoteLinks": 0,
+          "prsUnknown": false,
+          "linkedPages": 1
+        },
+        "notes": [
+          "Jira dev-status does not accept Forge tokens (dev-status user threw: Authentication Required, app 401 — platform limitation, see Known limits). 1 PR(s) read live from the GitHub API instead."
+        ]
+      },
+      "isError": false
+    },
+    "list-blockers": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"issueKey\":\"SHIP-1\",\"score\":49,\"band\":\"Not ready\",\"openBlockerCount\":1,\"blockers\":[{\"title\":\"1 open blocker\",\"detail\":\"SHIP-5: Payment provider sandbox down\",\"action\":\"Resolve or re-scope SHIP-5 before shipping.\"}],\"notes\":[\"Jira dev-status does not accept Forge tokens (dev-status user threw: Authentication Required, app 401 — platform limitation, see Known limits). 1 PR(s) read live from the GitHub API instead.\"]}"
+        }
+      ],
+      "structuredContent": {
+        "issueKey": "SHIP-1",
+        "score": 49,
+        "band": "Not ready",
+        "openBlockerCount": 1,
+        "blockers": [
+          {
+            "title": "1 open blocker",
+            "detail": "SHIP-5: Payment provider sandbox down",
+            "action": "Resolve or re-scope SHIP-5 before shipping."
+          }
+        ],
+        "notes": [
+          "Jira dev-status does not accept Forge tokens (dev-status user threw: Authentication Required, app 401 — platform limitation, see Known limits). 1 PR(s) read live from the GitHub API instead."
+        ]
+      },
+      "isError": false
+    },
+    "list-missing-context": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"issueKey\":\"SHIP-1\",\"score\":49,\"band\":\"Not ready\",\"missing\":[{\"severity\":\"blocker\",\"title\":\"Due date passed (2026-11-20)\",\"detail\":\"Was due 14 day(s) ago and is still open.\",\"action\":\"Re-plan the date or cut scope to meet it.\"},{\"severity\":\"high\",\"title\":\"2 of 3 child issues still open\",\"detail\":\"SHIP-2, SHIP-3\",\"action\":\"Close, defer or split the remaining child issues.\"},{\"severity\":\"medium\",\"title\":\"No test evidence linked\",\"detail\":\"No child issue or page mentions testing/QA.\",\"action\":\"Add a test plan or link the test results.\"}],\"linkedGoals\":[],\"notes\":[\"Jira dev-status does not accept Forge tokens (dev-status user threw: Authentication Required, app 401 — platform limitation, see Known limits). 1 PR(s) read live from the GitHub API instead.\"]}"
+        }
+      ],
+      "structuredContent": {
+        "issueKey": "SHIP-1",
+        "score": 49,
+        "band": "Not ready",
+        "missing": [
+          {
+            "severity": "blocker",
+            "title": "Due date passed (2026-11-20)",
+            "detail": "Was due 14 day(s) ago and is still open.",
+            "action": "Re-plan the date or cut scope to meet it.",
+            "url": null
+          },
+          {
+            "severity": "high",
+            "title": "2 of 3 child issues still open",
+            "detail": "SHIP-2, SHIP-3",
+            "action": "Close, defer or split the remaining child issues.",
+            "url": null
+          },
+          {
+            "severity": "medium",
+            "title": "No test evidence linked",
+            "detail": "No child issue or page mentions testing/QA.",
+            "action": "Add a test plan or link the test results.",
+            "url": null
+          }
+        ],
+        "linkedGoals": [],
+        "notes": [
+          "Jira dev-status does not accept Forge tokens (dev-status user threw: Authentication Required, app 401 — platform limitation, see Known limits). 1 PR(s) read live from the GitHub API instead."
+        ]
+      },
+      "isError": false
+    },
+    "simulate-what-if": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"issueKey\":\"SHIP-1\",\"summary\":\"Payment provider sandbox migration\",\"status\":\"Backlog\",\"source\":\"twg+jira\",\"before\":{\"score\":49,\"band\":\"Not ready\",\"gates\":[{\"id\":\"critical-blocker\",\"title\":\"1 critical blocker open\",\"detail\":\"SHIP-5: Payment provider sandbox down\",\"blockers\":[{\"key\":\"SHIP-5\",\"summary\":\"Payment provider sandbox down\"}]}]},\"after\":{\"score\":49,\"band\":\"Not ready\",\"gates\":[{\"id\":\"critical-blocker\",\"title\":\"1 critical blocker open\",\"detail\":\"SHIP-5: Payment provider sandbox down\",\"blockers\":[{\"key\":\"SHIP-5\",\"summary\":\"Payment provider sandbox down\"}]}]},\"delta\":0,\"applied\":[]}"
+        }
+      ],
+      "structuredContent": {
+        "issueKey": "SHIP-1",
+        "summary": "Payment provider sandbox migration",
+        "status": "Backlog",
+        "source": "twg+jira",
+        "before": {
+          "score": 49,
+          "band": "Not ready",
+          "gates": [
+            {
+              "id": "critical-blocker",
+              "title": "1 critical blocker open",
+              "detail": "SHIP-5: Payment provider sandbox down",
+              "url": null,
+              "blockers": [
+                {
+                  "key": "SHIP-5",
+                  "summary": "Payment provider sandbox down",
+                  "url": null
+                }
+              ]
+            }
+          ]
+        },
+        "after": {
+          "score": 49,
+          "band": "Not ready",
+          "gates": [
+            {
+              "id": "critical-blocker",
+              "title": "1 critical blocker open",
+              "detail": "SHIP-5: Payment provider sandbox down",
+              "url": null,
+              "blockers": [
+                {
+                  "key": "SHIP-5",
+                  "summary": "Payment provider sandbox down",
+                  "url": null
+                }
+              ]
+            }
+          ]
+        },
+        "delta": 0,
+        "applied": []
+      },
+      "isError": false
+    },
+    "simulate-what-if-ship5": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"issueKey\":\"SHIP-1\",\"summary\":\"Payment provider sandbox migration\",\"status\":\"Backlog\",\"source\":\"twg+jira\",\"before\":{\"score\":49,\"band\":\"Not ready\",\"gates\":[{\"id\":\"critical-blocker\",\"title\":\"1 critical blocker open\",\"detail\":\"SHIP-5: Payment provider sandbox down\",\"blockers\":[{\"key\":\"SHIP-5\",\"summary\":\"Payment provider sandbox down\"}]}]},\"after\":{\"score\":64,\"band\":\"At risk\",\"gates\":[]},\"delta\":15,\"applied\":[\"Resolve blocker SHIP-5\"]}"
+        }
+      ],
+      "structuredContent": {
+        "issueKey": "SHIP-1",
+        "summary": "Payment provider sandbox migration",
+        "status": "Backlog",
+        "source": "twg+jira",
+        "before": {
+          "score": 49,
+          "band": "Not ready",
+          "gates": [
+            {
+              "id": "critical-blocker",
+              "title": "1 critical blocker open",
+              "detail": "SHIP-5: Payment provider sandbox down",
+              "url": null,
+              "blockers": [
+                {
+                  "key": "SHIP-5",
+                  "summary": "Payment provider sandbox down",
+                  "url": null
+                }
+              ]
+            }
+          ]
+        },
+        "after": {
+          "score": 64,
+          "band": "At risk",
+          "gates": []
+        },
+        "delta": 15,
+        "applied": [
+          "Resolve blocker SHIP-5"
+        ]
+      },
+      "isError": false
+    }
+  }
+}
