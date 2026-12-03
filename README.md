@@ -135,7 +135,7 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 > **Status 4 Des 2026: deployed to production (code HEAD 8d5acd5f — fix
 > round 5; deploy package HEAD 6a27d86c, deploy run 47186437994 sukses —
 > 8 deploys 3–4 Des 2026: runs 47091194780, 47091996982, 47093006664,
-> 47097364199, 47098859864, 47119206589, 47137114554, 47186437994) and installed on Jira + Confluence at
+> 47097364199, 47098859864, 47119206589, 47137114554, 47186437994, 47197796236) and installed on Jira + Confluence at
 > https://aldyfitry67.atlassian.net. Installation link exists (see
 > docs/DEVPOST-FINAL.md Field 11) and was re-verified live 3 Des 2026
 > (resolves to the Atlassian login page, not a 404). Live baseline 3 Des
@@ -331,7 +331,7 @@ of 0 when the read fails (`counts.prsUnknown`).
 
 ## Verified evidence (for the judge — everything below is a link, not a claim)
 
-- **Deployed build:** HEAD 6a27d86c (deploy package; code HEAD 309a33f9), deploy run 47186437994 (GitHub Actions, 4 Des 2026) — https://github.com/HasanAsgap/shipcheck/actions/runs/47186437994. Unit tests 67/67 in CI: run 47196145654.
+- **Deployed build:** HEAD 86a56276 (deploy package + code HEAD), deploy run 47197796236 (GitHub Actions, 4 Des 2026, 21/21 steps green) — https://github.com/HasanAsgap/shipcheck/actions/runs/47197796236. Unit tests 67/67 in CI: run 47196145654.
 - **Unit tests:** 67/67 pass — `src/scoring.test.js` (28, incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR deductions incl. GitHub-API), `src/github.test.js` (6), `src/trigger.test.js` (5), `src/urls.test.js` (7), `src/config.test.js` (7), `src/graph.test.js` (4), `src/history.test.js` (7), `src/prs.test.js` (3). CI runs them on every push/PR: `.github/workflows/test.yml`.
 - **PolicyConfig (per-project weights + bands, KVS):** `src/config.js` (+ `src/config.test.js`, 7 tests); the settings UI is the "Project scoring settings" card on the Release Dashboard (`static/shipcheck/src/App.jsx`).
 - **Panel frontend + dependency-graph SVG:** `static/shipcheck/src/App.jsx` (panel, gauge, WhatIfPanel, TrendPanel) + `src/graph.js` (`DependencyGraph`); see it live on SHIP-1 in the demo site — https://aldyfitry67.atlassian.net/browse/SHIP-1 (panel) and the Release Dashboard (`jira:projectPage`) on the SHIP project.

@@ -8,8 +8,8 @@ for the panel or MCP (Rovo chat needs a paid plan).
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** HEAD 6a27d86c (deploy package; code HEAD 309a33f9), deploy run 47186437994 (4 Des 2026) —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47186437994 — unit tests 67/67 in CI (run 47196145654). Fix round 6 deploys after PR #16.
+- **Deployed build:** HEAD 86a56276 (deploy package + code HEAD), deploy run 47197796236 (4 Des 2026, 21/21 steps green) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/47197796236 — unit tests 67/67 in CI (run 47196145654). Fix round 6 is LIVE.
 - **Repo:** https://github.com/HasanAsgap/shipcheck (public, MIT)
 - Scopes include `storage:app` (score history + project settings in Forge
   KVS). An org admin approves the scopes once after install/upgrade
