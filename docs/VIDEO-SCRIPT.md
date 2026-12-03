@@ -1,9 +1,11 @@
 # ShipCheck — demo video script (target 3:45, hard limit <5:00)
 
-> STATUS 3 Des 2026: file ini adalah naskah syuting ORIGINAL v1 (3:45) +
-> addenda re-cut. Video SAAT INI adalah v3 (2:45, Unlisted
-> https://www.youtube.com/watch?v=9QSVf3YrdCY) — lihat "Addendum — re-cut v3"
-> di bawah. Dua baris narasi v1 sudah DIPERBAIKI di re-cut v2/v3: "three tools"
+> STATUS 4 Des 2026: file ini adalah naskah syuting ORIGINAL v1 (3:45) +
+> addenda re-cut. Video SAAT INI adalah v4 (~3:15, era-49 + head-to-head
+> 30 detik; file lokal files/shipcheck-demo-recut-v4.mp4, sha256 di
+> docs/DEVPOST-FINAL.md Field 10) — lihat "Video v4 outline" di README.md.
+> v3 (2:45, Unlisted https://www.youtube.com/watch?v=9QSVf3YrdCY) adalah
+> versi sebelumnya. Dua baris narasi v1 sudah DIPERBAIKI di re-cut v2/v3: "three tools"
 > → "four tools", dan bonus penutup "Best Teamwork Graph integration" →
 > "Best app with Atlassian MCP". Jangan kutip naskah v1 sebagai isi video
 > saat ini.
@@ -118,7 +120,7 @@ re-cut the video to ~2:35–2:45 before submitting.
 - Live MCP clip (31s) inserted after the dashboard scene, rendered from the
   VERIFIED live output `hidden_files/mcp-live-output-SHIP-1.json` (2026-12-03
   11:19 UTC): get-readiness SHIP-1 = 39 Not ready + critical-blocker gate
-  (SHIP-5), simulate-what-if 39 → 54 (+15), closing on the LIVE DATA panel
+  (SHIP-5), simulate-what-if pre-link baseline (+15), closing on the LIVE DATA panel
   still (SHIP-1, 39/100, red NO-GO banner, deep link to SHIP-5).
 - NOT uploaded to YouTube and NOT submitted to Devpost — parent decides after
   re-judge 90+. Verification report: `hidden_files/VIDEO-RECUT-20261203.md`.
@@ -259,7 +261,7 @@ re-judge (Codegeist 2026). Segmen (narasi satu suara, Helio):
 - 0:33–0:56 SHIP-27: 34 Not ready (demo data) + red NO-GO gate banner.
 - 0:56–1:05 project dashboard (epics ranked lowest-first).
 - 1:05–1:38 LIVE MCP clip, 33 s: 4 tool MCP pada SHIP-1 live — get-readiness
-  39 Not ready + gate SHIP-5, simulate-what-if 39 → 54 (+15); penutup klip
+  39 Not ready + gate SHIP-5, simulate-what-if pre-link baseline (+15); penutup klip
   adalah SCREENSHOT BROWSER ASLI (panel live SHIP-1 → halaman SHIP-5
   sesudah klik tautan SHIP-5). Beda dari addendum MCP di atas: klip memakai
   SHIP-1 live (39), bukan SHIP-27 demo (34).

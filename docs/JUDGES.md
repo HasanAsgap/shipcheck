@@ -224,7 +224,7 @@ link already on the issue:
    demo site, because PR #1 reads cleanly as MERGED).
 4. Since the round-6 deploy (run 47197796236), the panel reads PR #1
    live via the GitHub API (state MERGED, never deducted). The
-   remote-link fallback (status unknown, never deducted) remains only
+   remote-link fallback (review state unverified, never deducted) remains only
    for a PR the API cannot read.
 
 ## 7. What is deliberately NOT claimed
