@@ -20,5 +20,13 @@ jobs:
         run: npm ci
       - name: Unit tests
         run: npm test
+      - name: Build frontend
+        # The manifest validator checks that the resource path
+        # static/shipcheck/build exists on disk, and `forge deploy` needs
+        # the same build — same commands as .github/workflows/deploy.yml.
+        working-directory: static/shipcheck
+        run: |
+          npm install
+          npm run build
       - name: Manifest validator
         run: npm run validate
