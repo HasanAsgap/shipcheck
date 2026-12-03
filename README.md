@@ -146,14 +146,15 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 > 74/100 NO-GO (Tech 15, Design 15, Impact 15, Innovation 16,
 > Presentation 13; peluang berbayar kategori ~10%, bonus MCP ~35%);
 > fix round 4 berjalan; re-judge ronde 4 menunggu parent. Fix round 4
-> (kode, PR fix-round-4-code — belum di-deploy saat baris ini ditulis):
-> tes 52/52, validator manifest 0 error, vite build bersih. Isinya: G1
-> scope `storage:app` (menghidupkan Score History + konfigurasi KVS yang
-> selama ini mati diam-diam di produksi), G4 konfigurasi skor per proyek
-> (KVS), G8 graf dependensi SVG di panel, G2 lapis C (PR dari remote link,
-> status UNKNOWN — tidak pernah dideduksi), G7 trigger drift
-> `avi:jira:updated:issue`. Deploy + re-consent admin (scope baru) +
-> verifikasi panel live menyusul — lihat laporan fix round 4.
+> (kode, merge 7899a2b5, PR #5 — deploy menyusul; re-consent admin +
+> verifikasi panel live setelah deploy): tes 52/52, validator manifest 0
+> error, vite build bersih. Isinya: G1 scope `storage:app` (menghidupkan
+> Score History + konfigurasi KVS yang selama ini mati diam-diam di
+> produksi), G4 konfigurasi skor per proyek (KVS), G8 graf dependensi SVG
+> di panel, G2 lapis C (PR dari remote link, status UNKNOWN — tidak pernah
+> dideduksi), G7 trigger drift `avi:jira:updated:issue`. Deploy +
+> re-consent admin (scope baru) + verifikasi panel live menyusul — lihat
+> laporan fix round 4.
 > Still open before submit: (1) re-judge round 3 → bila 90+, jadikan video
 > v3 Public dan ganti link submission, (2) `forge lint` runs in CI on every
 > deploy (latest run green); a local run needs Forge login.
