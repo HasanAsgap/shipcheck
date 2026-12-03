@@ -7,8 +7,10 @@ import {
   parseGateMode,
   decideShipGate,
   confirmedOpenBlockers,
+  liveOpenCriticalBlockers,
   DEFAULT_GATE_MODE,
 } from './validator.js';
+import { resolveGateMode } from './gatemode.js';
 
 const NOW = Date.now();
 const freshEntry = (blockers) => ({
@@ -129,4 +131,63 @@ test('confirmedOpenBlockers: empty cache or empty links confirm nothing', () => 
   assert.deepEqual(confirmedOpenBlockers(linksJson([blockedBy('SHIP-5')]), []), []);
   assert.deepEqual(confirmedOpenBlockers(linksJson([]), ['SHIP-5']), []);
   assert.deepEqual(confirmedOpenBlockers({}, ['SHIP-5']), []);
+});
+
+// --- Live discovery (fix round 9: the cold-start close) -------------------
+
+const blockedByCrit = (key, statusName = 'To Do', priority = 'Highest') => ({
+  type: { inward: 'is blocked by' },
+  inwardIssue: { key, fields: { status: { name: statusName }, priority: { name: priority } } },
+});
+
+test('liveOpenCriticalBlockers: finds open Highest/Critical blockers, key only', () => {
+  const json = linksJson([
+    blockedByCrit('SHIP-5'),
+    blockedByCrit('SHIP-6', 'To Do', 'Critical'),
+    blockedByCrit('SHIP-7', 'Done', 'Highest'),
+    blockedByCrit('SHIP-8', 'To Do', 'High'),
+    blockedByCrit('SHIP-9', 'To Do', null),
+    blocks('SHIP-10'),
+  ]);
+  const found = liveOpenCriticalBlockers(json);
+  assert.deepEqual(found.map((b) => b.key), ['SHIP-5', 'SHIP-6']);
+  // No summary is ever carried — the error names the key only (no leak).
+  for (const b of found) {
+    assert.equal(b.summary, '');
+    assert.equal(b.critical, true);
+    assert.equal(b.status, 'To Do');
+  }
+  assert.equal(found[0].priority, 'Highest');
+  assert.equal(found[1].priority, 'Critical');
+});
+
+test('liveOpenCriticalBlockers: dedupes, tolerates missing priority/status', () => {
+  const json = linksJson([
+    blockedByCrit('SHIP-5'),
+    blockedByCrit('SHIP-5'),
+    { type: { inward: 'is blocked by' }, inwardIssue: { key: 'SHIP-11', fields: { status: { name: 'To Do' } } } },
+    { type: { inward: 'is blocked by' }, inwardIssue: { key: 'SHIP-12', fields: {} } },
+  ]);
+  assert.deepEqual(liveOpenCriticalBlockers(json).map((b) => b.key), ['SHIP-5']);
+  assert.deepEqual(liveOpenCriticalBlockers({}), []);
+  assert.deepEqual(liveOpenCriticalBlockers(linksJson([])), []);
+});
+
+test('decideShipGate: a discovered blocker (no summary) is named by key only', () => {
+  const discovered = { key: 'SHIP-5', summary: '', priority: 'Highest', critical: true };
+  const d = decideShipGate({
+    mode: 'block',
+    riskEntry: { blockers: [discovered], updatedAt: NOW },
+    confirmedBlockers: ['SHIP-5'],
+  });
+  assert.equal(d.result, false);
+  assert.match(d.errorMessage, /SHIP-5/);
+  assert.doesNotMatch(d.errorMessage, /\(no summary\)/);
+  assert.doesNotMatch(d.errorMessage, /Payment provider sandbox down/);
+});
+
+test('resolveGateMode: KVS first, property second, default last', () => {
+  assert.equal(resolveGateMode('block', 'warn'), 'block');
+  assert.equal(resolveGateMode(null, 'block'), 'block');
+  assert.equal(resolveGateMode(null, null), 'warn');
 });

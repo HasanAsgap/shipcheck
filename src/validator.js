@@ -1,4 +1,4 @@
-// Ship gate — `jira:workflowValidator` (fix round 8).
+// Ship gate — `jira:workflowValidator` (fix round 8, cold-start closed round 9).
 //
 // The gate enforces the release decision at the transition to Done: a
 // project that opts into `block` mode cannot move an epic to Done while a
@@ -6,56 +6,57 @@
 // round-7 judge asked for ("no real enforcement") — and it is real: the
 // validator returns result:false and Jira refuses the transition.
 //
-// DESIGN (copied from Shipcast's published approach, Devpost 26 Nov 2026):
-// the validator has no user to act as, so it NEVER re-reads readiness as
-// the app to decide. It reads the add-only risk cache (src/riskcache.js —
-// the worst risk any viewer has seen) and only CONFIRMS the cached keys
-// against the live links: a cached blocker counts as still blocking only
-// while it is still linked AND still open. Confirmation can only REMOVE
-// cached risk, never add it — so the validator can never leak a blocker
-// the transitioning user is not allowed to see, and a resolved or
-// unlinked blocker never blocks a ship.
+// HOW IT KNOWS (two sources, one live read):
+//   1. The add-only risk cache (src/riskcache.js — the worst risk any
+//      viewer has seen). Every readiness computation records the open
+//      Highest/Critical blockers it found; a blocker leaves the cache
+//      only on positive evidence of Done.
+//   2. LIVE DISCOVERY at transition time (fix round 9 — the cold-start
+//      close). The validator reads the issue's live "is blocked by" links
+//      as the app and enforces any open Highest/Critical blocker it finds
+//      there, even if the epic was never opened before and nothing is
+//      cached. One live read serves both purposes (confirm cached keys +
+//      discover new ones), so a never-opened epic no longer sails through.
 //
-// MODES (per project, Jira project property `shipcheck-ship-gate`,
-// read with read:jira-work — no write scope needed to READ it):
+// NO-LEAK RULE (the reason discovery is key-only): the live read runs as
+// the app, so its summaries are NEVER used. A discovered blocker is
+// recorded in the cache and named in the error by KEY only — the key is
+// already visible to anyone who can view the epic (it is on the epic's
+// own link list). Summaries in the cache come only from viewer-seen reads
+// (src/jira.js, asUser first), so the validator can never disclose a
+// summary the transitioning user is not allowed to see. A link whose
+// priority is not readable is NOT critical (fail-open for that key).
+//
+// MODES (per project; see src/gatemode.js for the read order):
 //   off   — the gate never fires.
 //   warn  — default. The transition always goes through; the gate that
 //           WOULD have blocked is written to the Forge logs (and is
 //           already visible as the NO-GO banner in the panel).
 //   block — the transition is refused while a confirmed critical blocker
-//           is open. The error names the blocker key + summary and tells
-//           the user how to proceed (resolve it, or ask a project admin
-//           to set the gate to warn).
-// A project admin sets the mode with one REST call (their own token —
-// the app has no write:jira-work scope, so it cannot write the property
-// itself; see docs/JUDGES.md §9 for the exact call).
+//           is open. The error names the blocker key and tells the user
+//           how to proceed (resolve it, or ask a project admin to set the
+//           gate to warn — on the project settings page, no curl needed).
+// The mode is set on the ShipCheck project settings page
+// (jira:projectSettingsPage, stored in Forge KVS) or with one REST call
+// on the project property (see docs/JUDGES.md §9). No write scope.
 //
-// FAIL-OPEN, always: any failure — no cached risk, stale cache, mode
-// unreadable, live confirmation failed, unexpected error — lets the ship
-// through and logs `ship-gate-fail-open`. A broken check never freezes a
-// release (same rule as Shipcast).
+// FAIL-OPEN, always: any failure — no cached risk AND the live read
+// failed, mode unreadable, unexpected error — lets the ship through and
+// logs `ship-gate-fail-open`. A broken check never freezes a release
+// (same rule as Shipcast).
 
 import * as forgeApi from '@forge/api';
 const api = forgeApi.default;
 const route = forgeApi.route;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
-import { readRiskCache, isRiskEntryFresh } from './riskcache.js';
+import { readRiskCache, recordRisk, isRiskEntryFresh } from './riskcache.js';
+import { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode, getGateMode } from './gatemode.js';
 import { isDone } from './scoring.js';
 
-export const GATE_PROPERTY_KEY = 'shipcheck-ship-gate';
-export const GATE_MODES = ['off', 'warn', 'block'];
-export const DEFAULT_GATE_MODE = 'warn';
+// Re-exported so existing imports keep working (src/validator.test.js).
+export { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode };
 
 const log = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...data }));
-
-// Pure: the gate mode from a project-property value. Accepts the stored
-// shape { mode: 'block' } or a bare string 'block'. Anything else —
-// missing, malformed, unknown — falls back to the default 'warn'.
-export function parseGateMode(raw) {
-  const m = typeof raw === 'string' ? raw : raw?.mode;
-  const mode = String(m || '').trim().toLowerCase();
-  return GATE_MODES.includes(mode) ? mode : DEFAULT_GATE_MODE;
-}
 
 // Pure: the gate decision. `confirmedBlockers` is the list of cached
 // critical-blocker keys the live check confirmed are still linked AND
@@ -73,7 +74,9 @@ export function decideShipGate({ mode, riskEntry, confirmedBlockers = [] }) {
     return { result: true, decision: 'allow', reason: 'cached blockers cleared on re-check' };
   }
   const keys = remaining.map((b) => b.key).join(', ');
-  const detail = remaining.map((b) => `${b.key}: ${b.summary || '(no summary)'}`).join(' | ');
+  // Discovered blockers carry no summary (key-only, by design) — name
+  // them by key alone rather than printing "(no summary)".
+  const detail = remaining.map((b) => (b.summary ? `${b.key}: ${b.summary}` : b.key)).join(' | ');
   if (mode === 'warn') {
     return { result: true, decision: 'warn', blockers: remaining.map((b) => b.key) };
   }
@@ -105,32 +108,82 @@ export function confirmedOpenBlockers(issueJson, cachedKeys) {
   return [...new Set(stillOpen)];
 }
 
-async function readGateMode(projectKey) {
+function priorityName(link) {
+  const pr = link?.inwardIssue?.fields?.priority;
+  return String(typeof pr === 'string' ? pr : pr?.name || '').trim();
+}
+
+// Pure: the open Highest/Critical "is blocked by" links on the issue, read
+// live at transition time — the cold-start discovery (fix round 9).
+// Entries carry NO summary (see the header: key-only, no leak). A link
+// whose priority is missing or not Highest/Critical is skipped, so an
+// unreadable priority fails open for that key. Returns
+// [{ key, summary: '', status, priority, critical: true }].
+export function liveOpenCriticalBlockers(issueJson) {
+  const links = Array.isArray(issueJson?.fields?.issuelinks) ? issueJson.fields.issuelinks : [];
+  const found = new Map();
+  for (const l of links) {
+    if (l?.type?.inward !== 'is blocked by' || !l.inwardIssue) continue;
+    if (isDone(l.inwardIssue.fields?.status)) continue;
+    const priority = priorityName(l);
+    if (!/^(highest|critical)$/i.test(priority)) continue;
+    const key = String(l.inwardIssue.key || '').trim().toUpperCase();
+    if (!key || found.has(key)) continue;
+    const status = l.inwardIssue.fields?.status;
+    found.set(key, {
+      key,
+      summary: '',
+      status: typeof status === 'string' ? status : String(status?.name || ''),
+      priority,
+      critical: true,
+    });
+  }
+  return [...found.values()];
+}
+
+// The raw project-property value for the gate mode (null when absent or
+// unreadable). Read as the app — properties are readable with
+// read:jira-work; the app never writes the property itself.
+async function readGateProperty(projectKey) {
   try {
     const res = await api
       .asApp()
       .requestJira(assumeTrustedRoute(`/rest/api/3/project/${encodeURIComponent(projectKey)}/properties/${GATE_PROPERTY_KEY}`));
-    if (!res.ok) return DEFAULT_GATE_MODE;
-    return parseGateMode(await res.json());
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+async function readGateMode(projectKey) {
+  try {
+    const { mode } = await getGateMode(projectKey, { fetchProperty: readGateProperty });
+    return mode;
   } catch {
     return DEFAULT_GATE_MODE;
   }
 }
 
-async function confirmBlockers(issueKey, cachedKeys) {
-  // One live read, as the app (the validator has no user). Used ONLY to
-  // confirm-or-clear cached keys — never to discover new risk.
-  const res = await api
-    .asApp()
-    .requestJira(assumeTrustedRoute(`/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=issuelinks`));
-  if (!res.ok) return null; // caller fails open
-  return confirmedOpenBlockers(await res.json(), cachedKeys);
+// One live read of the issue's links, as the app. Returns the issue JSON
+// or null when the read fails (caller fails open). Used ONLY to confirm
+// cached keys and discover new critical blockers — never to re-score.
+async function readIssueLinks(issueKey) {
+  try {
+    const res = await api
+      .asApp()
+      .requestJira(assumeTrustedRoute(`/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=issuelinks`));
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
 }
 
 // Forge function handler for the jira:workflowValidator module.
 // The lambda event carries ONLY { issue: { id, key }, configuration,
 // context: { cloudId }, user: { accountId }, transition, modifiedFields }
-// (Forge manifest reference, verified 4 Des 2026) — there are NO issue
+// (Forge manifest reference, verified 4 Dec 2026) — there are NO issue
 // fields, so the project key is derived from the issue key prefix.
 // Never throws: any unexpected error fails OPEN (the ship goes through)
 // and is logged, so a broken gate can never freeze a release.
@@ -143,24 +196,51 @@ export async function validateShipTransition(event) {
     }
     const projectKey = issueKey.split('-')[0] || '';
     const mode = await readGateMode(projectKey);
+    if (mode === 'off') {
+      log('ship-gate-decision', { issueKey, mode, decision: 'off' });
+      return { result: true };
+    }
     const riskEntry = await readRiskCache(issueKey);
-    if (!isRiskEntryFresh(riskEntry)) {
-      log('ship-gate-decision', { issueKey, mode, decision: 'fail-open', reason: 'no cached risk' });
+    const cachedCritical = (isRiskEntryFresh(riskEntry) ? riskEntry.blockers || [] : []).filter((b) => b.critical === true);
+    // One live read: confirm the cached keys AND discover blockers the
+    // engine has never seen (cold start). Without this read there is
+    // nothing to enforce on a never-opened epic — so a failed read fails
+    // open, it never blocks on stale data alone.
+    const issueJson = await readIssueLinks(issueKey);
+    if (issueJson === null) {
+      log('ship-gate-fail-open', { issueKey, mode, reason: 'live issue read failed' });
       return { result: true };
     }
-    const criticalKeys = (riskEntry.blockers || []).filter((b) => b.critical === true).map((b) => b.key);
-    if (criticalKeys.length === 0) {
-      log('ship-gate-decision', { issueKey, mode, decision: 'allow', reason: 'no critical blocker cached' });
-      return { result: true };
+    const confirmed = confirmedOpenBlockers(issueJson, cachedCritical.map((b) => b.key));
+    const confirmedSet = new Set(confirmed);
+    const discovered = liveOpenCriticalBlockers(issueJson).filter((b) => !confirmedSet.has(b.key));
+    // Record discovered risk (key only — no summary, see the header) so
+    // the next transition is enforced even if the live read later fails.
+    // Best-effort: a cache failure never changes the decision.
+    if (discovered.length > 0) {
+      try {
+        await recordRisk(issueKey, discovered, null, null);
+      } catch {
+        // Ignore — the decision below uses the live data, not the cache.
+      }
     }
-    const confirmed = await confirmBlockers(issueKey, criticalKeys);
-    if (confirmed === null) {
-      // The live confirmation failed — fail OPEN, do not freeze the release.
-      log('ship-gate-fail-open', { issueKey, mode, reason: 'confirmation read failed' });
-      return { result: true };
-    }
-    const decision = decideShipGate({ mode, riskEntry, confirmedBlockers: confirmed });
-    log('ship-gate-decision', { issueKey, mode, decision: decision.decision, blockers: decision.blockers || [] });
+    const effective = [
+      ...cachedCritical.filter((b) => confirmedSet.has(String(b.key).trim().toUpperCase())),
+      ...discovered,
+    ];
+    const decision = decideShipGate({
+      mode,
+      riskEntry: { blockers: effective, updatedAt: Date.now() },
+      confirmedBlockers: effective.map((b) => b.key),
+    });
+    log('ship-gate-decision', {
+      issueKey,
+      mode,
+      decision: decision.decision,
+      blockers: decision.blockers || [],
+      ...(decision.reason ? { reason: decision.reason } : {}),
+      ...(discovered.length > 0 ? { discovered: discovered.map((b) => b.key) } : {}),
+    });
     return { result: decision.result, ...(decision.errorMessage ? { errorMessage: decision.errorMessage } : {}) };
   } catch (e) {
     log('ship-gate-fail-open', { issueKey, error: String(e?.message || e).slice(0, 160) });

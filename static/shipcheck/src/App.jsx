@@ -316,6 +316,76 @@ function GithubPrSettings() {
   );
 }
 
+function GateSettings({ projectKey }) {
+  const [mode, setMode] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [source, setSource] = useState('');
+  const [status, setStatus] = useState('');
+  const [mirror, setMirror] = useState('');
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    invoke('getGateMode', { projectKey })
+      .then((res) => { if (!cancelled && res?.ok) { setMode(res.mode); setDraft(res.mode); setSource(res.source || ''); } })
+      .catch(() => { if (!cancelled) setStatus('Could not load the ship gate settings.'); });
+    return () => { cancelled = true; };
+  }, [projectKey]);
+  if (!mode || !draft) return null;
+  const save = async () => {
+    setSaving(true);
+    setStatus('');
+    setMirror('');
+    try {
+      const res = await invoke('saveGateMode', { projectKey, mode: draft });
+      if (res?.ok) {
+        setMode(res.mode);
+        setDraft(res.mode);
+        setSource(res.source || 'kvs');
+        setStatus(`Saved — the gate is now ${res.mode}.`);
+        if (res?.mirror) setMirror(res.mirror);
+      } else {
+        setStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);
+      }
+    } catch (e) {
+      setStatus(`Could not save: ${String(e?.message || e)}`);
+    } finally { setSaving(false); }
+  };
+  const sourceNote = source === 'kvs'
+    ? 'The current mode was set on this page.'
+    : source === 'property'
+      ? 'The current mode comes from the Jira project property — saving here overrides it.'
+      : 'No mode is set anywhere yet — the default (warn) is in effect.';
+  return (
+    <div className="card">
+      <h2>Ship gate — {projectKey}</h2>
+      <p className="subtitle">
+        What happens when an epic moves to Done while a Highest/Critical blocker is still open.
+        {' '}{sourceNote}
+      </p>
+      <div className="settings-grid">
+        <label className="settings-row">
+          <span><strong>Off</strong> — the gate never fires. Epics move to Done freely.</span>
+          <input type="radio" name="gate-mode" checked={draft === 'off'} onChange={() => setDraft('off')} />
+        </label>
+        <label className="settings-row">
+          <span><strong>Warn</strong> (default) — the transition always goes through; the gate that would have blocked is logged, and the panel already shows the NO-GO banner.</span>
+          <input type="radio" name="gate-mode" checked={draft === 'warn'} onChange={() => setDraft('warn')} />
+        </label>
+        <label className="settings-row">
+          <span><strong>Block</strong> — the transition is refused while a confirmed critical blocker is open. The error names the blocker key.</span>
+          <input type="radio" name="gate-mode" checked={draft === 'block'} onChange={() => setDraft('block')} />
+        </label>
+      </div>
+      <div className="settings-actions">
+        <button className="btn" onClick={save} disabled={saving || draft === mode}>Save gate mode</button>
+        {status ? <span className="muted">{status}</span> : null}
+      </div>
+      {mirror ? <p className="muted">{mirror}</p> : null}
+      <p className="muted">The gate always fails open: if the risk data cannot be read, the ship goes through and the failure is logged — a broken check never freezes a release. Only a project admin can change this setting.</p>
+    </div>
+  );
+}
+
 function TrendPanel({ issueKey }) {
   const [history, setHistory] = useState(null);
   useEffect(() => {
@@ -520,10 +590,17 @@ export default function App() {
       const issueKey = ext.issue?.key || ext.issueKey || ctx?.issueKey || null;
       const projectKey = ext.project?.key || ext.projectKey || ctx?.projectKey || null;
       const type = String(ext.type || '');
+      // The settings page has no issueKey, so it must be checked BEFORE
+      // the dashboard branch — 'projectSettingsPage' does not contain
+      // 'projectPage', but the dashboard branch also catches "no issueKey".
+      if (type.includes('projectSettingsPage') && projectKey) {
+        setState({ mode: 'settings', projectKey });
+        return;
+      }
       if ((type.includes('projectPage') || !issueKey) && projectKey) {
         const res = await invoke('getProjectReadiness', { projectKey, context: { cloudId: ctx?.cloudId || null, siteUrl: ctx?.siteUrl || null } });
         if (!res.ok) throw new Error(res.error || 'Could not load project readiness.');
-        setState({ mode: 'dashboard', projectKey, epics: res.epics });
+        setState({ mode: 'dashboard', projectKey, epics: res.epics, rollup: res.rollup || [] });
         return;
       }
       if (!issueKey) throw new Error('No issue in context.');
@@ -544,6 +621,17 @@ export default function App() {
 
   if (state.mode === 'loading') return <div className="wrap"><p>Loading ShipCheck…</p></div>;
 
+  if (state.mode === 'settings') {
+    return (
+      <div className="wrap">
+        <header className="topbar">
+          <h1>ShipCheck — Ship gate settings</h1>
+        </header>
+        <GateSettings projectKey={state.projectKey} />
+      </div>
+    );
+  }
+
   if (state.mode === 'dashboard') {
     return (
       <div className="wrap">
@@ -552,6 +640,30 @@ export default function App() {
           <button className="btn" onClick={() => loadDemo(DEMO_EPICS[0].key)}>View demo data</button>
         </header>
         <p className="intro">Every epic in {state.projectKey}, sorted by release confidence. Lowest first — that is where the risk is.</p>
+        {(state.rollup || []).length > 0 ? (
+          <div className="card">
+            <h2>Release roll-up</h2>
+            <p className="subtitle">Each release is only as ready as its worst epic. Least ready first — epics with no fixVersion are grouped under “Unreleased”.</p>
+            <table className="dash">
+              <thead><tr><th>Release</th><th>Worst score</th><th>Band</th><th>Open blockers</th><th>Open children</th><th>Epics</th></tr></thead>
+              <tbody>
+                {state.rollup.map((r) => {
+                  const s = BAND_STYLE[r.band] || BAND_STYLE.Unknown;
+                  return (
+                    <tr key={r.name}>
+                      <td><strong>{r.name}</strong></td>
+                      <td><strong>{r.worstScore}</strong></td>
+                      <td><span className="band" style={{ background: s.bg, color: s.fg }}>{s.label}</span></td>
+                      <td>{r.openBlockers}</td>
+                      <td>{r.openChildren}</td>
+                      <td>{(r.epics || []).map((e) => e.key).join(', ')}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
         <table className="dash">
           <thead><tr><th>Epic</th><th>Score</th><th>Band</th><th>Open blockers</th><th>Open children</th></tr></thead>
           <tbody>

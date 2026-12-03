@@ -25,7 +25,7 @@ check(manifest.modules && typeof manifest.modules === 'object', 'modules missing
 check(manifest.permissions?.scopes?.length > 0, 'permissions.scopes missing');
 check(manifest.app?.runtime?.name, 'app.runtime.name missing');
 
-const KNOWN_MODULES = new Set(['jira:issuePanel', 'jira:projectPage', 'rovo:agent', 'action', 'rovo:mcp', 'rovo:skill', 'function', 'trigger', 'jira:workflowValidator']);
+const KNOWN_MODULES = new Set(['jira:issuePanel', 'jira:projectPage', 'jira:projectSettingsPage', 'rovo:agent', 'action', 'rovo:mcp', 'rovo:skill', 'function', 'trigger', 'jira:workflowValidator']);
 for (const key of Object.keys(manifest.modules || {})) {
   check(KNOWN_MODULES.has(key), `unknown module type: ${key}`);
 }

@@ -32,10 +32,11 @@ import { makeResolver } from '@forge/resolver';
 import * as forgeApi from '@forge/api';
 const api = forgeApi.default;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
-import { collectReadiness, collectProjectReadiness, fetchProjectProperty } from './jira.js';
+import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchGateProperty } from './jira.js';
 import { getHistory } from './history.js';
 import { getProjectConfig, saveProjectConfig, validateConfig } from './config.js';
 import { getGithubPatStatus, saveGithubPat, clearGithubPat, validatePat } from './github.js';
+import { getGateMode, saveGateMode, GATE_MODES } from './gatemode.js';
 
 // Does the VIEWING user hold `permission` (optionally scoped to a
 // project)? Checked as the user — never as the app. Any failure (no user
@@ -117,5 +118,27 @@ export const handler = makeResolver({
       return { ok: false, ...status, errors: ['Only a site admin can clear the GitHub token.'] };
     }
     return clearGithubPat();
+  },
+  // Ship-gate mode (fix round 9): off / warn / block, per project. Read
+  // through getGateMode (KVS first, project property second, default
+  // warn) so the settings page always shows the mode that is actually in
+  // effect and where it came from. Saving needs a project admin — the
+  // gate decides whether a release can ship, so a non-admin must not be
+  // able to switch it off. The mode value is validated server-side
+  // (saveGateMode rejects unknown modes); the project property is the
+  // second source and is mirrored by one REST call (see JUDGES.md §9).
+  getGateMode: async ({ payload }) => {
+    const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
+    if (!projectKey) return { ok: false, error: 'Which project? Give me a key such as SHIP.' };
+    const { mode, source } = await getGateMode(projectKey, { fetchProperty: (pk) => fetchGateProperty(pk) });
+    return { ok: true, projectKey, mode, source, modes: GATE_MODES };
+  },
+  saveGateMode: async ({ payload }) => {
+    const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
+    if (!projectKey) return { ok: false, error: 'Which project? Give me a key such as SHIP.' };
+    if (!(await hasPermission('ADMINISTER_PROJECTS', projectKey))) {
+      return { ok: false, errors: [`Only a project admin can change the ship gate for ${projectKey}.`] };
+    }
+    return saveGateMode(projectKey, payload?.mode || '');
   },
 });
