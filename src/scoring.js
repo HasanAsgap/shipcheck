@@ -72,6 +72,7 @@ function hasTestEvidence(children, pages) {
  * @param {Array}  input.children [{ key, summary, status, issuetype, assignee, labels, updated }]
  * @param {Array}  input.blockers [{ key, summary, status, priority, url }]
  * @param {Array}  input.pullRequests [{ id, title, state, approved, checksFailed, url }]
+ * @param {boolean} [input.prsUnknown] — true when the PR source could not be read (dev-status failed); 0 open PRs then means "unknown", not "none"
  * @param {Array}  input.pages [{ id, title, url, lastUpdated }] (lastUpdated may be null = unknown)
  * @param {Array}  input.assigneeLoad [{ accountId, displayName, openCount }]
  * @param {Array}  input.comments [{ createdAt }]
@@ -312,6 +313,9 @@ export function computeReadiness(input) {
       openChildren: openChildren.length,
       openBlockers: openBlockers.length,
       openPullRequests: openPRs.length,
+      // True when the PR source could not be read at all (dev-status
+      // failed): openPullRequests 0 then means "unknown", not "none".
+      prsUnknown: input.prsUnknown === true,
       linkedPages: pages.length,
     },
     notes,

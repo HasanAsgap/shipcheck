@@ -244,7 +244,7 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpen
       <div className="counts">
         <span>{counts.openChildren ?? 0} / {counts.children ?? 0} child issues open</span>
         <span>{counts.openBlockers ?? 0} open blockers</span>
-        <span>{counts.openPullRequests ?? 0} open PRs</span>
+        <span>{counts.prsUnknown ? 'PRs unavailable — could not be read' : `${counts.openPullRequests ?? 0} open PRs`}</span>
         <span>{counts.linkedPages ?? 0} linked pages</span>
       </div>
       {(readiness.gates || []).length > 0 ? (
