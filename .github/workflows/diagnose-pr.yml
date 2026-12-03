@@ -1,0 +1,32 @@
+name: Diagnose PR read (temporary, fix round 4)
+
+# Temporary read-only diagnostic (fix round 4, 3 Des 2026): the Forge app
+# cannot read PRs via dev-status — asUser throws "Authentication Required"
+# (panel + MCP alike) and asApp returns 401. This checks, with the site
+# owner's own API token (same secrets the deploy workflow uses), whether
+# direct REST can read dev-status for SHIP-1 and whether the GitHub-for-Jira
+# integration is installed. READ-ONLY: GETs only. Output is HTTP status
+# codes, counts and matching app keys only — never tokens or full bodies.
+# Trigger manually via workflow_dispatch; delete after the investigation.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    env:
+      FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+      FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+      SITE: aldyfitry67.atlassian.net
+    steps:
+      - name: Check token + Jira read
+        run: |
+          echo "myself: $(curl -s -o /dev/null -w '%{http_code}' -u "$FORGE_EMAIL:$FORGE_API_TOKEN" "https://$SITE/rest/api/3/myself")"
+          echo "SHIP-1: $(curl -s -o /dev/null -w '%{http_code}' -u "$FORGE_EMAIL:$FORGE_API_TOKEN" "https://$SITE/rest/api/3/issue/SHIP-1?fields=id,key")"
+          ISSUE_ID=$(curl -s -u "$FORGE_EMAIL:$FORGE_API_TOKEN" "https://$SITE/rest/api/3/issue/SHIP-1?fields=id" | python3 -c "import json,sys; print(json.load(sys.stdin).get('id',''))")
+          echo "SHIP-1 numeric id: ${ISSUE_ID:-EMPTY}"
+          echo "dev-status(github): $(curl -s -o /tmp/devstatus.json -w '%{http_code}' -u "$FORGE_EMAIL:$FORGE_API_TOKEN" "https://$SITE/rest/dev-status/1.0/issue/detail?issueId=${ISSUE_ID}&applicationType=github&dataType=pullrequest")"
+          python3 -c "import json; d=json.load(open('/tmp/devstatus.json')); det=d.get('detail',[{}])[0] if isinstance(d.get('detail'),list) and d.get('detail') else {}; print('dev-status keys:', sorted(d.keys())); print('pullRequests count:', len(det.get('pullRequests',[]) or [])); print('errorMessages:', d.get('errorMessages',[]))"
+          echo "dev-status(all): $(curl -s -o /tmp/devstatus2.json -w '%{http_code}' -u "$FORGE_EMAIL:$FORGE_API_TOKEN" "https://$SITE/rest/dev-status/1.0/issue/detail?issueId=${ISSUE_ID}&applicationType=github&dataType=repository")"
+          echo "UPM github apps: $(curl -s -u "$FORGE_EMAIL:$FORGE_API_TOKEN" "https://$SITE/rest/plugins/1.0/" | python3 -c "import json,sys; ps=json.load(sys.stdin); print([p.get('key') for p in ps.get('plugins',[]) if 'github' in str(p.get('key','')).lower()])")"

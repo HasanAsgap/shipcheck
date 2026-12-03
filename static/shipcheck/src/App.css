@@ -68,3 +68,4 @@ table.dash th, table.dash td { text-align: left; padding: 10px 8px; border-botto
 .settings-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
 .settings-row input { width: 80px; padding: 4px 8px; border: 1px solid #DFE1E6; border-radius: 6px; font-size: 13px; }
 .settings-actions { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.pat-input { flex: 1; min-width: 240px; padding: 6px 8px; border: 1px solid #DFE1E6; border-radius: 6px; font-size: 13px; }

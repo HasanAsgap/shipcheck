@@ -597,3 +597,35 @@ test('live SHIP-1: the same real PR approved + checks passing deducts 0; unappro
   unapproved.prsUnknown = false;
   assert.equal(computeReadiness(unapproved).score, 41);
 });
+
+test('live SHIP-1: a GitHub-API PR (fix round 6, layer D) is judged like a dev-status PR', () => {
+  // The dev-status 401 is permanent (dev-status is not a /rest/api/3 path,
+  // so Forge tokens can never call it — see README Known limits). Round 6
+  // reads PRs straight from api.github.com instead; a github-api PR carries
+  // real review state and is deducted exactly like a dev-status PR:
+  // 8 unapproved + 10 failed checks = 18, score 49 -> 31.
+  const input = liveShip1();
+  input.pullRequests = [{ id: 'github:HasanAsgap/shipcheck#14', title: 'Fix round 6 (code)', state: 'OPEN', approved: false, checksFailed: true, url: 'https://github.com/HasanAsgap/shipcheck/pull/14', source: 'github-api' }];
+  input.prsUnknown = false;
+  const r = computeReadiness(input);
+  assert.equal(r.score, 31);
+  assert.equal(r.band, 'Not ready');
+  assert.equal(r.counts.prsFromRemoteLinks, 0);
+  assert.equal(r.counts.prsUnknown, false);
+  const f = r.findings.find((x) => x.id === 'pull-requests');
+  assert.ok(f);
+  assert.equal(f.severity, 'high');
+});
+
+test('live SHIP-1: a merged GitHub-API PR (PR #1) is never deducted', () => {
+  // PR #1 is closed + merged (verified via gh api 4 Des 2026). The
+  // GitHub-API layer maps it to MERGED, and the engine excludes MERGED
+  // (and DECLINED) PRs from deductions — the score stays 49.
+  const input = liveShip1();
+  input.pullRequests = [{ id: 'github:HasanAsgap/shipcheck#1', title: 'Fix round 3 (docs)', state: 'MERGED', approved: false, checksFailed: false, url: 'https://github.com/HasanAsgap/shipcheck/pull/1', source: 'github-api' }];
+  input.prsUnknown = false;
+  const r = computeReadiness(input);
+  assert.equal(r.score, 49);
+  assert.equal(r.counts.openPullRequests, 0);
+  assert.equal(r.findings.some((x) => x.id === 'pull-requests'), false);
+});
