@@ -1,1 +1,24 @@
-{"dependencies":{"@forge/api":"^8.4.0","@forge/resolver":"^1.0.0"},"description":"ShipCheck — Release Confidence for Jira (Codegeist 2026)","engines":{"node":">=20"},"license":"MIT","name":"shipcheck","private":true,"scripts":{"test":"node --test src/scoring.test.js src/urls.test.js","validate":"node scripts/validate-manifest.mjs","seed":"node scripts/seed-demo.mjs"},"type":"module","version":"0.1.0","devDependencies":{"js-yaml":"^5.5.0"}}
+{
+  "dependencies": {
+    "@forge/api": "^8.4.0",
+    "@forge/kvs": "^1.6.5",
+    "@forge/resolver": "^1.0.0"
+  },
+  "description": "ShipCheck \u2014 Release Confidence for Jira (Codegeist 2026)",
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "name": "shipcheck",
+  "private": true,
+  "scripts": {
+    "test": "node --test src/scoring.test.js src/urls.test.js src/history.test.js",
+    "validate": "node scripts/validate-manifest.mjs",
+    "seed": "node scripts/seed-demo.mjs"
+  },
+  "type": "module",
+  "version": "0.1.0",
+  "devDependencies": {
+    "js-yaml": "^5.5.0"
+  }
+}

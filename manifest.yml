@@ -122,6 +122,20 @@ modules:
         - list-blockers
         - list-missing-context
         - simulate-what-if
+  # Open-source skill for coding agents: pairs with the MCP server (the same
+  # four tools) so an external agent knows WHEN to call them and how to read
+  # the gates. No Atlassian skill existed on Skill Rank (Oct 2026) — this is
+  # uncontested ground for the MCP bonus pairing.
+  rovo:skill:
+    - key: shipcheck-readiness-skill
+      source:
+        dir: skills/shipcheck-readiness
+      dependencies:
+        tools:
+          - get-readiness
+          - list-blockers
+          - list-missing-context
+          - simulate-what-if
   function:
     - key: resolver
       handler: index.handler

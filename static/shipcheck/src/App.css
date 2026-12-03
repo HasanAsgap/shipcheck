@@ -44,3 +44,12 @@ h2 { font-size: 16px; margin: 0; }
 table.dash { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
 table.dash th, table.dash td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #EBECF0; }
 .muted { color: #5E6C84; font-size: 13px; }
+.whatif-opts { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.whatif-opt { display: flex; gap: 8px; align-items: baseline; font-size: 13px; cursor: pointer; }
+.whatif-opt input { accent-color: #0C66E4; }
+.whatif-result { border-top: 1px solid #EBECF0; padding-top: 10px; font-size: 14px; }
+.whatif-result p { margin: 6px 0; }
+.whatif-clear { color: #1F8456; font-weight: 600; }
+.trend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.trend-point { display: flex; flex-direction: column; align-items: center; border: 1px solid #DFE1E6; border-radius: 8px; padding: 6px 10px; min-width: 52px; }
+.trend-point strong { font-size: 16px; }

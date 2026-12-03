@@ -1,0 +1,31 @@
+---
+name: shipcheck-readiness
+description: Audits a Jira work item or release for ship-readiness with a deterministic 0-100 score, hard gates, and a what-if simulation — before approving, merging, or releasing.
+---
+
+# ShipCheck Release Readiness Protocol
+
+Use this skill whenever a developer, tech lead, release manager, or external coding agent (via Atlassian MCP) needs to verify whether a Jira work item is truly safe to ship.
+
+## When to Invoke
+- Before approving a pull request, merging a release branch, or moving a Jira issue to Done/Released.
+- When triaging hidden blockers, missing test evidence, unreviewed PRs, or open child work on an epic.
+- When a release verdict is disputed — re-score it and simulate the fixes instead of arguing from memory.
+
+## Tools (ShipCheck MCP server)
+- `get-readiness` — 0-100 score, band, hard gates, top findings for one issue key.
+- `list-blockers` — open blockers only, with the next action for each.
+- `list-missing-context` — everything that is missing (tests, PR approvals, checks, decision links, goals).
+- `simulate-what-if` — re-score under stated assumptions (resolve blockers, approve PRs, fix checks, link a decision page, add test evidence).
+
+## Standard Operating Sequence
+1. **Score first, never guess.** Call `get-readiness` with the exact issue key (e.g. `SHIP-27`). Never state a score, band, or verdict without running the tool.
+2. **Read the gates, not just the score.** Bands: score >= 80 `Ready`, >= 50 `At risk`, < 50 `Not ready`. A Highest/Critical-priority open blocker is a hard gate that forces `Not ready` no matter the score; any other open gate caps `Ready` down to `At risk`. Report the gate and the blocker key that triggered it.
+3. **List what is missing.** Call `list-blockers` and `list-missing-context` and report each finding with its evidence and its next action. Cite real issue keys, PR identifiers, and check names from the tool output — never invent them.
+4. **Simulate the fix before promising a date.** Call `simulate-what-if` with at least one assumption (e.g. `resolveBlockers: "SHIP-40"`, `approvePRs: "pr-9"`). Report before/after score and band. Example from the demo data: resolving SHIP-40 moves SHIP-27 from 34 (`Not ready`) to 57 (`At risk`).
+5. **Close the loop with the human.** A `Not ready` verdict is a NO-GO: name the single highest-leverage fix (the one with the biggest simulated gain) and who owns it. Do not approve, waive, or override a hard gate on your own — a human decides.
+
+## Grounding Rules
+- Every number in your answer must come from a tool call in this conversation. If a tool returns an error (e.g. the issue does not exist), say so and stop — do not fall back to a guessed score.
+- Issue keys are case-insensitive but must be exact. If the key is unknown, ask for it instead of guessing.
+- The score is deterministic: same Jira state, same score. If the score changed since the last check, something in Jira changed — find what changed via `list-blockers` / `list-missing-context` before explaining the delta.

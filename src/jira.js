@@ -22,6 +22,7 @@ const route = forgeApi.route;
 // assumeTrustedRoute is used ONLY in jiraGet below (see its comment).
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
 import { computeReadiness } from './scoring.js';
+import { recordSnapshot } from './history.js';
 import { issueUrl } from './urls.js';
 import { assigneeLoadFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
 
@@ -271,6 +272,9 @@ export async function collectReadiness(issueKey, context = {}) {
     notes,
   };
   const readiness = computeReadiness(input);
+  // Best-effort score history (KVS). Never throws; a KVS failure must not
+  // break the score, so recordSnapshot swallows its own errors.
+  await recordSnapshot(key, readiness);
   log('readiness-computed', {
     ms: Date.now() - t0,
     key,

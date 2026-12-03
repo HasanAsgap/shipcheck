@@ -23,7 +23,7 @@ check(manifest.modules && typeof manifest.modules === 'object', 'modules missing
 check(manifest.permissions?.scopes?.length > 0, 'permissions.scopes missing');
 check(manifest.app?.runtime?.name, 'app.runtime.name missing');
 
-const KNOWN_MODULES = new Set(['jira:issuePanel', 'jira:projectPage', 'rovo:agent', 'action', 'rovo:mcp', 'function']);
+const KNOWN_MODULES = new Set(['jira:issuePanel', 'jira:projectPage', 'rovo:agent', 'action', 'rovo:mcp', 'rovo:skill', 'function']);
 for (const key of Object.keys(manifest.modules || {})) {
   check(KNOWN_MODULES.has(key), `unknown module type: ${key}`);
 }
@@ -74,6 +74,17 @@ for (const mcp of manifest.modules['rovo:mcp'] || []) {
   check(mcp.name && mcp.name.length <= 30, `rovo:mcp/${mcp.key}: name must be <= 30 chars`);
   check(Array.isArray(mcp.tools) && mcp.tools.length > 0, `rovo:mcp/${mcp.key}: tools list empty`);
   for (const t of mcp.tools || []) check(actions.has(t), `rovo:mcp/${mcp.key}: tool '${t}' is not a declared action`);
+}
+
+// rovo:skill checks
+for (const skill of manifest.modules['rovo:skill'] || []) {
+  const dir = skill.source?.dir;
+  check(typeof dir === 'string' && dir.length > 0, `rovo:skill/${skill.key}: source.dir missing`);
+  if (dir) {
+    check(existsSync(new URL(`../${dir}`, import.meta.url)), `rovo:skill/${skill.key}: dir '${dir}' does not exist`);
+    check(existsSync(new URL(`../${dir}/SKILL.md`, import.meta.url)), `rovo:skill/${skill.key}: SKILL.md missing in '${dir}'`);
+  }
+  for (const t of skill.dependencies?.tools || []) check(actions.has(t), `rovo:skill/${skill.key}: tool '${t}' is not a declared action`);
 }
 
 // app.rovo metadata (required when rovo:mcp is defined)

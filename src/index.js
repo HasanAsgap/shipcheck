@@ -20,6 +20,7 @@
 // { call: { functionKey, payload } } correctly.
 import { makeResolver } from '@forge/resolver';
 import { collectReadiness, collectProjectReadiness } from './jira.js';
+import { getHistory } from './history.js';
 
 export const handler = makeResolver({
   getReadiness: async ({ payload }) => {
@@ -29,5 +30,11 @@ export const handler = makeResolver({
   getProjectReadiness: async ({ payload }) => {
     const r = await collectProjectReadiness(payload?.projectKey, payload?.context || {});
     return r;
+  },
+  getScoreHistory: async ({ payload }) => {
+    const issueKey = String(payload?.issueKey || '').trim().toUpperCase();
+    if (!issueKey) return { ok: false, error: 'Which work item? Give me a key such as SHIP-12.' };
+    const history = await getHistory(issueKey);
+    return { ok: true, issueKey, history };
   },
 });

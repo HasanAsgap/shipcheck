@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { invoke, view } from '@forge/bridge';
-import { computeReadiness } from '../../../src/scoring.js';
+import { computeReadiness, simulateWhatIf, isDone } from '../../../src/scoring.js';
 import { DEMO_EPICS } from './demo-fixtures.js';
 
 const BAND_STYLE = {
@@ -43,6 +43,136 @@ function Finding({ f }) {
       <p className="finding-action">Next: {f.action}</p>
       {f.url ? <a href={f.url} target="_blank" rel="noreferrer">Open evidence ↗</a> : null}
     </li>
+  );
+}
+
+function TrendPanel({ issueKey }) {
+  const [history, setHistory] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    invoke('getScoreHistory', { issueKey })
+      .then((res) => { if (!cancelled && res?.ok) setHistory(res.history || []); })
+      .catch(() => { if (!cancelled) setHistory([]); });
+    return () => { cancelled = true; };
+  }, [issueKey]);
+  if (history === null) return null;
+  if (history.length === 0) {
+    return (
+      <div className="card">
+        <h2>Score history</h2>
+        <p className="muted">No history yet — this is the first recorded check. History builds as live checks run.</p>
+      </div>
+    );
+  }
+  const last = history.slice(-10);
+  const first = last[0];
+  const latest = last[last.length - 1];
+  return (
+    <div className="card">
+      <h2>Score history</h2>
+      <p className="subtitle">
+        Each live check, oldest → newest. {first.score} ({first.band}) → {latest.score} ({latest.band})
+        {latest.score > first.score ? ' — improving.' : latest.score < first.score ? ' — getting riskier.' : ' — flat.'}
+      </p>
+      <div className="trend">
+        {last.map((s, i) => (
+          <span key={i} className="trend-point" title={`${s.at} — ${s.band}`}>
+            <strong>{s.score}</strong>
+            <span className="muted">{new Date(s.at).toLocaleDateString()}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function WhatIfPanel({ input, readiness }) {
+  const [selBlockers, setSelBlockers] = useState([]);
+  const [selChildren, setSelChildren] = useState(false);
+  const [selApprove, setSelApprove] = useState([]);
+  const [selFix, setSelFix] = useState([]);
+  const [selDecision, setSelDecision] = useState(false);
+  const [selTests, setSelTests] = useState(false);
+  if (!input) return null;
+  const openBlockers = (input.blockers || []).filter((b) => !isDone(b.status));
+  const openChildren = (input.children || []).filter((c) => !isDone(c.status));
+  const openPRs = (input.pullRequests || []).filter((pr) => !['MERGED', 'DECLINED'].includes(String(pr.state || '').toUpperCase()));
+  const unapproved = openPRs.filter((pr) => !pr.approved);
+  const failing = openPRs.filter((pr) => pr.checksFailed);
+  const findingIds = new Set((readiness.findings || []).map((f) => f.id));
+  const nothingToTry =
+    openBlockers.length === 0 && openChildren.length === 0 && unapproved.length === 0 && failing.length === 0 &&
+    !findingIds.has('no-decision-page') && !findingIds.has('no-test-evidence');
+  if (nothingToTry) return null;
+  const toggle = (list, setList, v) => setList(list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+  const hasAny = selBlockers.length > 0 || selChildren || selApprove.length > 0 || selFix.length > 0 || selDecision || selTests;
+  const sim = hasAny
+    ? simulateWhatIf(input, {
+        resolveBlockers: selBlockers,
+        resolveChildren: selChildren ? openChildren.map((c) => c.key) : [],
+        approvePRs: selApprove,
+        fixChecks: selFix,
+        linkDecisionPage: selDecision,
+        addTestEvidence: selTests,
+      })
+    : null;
+  const afterStyle = sim ? BAND_STYLE[sim.after.band] || BAND_STYLE.Unknown : null;
+  return (
+    <div className="card whatif">
+      <h2>What if? — simulate the fixes</h2>
+      <p className="subtitle">Toggle a fix to preview the new score. Nothing changes in Jira — this runs the same deterministic engine on assumed fixes.</p>
+      <div className="whatif-opts">
+        {openBlockers.map((b) => (
+          <label key={b.key} className="whatif-opt">
+            <input type="checkbox" checked={selBlockers.includes(b.key)} onChange={() => toggle(selBlockers, setSelBlockers, b.key)} />
+            Resolve blocker {b.key}{b.summary ? ` — ${b.summary}` : ''}
+          </label>
+        ))}
+        {openChildren.length > 0 ? (
+          <label className="whatif-opt">
+            <input type="checkbox" checked={selChildren} onChange={() => setSelChildren(!selChildren)} />
+            Close all {openChildren.length} open child issue{openChildren.length > 1 ? 's' : ''}
+          </label>
+        ) : null}
+        {unapproved.map((pr) => (
+          <label key={`ap-${pr.id}`} className="whatif-opt">
+            <input type="checkbox" checked={selApprove.includes(pr.id)} onChange={() => toggle(selApprove, setSelApprove, pr.id)} />
+            Approve PR {pr.id}{pr.title ? ` — ${pr.title}` : ''}
+          </label>
+        ))}
+        {failing.map((pr) => (
+          <label key={`fx-${pr.id}`} className="whatif-opt">
+            <input type="checkbox" checked={selFix.includes(pr.id)} onChange={() => toggle(selFix, setSelFix, pr.id)} />
+            Fix failing checks on PR {pr.id}
+          </label>
+        ))}
+        {findingIds.has('no-decision-page') ? (
+          <label className="whatif-opt">
+            <input type="checkbox" checked={selDecision} onChange={() => setSelDecision(!selDecision)} />
+            Link a fresh decision page
+          </label>
+        ) : null}
+        {findingIds.has('no-test-evidence') ? (
+          <label className="whatif-opt">
+            <input type="checkbox" checked={selTests} onChange={() => setSelTests(!selTests)} />
+            Add test evidence
+          </label>
+        ) : null}
+      </div>
+      {sim ? (
+        <div className="whatif-result">
+          <p>
+            <strong>{sim.before.score}</strong> {sim.before.band} → <strong>{sim.after.score}</strong> {sim.after.band}
+            {' '}({sim.delta >= 0 ? '+' : ''}{sim.delta})
+            {' '}<span className="band" style={{ background: afterStyle.bg, color: afterStyle.fg }}>{afterStyle.label}</span>
+          </p>
+          {sim.after.gates.length === 0 && sim.before.gates.length > 0 ? <p className="whatif-clear">✓ Hard gate clears — the NO-GO lifts.</p> : null}
+          <ul className="notes">{sim.applied.map((a) => <li key={a}>{a}</li>)}</ul>
+        </div>
+      ) : (
+        <p className="muted">Select a fix above to see the simulated score.</p>
+      )}
+    </div>
   );
 }
 
@@ -173,6 +303,7 @@ export default function App() {
           ))}
         </div>
         <ReadinessCard title={`${epic.key} — ${epic.label}`} subtitle="Epic · demo" readiness={readiness} demo notes={readiness.notes} />
+        <WhatIfPanel input={epic.input} readiness={readiness} />
       </div>
     );
   }
@@ -192,6 +323,8 @@ export default function App() {
         source={d.source}
         notes={d.readiness.notes}
       />
+      <WhatIfPanel input={d.input} readiness={d.readiness} />
+      <TrendPanel issueKey={d.issueKey} />
     </div>
   );
 }
