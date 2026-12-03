@@ -124,8 +124,7 @@ modules:
         - simulate-what-if
   # Open-source skill for coding agents: pairs with the MCP server (the same
   # four tools) so an external agent knows WHEN to call them and how to read
-  # the gates. No Atlassian skill existed on Skill Rank (Oct 2026) — this is
-  # uncontested ground for the MCP bonus pairing.
+  # the gates. The skill ships in skills/shipcheck-readiness/.
   rovo:skill:
     - key: shipcheck-readiness-skill
       source:
@@ -171,7 +170,7 @@ app:
     name: nodejs24.x
     memoryMB: 256
     architecture: arm64
-  # Registered 29 Nov 2026, deployed to production (run 46181963215).
+  # Registered 29 Nov 2026. This id is the real registered app — do not re-register.
   id: ari:cloud:ecosystem::app/cc9d2c11-d724-4221-b7a9-6d7ff4a09686
   rovo:
     tag: shpchk

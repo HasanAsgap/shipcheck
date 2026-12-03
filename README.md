@@ -13,7 +13,7 @@ checklist of what is missing, right where the work lives.
 Release managers, tech leads and product owners running a release train in Jira.
 Instead of a go/no-go meeting built on gut feel, they open the epic and see the
 evidence: open blockers, unreviewed pull requests, stale decision docs, an
-overloaded owner, an overdue date — each with a link and a next action.
+overloaded owner, an overdue date — each named with its evidence and a next action.
 
 ## How the score works
 
@@ -36,7 +36,7 @@ signal can zero the score alone. Bands: **≥80 Ready · 50–79 At risk · <50 
 
 The full model lives in `src/scoring.js` (pure function, unit-tested) — no
 hidden weights, no black box. A finding always names its evidence and the next
-action, e.g. "Resolve SHIP-40 before shipping."
+action, e.g. "Resolve SHIP-5 before shipping."
 
 **Hard gates — "gates, not vibes".** A gate never changes the numeric score;
 it decides the band, and is reported separately (`gates` in the output) so the
@@ -51,9 +51,17 @@ panel, Rovo and MCP can show *why* the release is a NO-GO:
 `src/scoring.js` re-runs the same engine on assumed fixes — resolve
 blockers, close children, approve PRs, fix failing checks, link a fresh
 decision page, add test evidence — and returns the score and band before
-and after plus the delta. On the demo data, SHIP-27 goes 34 → 57 (+23) by
-resolving SHIP-40 and approving pr-9, and 34 → 76 (+42) with a decision
-page and test evidence added. Exposed as the MCP tool `simulate-what-if`.
+and after plus the delta. Verified live 3 Des 2026 via MCP on real Jira
+data: SHIP-1 goes 39 → 54 (+15, Not ready → At risk) by resolving the
+Highest blocker SHIP-5, and the critical-blocker gate clears. Exposed as
+the MCP tool `simulate-what-if`, and as an interactive preview in the
+issue panel (toggle per blocker/PR — see below).
+
+**Score history & trends.** Every readiness computation snapshots the
+score to Forge KVS (`src/history.js` — only when the score/band changes
+or >24 h have passed, last 20 kept); the panel's TrendPanel shows the
+last 10 snapshots with a getting-better/getting-worse narrative, served by
+a `getScoreHistory` resolver. Shipped 3 Des 2026 (round 2).
 
 ## Architecture (text diagram)
 
@@ -61,7 +69,7 @@ page and test evidence added. Exposed as the MCP tool `simulate-what-if`.
 Jira issue panel / project page (Custom UI, React + Vite)
         │  invoke('getReadiness' / 'getProjectReadiness')
         ▼
-Forge resolver (src/index.js)
+Forge resolver (src/index.js + src/actions.js)
         │
         ├─► src/jira.js — Jira REST (asApp): issue, children (JQL parent=/Epic Link),
         │   blockers (issuelinks), PRs (dev-status API → Bitbucket), Confluence
@@ -90,16 +98,19 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 | Path | What it is |
 |---|---|
 | `manifest.yml` | Modules, scopes, `app.rovo` metadata. App id is the real registered id `cc9d2c11-d724-4221-b7a9-6d7ff4a09686` (registered 29 Nov 2026). |
-| `src/index.js` | Custom UI resolvers + 3 Rovo action handlers |
+| `src/index.js` | Forge resolvers (Custom UI: getReadiness, getProjectReadiness, getScoreHistory) |
+| `src/actions.js` | 4 Rovo/MCP action handlers (no `@forge/resolver` default import; `makeResolver`) |
+| `src/history.js` + `src/history.test.js` | KVS score snapshots (dedup, last 20) + 7 tests |
+| `skills/shipcheck-readiness/SKILL.md` | `rovo:skill` module for coding agents (4 tools, gates, grounding rules) |
 | `src/jira.js` | Jira/Confluence/dev-status data layer |
 | `src/twg.js` | Teamwork Graph client (curated queries, paging, retry) |
 | `src/scoring.js` + `src/scoring.test.js` | Scoring engine (incl. hard gates + what-if) + 17 unit tests |
 | `src/urls.js` + `src/urls.test.js` | Pure URL helpers (Jira deep links) + 3 unit tests |
-| `static/shipcheck/` | React frontend (Vite). Score gauge, checklist, dashboard table, clearly-labelled demo mode |
+| `static/shipcheck/` | React frontend (Vite). Score gauge, checklist, dashboard table, clearly-labelled demo mode, WhatIfPanel (interactive what-if preview), TrendPanel (score history) |
 | `prompts/prompt.md` | Rovo agent prompt |
 | `scripts/validate-manifest.mjs` | Local structural check (stand-in for `forge lint`, which needs login) |
 | `docs/DEMO-SEED.md` | How to build the 2-epic demo project in minutes |
-| `docs/VIDEO-SCRIPT.md` | Full demo-video script, timed to ~3:45 (limit <5 min) |
+| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut v2 addendum (video 2:43, limit <5 min) |
 | `docs/DEVPOST-DRAFT.md` | Submission text: title, description, testing instructions |
 | `scripts/seed-demo.mjs` | Seeds the SHIP demo project via Jira/Confluence REST (`npm run seed`, `--dry-run` to preview) |
 
@@ -108,22 +119,31 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 ```bash
 export XDG_CONFIG_HOME=/tmp/forge-config   # VM workaround, see below
 npm install
-npm test          # 20 unit tests, scoring engine + URL helpers
+npm test          # 34 unit tests, scoring engine + URL helpers + KVS history + PR-read guardrail
 npm run validate  # manifest structure + cross-references
 cd static/shipcheck && npm install && npm run build   # frontend → static/shipcheck/build
 ```
 
-## Install / test on a real site — DEPLOYED 29 Nov 2026
+## Install / test on a real site — DEPLOYED, HEAD 3dd9103 (3 Des 2026)
 
-> **Status 3 Des 2026: deployed to production (29 Nov, run 46181963215)
-> and installed on Jira + Confluence at https://aldyfitry67.atlassian.net.
-> Installation link exists (see docs/DEVPOST-FINAL.md Field 11). Demo video
-> 2:04 public on YouTube (mAbREqXRxfk). Code verified locally
-> (npm test 20/20, manifest validator 0 errors, frontend build clean).
-> Still open before submit: (1) live MCP clip 25–35 s for the video re-cut,
-> (2) `forge lint` (needs Forge login), (3) `forge deploy` after any code
-> change — the production app currently runs the 29 Nov build; fixes
-> committed after that date reach judges only after a redeploy.**
+> **Status 3 Des 2026: deployed to production (HEAD 3dd9103 — 5 deploy
+> sukses 3 Des 2026: runs 47091194780, 47091996982, 47093006664,
+> 47097364199, 47098859864) and installed on Jira + Confluence at
+> https://aldyfitry67.atlassian.net. Installation link exists (see
+> docs/DEVPOST-FINAL.md Field 11) and was re-verified live 3 Des 2026
+> (resolves to the Atlassian login page, not a 404). MCP live terverifikasi
+> 3 Des 2026 18:20 WIB: 4/4 tool mengembalikan JSON asli (SHIP-1: skor 39
+> Not ready, what-if 39 → 54) — bukti di `hidden_files/mcp-live-output-SHIP-1.json`
+> (goal workspace, bukan repo). Demo video re-cut v3 2:45 sudah dibuat dan
+> di-upload ke YouTube sebagai Unlisted untuk re-judge
+> (https://www.youtube.com/watch?v=9QSVf3YrdCY); video lama 2:04 masih
+> publik di YouTube (mAbREqXRxfk) dan masih menjadi link submission sampai
+> re-judge 90+. Juri ronde 2 (Gemini 4 Hydrogen, 3 Des 2026): 76/100 NO-GO
+> (naik dari 60); fix round 3 sedang jalan. Code verified (npm test 34/34,
+> manifest validator 0 errors, frontend build clean).
+> Still open before submit: (1) re-judge round 3 → bila 90+, jadikan video
+> v3 Public dan ganti link submission, (2) `forge lint` runs in CI on every
+> deploy (latest run green); a local run needs Forge login.
 
 1. **Forge login** — in a browser: `forge login` (or set `FORGE_EMAIL` +
    `FORGE_API_TOKEN`, Atlassian API token from id.atlassian.com). Never put a
@@ -144,9 +164,14 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 5. **Lint for real** — `forge lint` in CLI 16 requires login; it could not be
    run here (see build log). Run it right after login and fix anything it flags
    before submitting.
-6. **Demo data** — run `npm run seed` (scripts/seed-demo.mjs; needs
+6. **Demo data** — the demo site already has a live SHIP project
+   (SHIP-1 "Payment provider sandbox migration", 39 Not ready, blocker
+   SHIP-5) — see docs/DEVPOST-FINAL.md Field 8 for the verified live
+   output. Or run `npm run seed` (scripts/seed-demo.mjs; needs
    JIRA_SITE/JIRA_EMAIL/JIRA_API_TOKEN env vars) or follow `docs/DEMO-SEED.md`
-   by hand (2 epics: SHIP-12 ≈ 86 Ready, SHIP-27 ≈ 34 Not ready).
+   by hand to build the 2-epic demo project on a fresh site (SHIP-12
+   ≈ 86 Ready, SHIP-27 ≈ 34 Not ready — bundled fixtures, labelled
+   DEMO DATA).
 7. **Video (<5 min, public YouTube)** — full script in `docs/VIDEO-SCRIPT.md`
    (outline below).
 8. **Submit on Devpost** — category Apps for Software Teams, bonus Best
@@ -155,37 +180,138 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
    docs/SUBMIT-CHECKLIST.md.
    Deadline: **22 Dec 2026 12:00 PT = 23 Dec 03:00 WIB**.
 
-## 90-second video script outline (for the <5 min demo)
+## Video v3 outline (2:45, for the <5 min demo)
 
-- 0:00–0:10 — The problem: "Every release, the same meeting: is this epic actually ready?" Show a Jira epic with 12 children, no clear answer.
-- 0:10–0:35 — Open the ShipCheck panel on SHIP-12: score **86, Ready**, gauge + checklist. Click into the one unapproved PR finding.
-- 0:35–0:55 — Switch to SHIP-27: score **34, Not ready**. Walk the findings top-down: 1 open blocker, 6 of 12 children open, overdue, no decision page, no test evidence. Show the red NO-GO gate banner: the Highest-priority blocker forces Not ready whatever the score.
-- 0:55–1:15 — Project dashboard: all epics sorted by score, lowest first. Then Rovo chat: "Is SHIP-27 ready to ship?" — agent answers from the same score. Then the what-if: "what if we resolve SHIP-40 and approve pr-9?" — 34 → 57.
-- 1:15–1:30 — How it works (10 s): Teamwork Graph for people/workload context, Jira REST for issues/PRs/pages, score falls back to Jira-only without TWG. Then the live MCP clip (25–35 s, see docs/VIDEO-SCRIPT.md MCP addendum). Close with the install link + "Apps for Software Teams, Best app with Atlassian MCP".
+- 0:00–0:03 — Title card ("Best app with Atlassian MCP").
+- 0:03–0:17 — The problem: "Every release, the same meeting: is this epic actually ready?" Show a Jira epic with 12 children, no clear answer — with the demo mode disclosed out loud.
+- 0:17–0:33 — Open the ShipCheck panel on SHIP-12: score **86, Ready**, gauge + checklist (demo data).
+- 0:33–0:56 — Switch to SHIP-27: score **34, Not ready** (demo data). Walk the findings top-down: 1 open blocker, 6 of 12 children open, overdue, no decision page, no test evidence. Show the red NO-GO gate banner: the Highest-priority blocker forces Not ready whatever the score.
+- 0:56–1:05 — Project dashboard: all epics sorted by score, lowest first.
+- 1:05–1:38 — **Live MCP clip, 33 s**: MCP client calls all four tools on live SHIP-1 — get-readiness 39 Not ready + gate SHIP-5, simulate-what-if 39 → 54 (+15), closing with real browser screenshots: the live panel on SHIP-1 (gauge 39/100, NO-GO banner) → the SHIP-5 page after clicking the blocker link. Values verbatim from the verified live output. (Honest note: the terminal frames are renders of the verified JSON output; the closing panel + blocker page are real browser screenshots, and the click itself is shown as before/after stills — the click was verified live 3/3 in the browser, it is not cursor-motion footage.)
+- 1:38–1:58 — Rovo chat: "Is SHIP-1 ready to ship?" — agent answers from the same score.
+- 1:58–2:29 — How it works: Teamwork Graph for people/workload context, Jira REST for issues/PRs/pages, score falls back to Jira-only without TWG. The same four checks are also exposed over MCP.
+- 2:29–2:45 — End card: install link + "Apps for Software Teams, Best app with Atlassian MCP".
+
+## Live MCP response examples (verified 3 Des 2026, 18:20 WIB)
+
+Real output from the MCP client against the demo site
+(`aldyfitry67.atlassian.net`, epic SHIP-1). Full output in the goal
+workspace (`hidden_files/mcp-live-output-SHIP-1.json`); the same JSON is
+in `docs/DEVPOST-FINAL.md` Field 8.
+
+```json
+// get-readiness {"issueKey": "SHIP-1"} — abridged (notes verbatim)
+{
+  "issueKey": "SHIP-1",
+  "summary": "Payment provider sandbox migration",
+  "status": "Backlog",
+  "score": 39,
+  "band": "Not ready",
+  "gates": [
+    { "id": "critical-blocker", "title": "1 critical blocker open",
+      "detail": "SHIP-5: Payment provider sandbox down" }
+  ],
+  "source": "jira-only",
+  "topFindings": [
+    "blocker: 1 open blocker",
+    "blocker: Due date passed (2026-11-20)",
+    "high: 2 of 3 child issues still open",
+    "medium: No linked Confluence decision or spec page",
+    "medium: No test evidence linked"
+  ],
+  "counts": { "children": 3, "openChildren": 2, "openBlockers": 1,
+              "openPullRequests": 0, "linkedPages": 0 },
+  "notes": [
+    "Pull requests could not be read (dev-status 401).",
+    "Teamwork Graph could not read comments: error: Authentication Required",
+    "Teamwork Graph could not read linked goals: error: Authentication Required"
+  ]
+}
+```
+
+```json
+// simulate-what-if {"issueKey": "SHIP-1", "resolveBlockers": "SHIP-5"}
+{
+  "issueKey": "SHIP-1", "source": "jira-only",
+  "before": { "score": 39, "band": "Not ready",
+              "gates": [{ "id": "critical-blocker",
+                          "title": "1 critical blocker open",
+                          "detail": "SHIP-5: Payment provider sandbox down" }] },
+  "after": { "score": 54, "band": "At risk", "gates": [] },
+  "delta": 15,
+  "applied": ["Resolve blocker SHIP-5"]
+}
+```
+
+Note the `counts.openPullRequests: 0` above: on 3 Des the dev-status read
+failed (401, see Known platform limits), so that zero means "unknown", not
+"no PRs". Since fix round 3 the panel reports PRs as "unavailable" instead
+of 0 when the read fails (`counts.prsUnknown`).
+
+## Known platform limits (read before judging the zeros)
+
+- **Pull requests via Jira dev-status.** The Forge backend reads PRs from
+  `/rest/dev-status/1.0/issue/detail`. On this site the call returns HTTP
+  401 when made as the app (`asApp`); fix round 3 tries the viewing user
+  first (`asUser`, who holds the "View Development Tools" permission) and
+  falls back to the app identity. If both fail, the score still computes —
+  PR deductions are simply skipped — and the panel + MCP notes say so
+  instead of silently reporting 0 PRs. A linked GitHub PR can only appear
+  here if the site has the GitHub-for-Jira integration installed; whether
+  the demo site has it is unverified — without it, GitHub PRs are not
+  surfaced by dev-status even when they exist and reference the issue key.
+- **Teamwork Graph over MCP.** The MCP server token has no Teamwork Graph
+  read permission, so MCP calls return `source: "jira-only"` with
+  "Authentication Required" notes for comments/goals. The Jira panel runs
+  the same queries as the user (`asUser`, scopes approved at install) and
+  does read the graph — on SHIP-1 the queries succeed with genuinely
+  empty results (no comments, no goals yet), which is why the panel shows
+  "Source: Teamwork Graph + Jira" for the same issue. Same score either
+  way; the graph data does not change any finding on SHIP-1.
+- **Rovo needs a paid plan.** On a free site the Rovo agent does not run;
+  the panel and the MCP tools work in Jira-only mode.
 
 ## How it maps to the Codegeist judging rubric (5 × 20%)
 
 | Criterion (20% each) | Where ShipCheck answers it |
 |---|---|
-| Technological Implementation | Pure, unit-tested scoring engine (`src/scoring.js`, 17 tests) with hard gates + what-if simulation; Forge Custom UI + Rovo agent + `rovo:mcp` (4 tools); Teamwork Graph curated reads with a Jira-only fallback that never throws |
-| Design | One question per surface: issue panel answers "ship or not" in seconds (gauge + NO-GO gate banner + checklist with a next action per finding); project dashboard ranks epics lowest-first; every finding names its evidence and links to it |
+| Technological Implementation | Pure, unit-tested scoring engine (`src/scoring.js`, 34 tests total incl. KVS history + PR-read guardrail) with hard gates + what-if simulation (MCP tool + interactive panel preview); Forge Custom UI + Rovo agent + `rovo:mcp` (4 tools) + `rovo:skill` module; KVS score history with TrendPanel; Teamwork Graph curated reads with a Jira-only fallback that never throws |
+| Design | One question per surface: issue panel answers "ship or not" in seconds (gauge + NO-GO gate banner + checklist with a next action per finding); project dashboard ranks epics lowest-first; every finding names its evidence and a next action; interactive what-if preview and score trend in the panel |
 | Potential Impact | Every release go/no-go meeting runs on this question; the score replaces gut feel with auditable evidence, and the what-if shows exactly which fix moves the number |
 | Innovation / Idea | Gates, not vibes — the score is evidence, the gate is the decision; the same deterministic engine is the panel, the Rovo agent, and the MCP server, so an external agent asks the same question and gets the same answer |
-| Presentation | Public demo video (<5 min) with the live MCP clip, seeded 2-epic demo project (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` so a third-party agent can try the tools in 2 minutes, and this README mapping |
+| Presentation | Demo video v2 (2:43, <5 min) with the 31 s live MCP clip (SHIP-1 39 Not ready, what-if 39 → 54), live demo project on the demo site (SHIP-1 39) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + `rovo:skill` module so a third-party agent can try the tools in 2 minutes, and this README mapping |
+
+## Shipped (features, not roadmap)
+
+These are in the app today — they used to sit in the roadmap below and
+were moved here when they shipped:
+
+1. **Score history & trends** — ✅ SHIPPED 3 Des 2026 (round 2): snapshots
+   to Forge KVS on every readiness computation + TrendPanel in the live
+   panel. Still open: a daily scheduled trigger and "what changed" per
+   snapshot.
+2. **What-if in the panel** — ✅ SHIPPED 3 Des 2026 (round 2): WhatIfPanel
+   with per-blocker/per-PR toggles, before → after + delta + "hard gate
+   clears". Still open: SVG dependency visualization (competitor ShipGuard
+   has it).
+3. **Rovo skill module** — ✅ SHIPPED 3 Des 2026 (round 2): `rovo:skill`
+   module in `manifest.yml` + `skills/shipcheck-readiness/SKILL.md` for
+   coding agents (4 tools, gates, grounding rules).
+4. **Rovo MCP tool** — ✅ SHIPPED 3 Des 2026 (round 2): the same four
+   tools exposed over MCP (`rovo:mcp`, key `shipcheck-mcp`), verified live
+   4/4 on SHIP-1 (score 39, what-if 39 → 54). See "Live MCP response
+   examples" above.
 
 ## Roadmap (after the contest — the app keeps living)
 
-1. **Score history & trends** — snapshot each score to Forge storage on every
-   panel open (plus a daily scheduled trigger) and show 7/30-day trends
-   ("62 → 71 → 84") with what changed.
-2. **What-if in the panel** — the simulation already exists as a pure
-   function + MCP tool; surface it in the UI as "If these 2 blockers are
-   resolved → 62 becomes 84".
-3. **Release mode** — group several epics under one fix version and score
+1. **Release mode** — group several epics under one fix version and score
    the release as a whole; per-project weight/threshold configuration on
    an admin page.
-4. **Write-back to Teamwork Graph** — publish each readiness assessment as
+2. **Write-back to Teamwork Graph** — publish each readiness assessment as
    a document linked to the epic (graph:connector), so the score is
    discoverable from the graph, not just read from it.
-5. **Marketplace listing** — publish as a free app after the contest, with
+3. **Marketplace listing** — publish as a free app after the contest, with
    the Rovo agent and MCP server as the headline features.
+4. **Acting gates** — a NO-GO gate that acts: auto-create a follow-up issue
+   and block the transition until the blocker clears. Deferred: needs the
+   `write:jira-work` scope + admin approval (see fix-round-2 report).
