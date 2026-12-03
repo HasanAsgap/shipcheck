@@ -8,11 +8,11 @@ for the panel or MCP (Rovo chat needs a paid plan).
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** deploy package HEAD f1941aa9,
-  deploy run 47227177596 (4 Dec 2026, 21/21 steps green) —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47227177596 — unit
-  tests 115/115 in CI (run 47226963001) and 115/115 in a fresh clone of
-  main HEAD f1941aa9.
+- **Deployed build:** deploy package HEAD fc89a153,
+  deploy run 47231108289 (4 Dec 2026, 21/21 steps green) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/47231108289 — unit
+  tests 120/120 in CI (run 47230983497) and 120/120 in a fresh clone of
+  main HEAD fc89a153.
 - **App ID:** cc9d2c11-d724-4221-b7a9-6d7ff4a09686 — the only app id in this
   repo. It is the id in manifest.yml (`app.id`), in the installation link
   path (Field 11), and in the MCP endpoint
@@ -186,7 +186,7 @@ Forge events reference lists `avi:jira:commented:issue` as the separate
 comment event). The trigger code was not at fault; the test was. The
 comment event closes the gap.
 
-## 6. PR test (GitHub API read — dev-status 401 is permanent)
+## 6. PR test (GitHub + Bitbucket API read — dev-status 401 is permanent)
 
 Status on the demo site: GitHub for Jira ("GitHub for Atlassian" v6.12.0)
 is INSTALLED and the GitHub org (HasanAsgap) IS connected since 4 Dec
@@ -235,13 +235,31 @@ link already on the issue:
    deducted). The remote-link fallback (review state unverified, never
    deducted) remains only for a PR the API cannot read.
 
+Bitbucket PRs (G2 layer D2, fix round 10): the same path works for
+Bitbucket — link a Bitbucket PR from the issue (Web Link, paste the
+`bitbucket.org/<workspace>/<repo>/pull-requests/<n>` URL) and the app
+reads it live from the public Bitbucket API (`src/bitbucket.js`, no
+auth for public repos, no new scope; egress `api.bitbucket.org` in
+`manifest.yml`). State mapping: OPEN → OPEN, MERGED → MERGED,
+DECLINED/SUPERSEDED → DECLINED (never deducted as unapproved);
+approval = latest deciding participant; a FAILED build status sets
+checksFailed. Verified live 4 Dec 2026 (anonymous):
+`atlassian/atlassian-event` PR #20 MERGED, PR #1 DECLINED with
+participants, and the statuses endpoint answers. A private Bitbucket PR
+answers 404 and falls back to the UNKNOWN remote-link signal — never
+deducted. The live deduction test in step 2 works identically with a
+Bitbucket PR (same expected scores 31/49/41). On the demo site no
+Bitbucket PR is linked yet — the feature is proven by the live API
+reads above + `src/bitbucket.test.js` (5 tests), not by a demo-site
+link.
+
 ## 7. What is deliberately NOT claimed
 
 - **No fake PRs.** If a linked PR cannot be verified, it is shown with
   review state UNVERIFIED (`counts.prsUnknown: true`) instead of being
   reported as 0 PRs. A remote-link PR is always labelled UNKNOWN.
 - **No LLM in the score.** The score is a deterministic formula
-  (src/scoring.js, 97 unit tests). $0 LLM cost — no model is invoked
+  (src/scoring.js, 120 unit tests). $0 LLM cost — no model is invoked
   anywhere in the scoring path.
 - **Demo data is labelled.** SHIP-12 (86) / SHIP-27 (34) are bundled
   fixtures, shown only via "View demo data" or the seeder, clearly labelled
@@ -292,8 +310,32 @@ Core (read in this order):
   NO-GO banner, findings, what-if, dependency graph, TrendPanel,
   "GitHub PR read" card, Project scoring settings, Ship-gate settings,
   Release roll-up).
+- `src/versions.js` + `src/jira.js` (Release roll-up, fix round 9) —
+  `groupEpicsByVersion` groups the dashboard rows by fixVersion (group
+  score = worst epic score, group band = worst epic band; epics with no
+  fixVersion land in "Unreleased"). The rows come from
+  `collectProjectReadiness` (`src/jira.js:549-564`: the JQL fetches
+  `fixVersions`, `versionsOf` maps them, `result.rollup` is computed
+  server-side); the dashboard renders it from `res.rollup`
+  (`static/shipcheck/src/App.jsx:603,643-650`). Covered by
+  `src/versions.test.js` (5 tests). Live proof that needs no GitHub code
+  search: `docs/evidence/rollup-live-round10.json` — the real function
+  run in Node against the live SHIP-1 row from the fresh MCP call
+  (single "Unreleased" group, worst score 49, band Not ready; the MCP
+  tools do not expose fixVersions, so the multi-release grouping is
+  covered by the unit tests, not by this single-row live run).
 
 Proof (all live, all dated):
+- `docs/evidence/mcp-live-output-SHIP-1-round10.json` — fresh MCP run,
+  4 Dec 2026 (round 10): SHIP-1 49 Not ready, identity "user",
+  list-blockers full contract, what-if fixture delta 0 (as expected).
+- `docs/evidence/mcp-whatif-SHIP-5-round10.json` — the same session's
+  REAL what-if (resolve SHIP-5): 49 → 64 (+15), gate cleared, identity
+  "user".
+- `docs/evidence/rollup-live-round10.json` — the Release roll-up
+  computed by the real `groupEpicsByVersion` from the live SHIP-1 row
+  (see the roll-up bullet above for the code citations and the honest
+  limits).
 - `docs/evidence/mcp-live-output-SHIP-1-round9.json` — fresh post-deploy
   MCP run (get-readiness + list-blockers + list-missing-context +
   simulate-what-if with the fixture), 4 Dec 2026:
@@ -409,12 +451,36 @@ already passed is not caught until the next transition; the cache is
 per-project storage, never shared across projects. The validator never
 writes to Jira.
 
+**Demo-site live test (parent, browser — the one step this build
+session cannot do):** the steps above are written for the judge's own
+clean site. On the demo site they need a project admin in a browser:
+no Jira API token exists in this session, and the saved MCP OAuth token
+is rejected by Jira REST with 401 (verified 4 Dec 2026), so there is no
+API path to a transition. Exact procedure, with restore:
+1. Open Project settings > ShipCheck on the SHIP project, set mode
+   Block, Save (project admin only).
+2. Create a fresh test epic (e.g. "Validator test epic") + a fresh
+   Highest bug (e.g. "Validator test blocker"), link the bug to the
+   epic as "is blocked by".
+3. Try to move the test epic to Done — expect REFUSED, the error naming
+   the blocker key; the Forge log carries `ship-gate-decision` with
+   `decision: "block"` and `"discovered": ["<BLOCKER-KEY>"]` (live
+   discovery, step 3b above).
+4. Set the mode back to warn on the settings page; the transition goes
+   through.
+5. RESTORE the demo baseline: delete both test issues and confirm the
+   mode is warn — the live dashboard must show SHIP-1 only, score 49.
+   Do NOT move SHIP-1 itself to Done: the video and all evidence quote
+   SHIP-1 at 49 Backlog.
+
 **Live-test status (honest):** the validator's decision core is covered
-by unit tests (115/115, including the live-discovery cases in
-`src/validator.test.js` and the mode-storage cases in
-`src/gatemode.test.js`), and `forge lint` is green in CI — but a REAL
+by unit tests (120/120, including the live-discovery cases in
+`src/validator.test.js`, the mode-storage cases in
+`src/gatemode.test.js`, and the Bitbucket PR-read cases in
+`src/bitbucket.test.js`), and `forge lint` is green in CI — but a REAL
 Jira transition test has NOT been run for this build: it needs a Jira
 API token and a project admin on the demo site, which this build
 session does not have. The steps above are written so the judge can run
 them in minutes on their own site; nothing here is claimed as
-live-tested.
+live-tested. The demo-site procedure just above is the remaining step
+for the parent (browser).
