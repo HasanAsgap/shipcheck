@@ -75,10 +75,9 @@ modules:
       actionVerb: GET
       description: |
         For one Jira work item, simulates "what if" changes and returns the
-        release-confidence score before and after, the band before and after,
-        and the list of assumptions applied. Use it for "what would the score
-        be if we fixed X" — the numbers come from the same deterministic
-        engine as the panel, not a guess. Give at least one assumption.
+        release-confidence score and band before and after, with assumptions
+        applied. Numbers come from the same deterministic engine as the
+        panel, not a guess. Give one assumption.
       inputs:
         issueKey:
           title: Work item key
@@ -127,13 +126,13 @@ modules:
     - key: resolver
       handler: index.handler
     - key: getReadinessAction
-      handler: index.getReadinessAction
+      handler: actions.getReadinessAction
     - key: listBlockersAction
-      handler: index.listBlockersAction
+      handler: actions.listBlockersAction
     - key: listMissingContext
-      handler: index.listMissingContextAction
+      handler: actions.listMissingContextAction
     - key: simulateWhatIfAction
-      handler: index.simulateWhatIfAction
+      handler: actions.simulateWhatIfAction
 resources:
   - key: main
     path: static/shipcheck/build

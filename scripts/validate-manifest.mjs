@@ -11,7 +11,13 @@ const check = (ok, msg) => (ok ? null : errors.push(msg));
 const warn = (ok, msg) => (ok ? null : warnings.push(msg));
 
 const manifest = yamlLoad(readFileSync(new URL('../manifest.yml', import.meta.url), 'utf8'));
-const indexSrc = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
+// Handler sources by module prefix: `index.handler` lives in src/index.js,
+// `actions.*` lives in src/actions.js (split out so the MCP/Rovo actions
+// never load @forge/resolver — see src/actions.js header).
+const moduleSrc = {
+  index: readFileSync(new URL('../src/index.js', import.meta.url), 'utf8'),
+  actions: readFileSync(new URL('../src/actions.js', import.meta.url), 'utf8'),
+};
 
 check(manifest.modules && typeof manifest.modules === 'object', 'modules missing');
 check(manifest.permissions?.scopes?.length > 0, 'permissions.scopes missing');
@@ -40,8 +46,12 @@ for (const [modType, list] of Object.entries(manifest.modules || {})) {
       check(functions.has(m.function), `${modType}/${m.key}: function '${m.function}' not declared`);
       if (functions.has(m.function)) {
         const handler = functions.get(m.function);
-        const name = String(handler).split('.').pop();
-        check(indexSrc.includes(name), `${modType}/${m.key}: handler '${handler}' not found in src/index.js`);
+        const [modName, name] = String(handler).split('.');
+        const src = moduleSrc[modName];
+        check(src !== undefined, `${modType}/${m.key}: handler module '${modName}' has no source file`);
+        if (src !== undefined) {
+          check(src.includes(name), `${modType}/${m.key}: handler '${handler}' not found in src/${modName}.js`);
+        }
       }
     }
   }
