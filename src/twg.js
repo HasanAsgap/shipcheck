@@ -18,7 +18,14 @@
 // Only curated fields verified in Atlassian's docs / reference tutorial are
 // used here: atlassianUserAssignedJiraWorkItems, atlassianUserInTeams,
 // atlassianTeamMembers, jiraWorkItemComments, jiraWorkItemGoals.
-import api from '@forge/api';
+// Namespace import + explicit .default read (NOT `import api from '@forge/api'`).
+// Same bundler-interop bug as @forge/resolver (see src/index.js): the Forge
+// bundler (CLI 16) can bind a default import to the module namespace object
+// instead of the exports, which makes `api.asUser()` throw at call time.
+// require('@forge/api') is the API object itself, reachable as
+// namespace.default — a direct property read, bundler-proof.
+import * as forgeApi from '@forge/api';
+const api = forgeApi.default;
 
 const OP_PREFIX = 'shipcheck_';
 export const PAGE_SIZE = 25;

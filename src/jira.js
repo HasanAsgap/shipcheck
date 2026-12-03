@@ -8,7 +8,19 @@
 // from Jira's dev-status API (/rest/dev-status/1.0/issue/detail), which
 // surfaces Bitbucket (and GitHub/GitLab) PRs linked to an issue. If the
 // dev-status endpoint is unavailable on a site, PRs degrade to [] with a note.
-import api, { route } from '@forge/api';
+// Namespace import + explicit property reads (NOT `import api, { route }`).
+// Same bundler-interop bug as @forge/resolver (see src/index.js): the Forge
+// bundler (CLI 16) can bind a default import to the module namespace object
+// instead of the exports, which makes `api.asApp()` / `route` throw at call
+// time and surfaces as "Could not read <key> (0)" (status 0 = the request
+// threw). require('@forge/api') is the API object itself, reachable as
+// namespace.default, and `route` is a named export on the namespace — both
+// are direct property reads, bundler-proof. Verified locally 3 Dec 2026.
+import * as forgeApi from '@forge/api';
+const api = forgeApi.default;
+const route = forgeApi.route;
+// assumeTrustedRoute is used ONLY in jiraGet below (see its comment).
+const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
 import { computeReadiness } from './scoring.js';
 import { issueUrl } from './urls.js';
 import { assigneeLoadFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
@@ -17,7 +29,15 @@ const log = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...d
 
 async function jiraGet(path) {
   try {
-    const res = await api.asApp().requestJira(route`${path}`);
+    // DO NOT use route`${path}` here. `route` is a template tag that treats
+    // each interpolation as ONE path segment: passing a whole pre-built path
+    // (with / and ? in it) as a single interpolation throws "Disallowing
+    // path manipulation attempt" — which is why every live Jira read failed
+    // with "Could not read <key> (0)" (verified locally 3 Dec 2026).
+    // assumeTrustedRoute is safe here because every caller already
+    // encodeURIComponent()s its dynamic parts (issue key, JQL, fields) or
+    // passes server-generated IDs (issueId, pageId).
+    const res = await api.asApp().requestJira(assumeTrustedRoute(path));
     if (!res.ok) return { ok: false, status: res.status, json: null };
     return { ok: true, status: res.status, json: await res.json() };
   } catch (e) {
@@ -64,7 +84,13 @@ function toBlocker(link, siteUrl) {
 
 async function fetchIssue(key) {
   const r = await jiraGet(`/rest/api/3/issue/${encodeURIComponent(key)}?fields=${ISSUE_FIELDS}`);
-  if (!r.ok) return { ok: false, error: r.status === 404 ? `${key} does not exist or you cannot see it.` : `Could not read ${key} (${r.status}).` };
+  if (!r.ok) {
+    // Surface the underlying exception (status 0 = the request threw, e.g. a
+    // broken import or missing permission) so a live failure is diagnosable
+    // from the tool output instead of hiding behind a bare status code.
+    const why = r.error ? `: ${String(r.error).slice(0, 200)}` : '';
+    return { ok: false, error: r.status === 404 ? `${key} does not exist or you cannot see it.` : `Could not read ${key} (${r.status})${why}.` };
+  }
   return { ok: true, issue: r.json };
 }
 
