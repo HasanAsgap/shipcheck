@@ -8,11 +8,10 @@ for the panel or MCP (Rovo chat needs a paid plan).
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** main HEAD c8a2ba20 (docs + deploy-sync commit on the
-  same code as the deploy package HEAD 86a56276), deploy run 47197796236
-  (4 Des 2026, 21/21 steps green) —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47197796236 — unit
-  tests 67/67 in CI (run 47196145654). Fix round 6 is LIVE. This head
+- **Deployed build:** deploy package HEAD 476e9f0e (fix round 7),
+  deploy run 47209292069 (4 Des 2026, 21/21 steps green) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/47209292069 — unit
+  tests 67/67 in CI (run 47196145654). Fix round 7 is LIVE. This head
   (fix round 7) also carries src/trigger.test.js + src/urls.js, which a
   fresh clone of the previous HEAD (c8a2ba20) was missing (it ran 66/66)
   — a clean clone of this head runs the full 67.

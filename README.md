@@ -133,12 +133,12 @@ npm run validate  # manifest structure + cross-references
 cd static/shipcheck && npm install && npm run build   # frontend → static/shipcheck/build
 ```
 
-## Install / test on a real site — DEPLOYED, main HEAD c8a2ba20 (4 Des 2026)
+## Install / test on a real site — DEPLOYED, deploy package HEAD 476e9f0e (4 Des 2026)
 
-> **Status 4 Des 2026: deployed to production (main HEAD c8a2ba20; deploy
-> package HEAD 86a56276, deploy run 47197796236 sukses — 9 deploys 3–4 Des
-> 2026: runs 47091194780, 47091996982, 47093006664, 47097364199,
-> 47098859864, 47119206589, 47137114554, 47186437994, 47197796236) and
+> **Status 4 Des 2026: deployed to production (deploy package HEAD 476e9f0e,
+> deploy run 47209292069 sukses — 10 deploys 3–4 Des 2026: runs 47091194780,
+> 47091996982, 47093006664, 47097364199, 47098859864, 47119206589,
+> 47137114554, 47186437994, 47197796236, 47209292069) and
 > installed on Jira + Confluence at
 > https://aldyfitry67.atlassian.net. Installation link exists (see
 > docs/DEVPOST-FINAL.md Field 11) and was re-verified live 3 Des 2026
@@ -156,6 +156,10 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 > trigger drift + `assigned:issue` + `created/deleted:issuelink`
 > (terverifikasi live 3 Des 20:45–21:03 UTC), transkrip MCP live di-commit
 > ke repo `docs/evidence/`, Known limits satu versi + angka konsisten.
+> Fix round 7 SELESAI (PR #18 docs + PR #19 zip + PR #20 grep-cleanup,
+> merge ke main 4 Des 2026, deploy run 47209292069 sukses): sinkronisasi
+> dokumen ke baseline live 49 / what-if 49 → 64, bukti MCP era-49,
+> video v4 ~3:15 (head-to-head 30 detik + klip MCP era-49).
 > Demo video re-cut v4 ~3:15 sudah dibuat (era-49 + head-to-head 30 detik;
 > file lokal, lihat Field 10 di docs/DEVPOST-FINAL.md); video v3 2:45
 > masih Unlisted di YouTube (https://www.youtube.com/watch?v=9QSVf3YrdCY)
@@ -312,7 +316,7 @@ when the read fails (`counts.prsUnknown`).
 
 ## Verified evidence (for the judge — everything below is a link, not a claim)
 
-- **Deployed build:** main HEAD c8a2ba20 (deploy package HEAD 86a56276), deploy run 47197796236 (GitHub Actions, 4 Des 2026, 21/21 steps green) — https://github.com/HasanAsgap/shipcheck/actions/runs/47197796236. Unit tests 67/67 in CI: run 47196145654.
+- **Deployed build:** deploy package HEAD 476e9f0e, deploy run 47209292069 (GitHub Actions, 4 Des 2026, 21/21 steps green) — https://github.com/HasanAsgap/shipcheck/actions/runs/47209292069. Unit tests 67/67 in CI: run 47196145654.
 - **Unit tests:** 67/67 pass — `src/scoring.test.js` (28, incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR deductions incl. GitHub-API), `src/github.test.js` (6), `src/trigger.test.js` (5), `src/urls.test.js` (7), `src/config.test.js` (7), `src/graph.test.js` (4), `src/history.test.js` (7), `src/prs.test.js` (3). CI runs them on every push/PR: `.github/workflows/test.yml`. The round-7 commit also carries `src/trigger.test.js` + `src/urls.js`, which a fresh clone of the previous HEAD was missing (it ran 66/66) — a clean clone of this head runs the full 67.
 - **PolicyConfig (per-project weights + bands, KVS):** `src/config.js` (+ `src/config.test.js`, 7 tests); the settings UI is the "Project scoring settings" card on the Release Dashboard (`static/shipcheck/src/App.jsx`).
 - **Panel frontend + dependency-graph SVG:** `static/shipcheck/src/App.jsx` (panel, gauge, WhatIfPanel, TrendPanel) + `src/graph.js` (`DependencyGraph`); see it live on SHIP-1 in the demo site — https://aldyfitry67.atlassian.net/browse/SHIP-1 (panel) and the Release Dashboard (`jira:projectPage`) on the SHIP project.
