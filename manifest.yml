@@ -322,6 +322,17 @@ permissions:
     - read:jira-user
     - read:confluence-content.summary
     - read:confluence-space.summary
+    # read:page:confluence (fix round 19e): the Confluence v2 page read
+    # (GET /wiki/api/v2/pages/{id} in src/jira.js fetchLinkedPages) that
+    # supplies the runbook page's last-updated for the stale-runbook
+    # rule. The v1 endpoint (/rest/api/content) returns HTTP 410 Gone
+    # for Forge/OAuth calls (v1 page CRUD deprecated, removal rolling
+    # out into late 2026) — the v2 call needs this granular scope; the
+    # classic .summary scopes do NOT cover v2. Adding a scope requires
+    # the site admin to re-consent once after deploy (deploy.yml
+    # installs with --confirm-scopes); until then the page read fails
+    # to "freshness unknown", never to a broken score.
+    - read:page:confluence
     - read:graph:issue:jira
     - read:graph:issue-status:jira
     - read:graph:issue-comment:jira

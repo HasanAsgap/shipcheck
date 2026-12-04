@@ -132,7 +132,7 @@ const remoteLinks = (url) => ({
 });
 const PAGE_URL = 'https://aldyfitry67.atlassian.net/wiki/spaces/~x/pages/2129924/Runbook+checkout+rollback+ShipCheck+proof';
 
-test('fetchLinkedPages: requests the content WITHOUT ?expand=version and records lastUpdated (fix round 19d)', async () => {
+test('fetchLinkedPages: requests the v2 page WITHOUT expansions and records lastUpdated (fix round 19e)', async () => {
   let requested = null;
   const notes = [];
   const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
@@ -142,8 +142,11 @@ test('fetchLinkedPages: requests the content WITHOUT ?expand=version and records
       return { ok: true, status: 200, json: { version: { when: '2026-12-04T16:41:51.334Z' } } };
     },
   });
-  assert.equal(requested, '/wiki/rest/api/content/2129924');
+  // Fix round 19e: v1 (/rest/api/content) returns HTTP 410 Gone for
+  // Forge/OAuth calls — the supported path is v2, no expansion.
+  assert.equal(requested, '/wiki/api/v2/pages/2129924');
   assert.equal(requested.includes('expand='), false);
+  assert.equal(requested.includes('/rest/api/content'), false);
   assert.equal(pages.length, 1);
   assert.equal(pages[0].lastUpdated, '2026-12-04T16:41:51.334Z');
   assert.equal(pages[0].pageFetch, 'ok');
