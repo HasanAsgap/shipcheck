@@ -420,6 +420,13 @@ async function fetchLinkedPages(issue, notes, rc) {
   });
 }
 
+// Pure: the assignees with no load entry yet (Teamwork Graph skipped
+// them — an incomplete read, or a failed one). Exported for tests.
+export function assigneesMissingLoad(assignees, load) {
+  const known = new Set((Array.isArray(load) ? load : []).map((l) => l?.accountId).filter(Boolean));
+  return (Array.isArray(assignees) ? assignees : []).filter((a) => a?.accountId && !known.has(a.accountId));
+}
+
 async function assigneeLoadFallback(assignees, notes, rc) {
   // JQL fallback when Teamwork Graph gives nothing: count open items per assignee.
   const load = [];
@@ -522,8 +529,18 @@ export async function collectReadiness(issueKey, context = {}) {
     goals = ctx.goals;
     twgOk = twgOk || ctx.twgOk;
   }
-  if (assigneeLoad.length === 0 && assignees.length > 0) {
-    assigneeLoad = await assigneeLoadFallback(assignees, notes, rc);
+  // Fix round 17 — score stability: Teamwork Graph may cover only
+  // some assignees (an incomplete assigned-work read is skipped, never
+  // scored from a truncated window — src/twg.js). Fill every gap with
+  // the exact JQL count, so one assignee's open count never flips
+  // between a truncated graph read and a complete JQL total (live
+  // 4 Dec 2026: the same epic read 89, then 94 — exactly one assignee
+  // crossing the >8 overload line). When the graph covered nobody,
+  // this is the old whole-list fallback.
+  const missing = assigneesMissingLoad(assignees, assigneeLoad);
+  if (missing.length > 0) {
+    const fallbackLoad = await assigneeLoadFallback(missing, notes, rc);
+    assigneeLoad = [...assigneeLoad, ...fallbackLoad];
   }
 
   // Who holds the open work (fix round 14, P1-8 — ReleaseReady parity):

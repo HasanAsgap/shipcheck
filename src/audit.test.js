@@ -5,6 +5,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   auditLastKey,
+  auditClaimKey,
+  tryClaimAudit,
+  clearClaimAudit,
+  CLAIM_GRACE_MS,
   auditCommentLines,
   buildAuditComment,
   auditSignature,
@@ -227,7 +231,7 @@ test('flushPendingAudit: posts the pending comment, clears it, logs posted', asy
   const postFn = async (key, adf) => { calls.push(key); return { id: '10003' }; };
   const { lines, log } = captureLog();
   await savePendingAudit(buildPendingAudit({ ...base(), decision: 'note' }), s);
-  const r = await flushPendingAudit('SHIP-1', { store: s, postFn, log, now: () => 1796380000000 });
+  const r = await flushPendingAudit('SHIP-1', { store: s, postFn, log, now: () => 1796380000000, sleep: async () => {} });
   assert.equal(r.ok, true);
   assert.equal(r.outcome, 'posted');
   assert.equal(r.id, '10003');
@@ -247,11 +251,11 @@ test('flushPendingAudit: a duplicate signature is skipped, cleared, logged skipp
   const record = buildPendingAudit({ ...base(), decision: 'block' });
   await savePendingAudit(record, s);
   // First flush posts.
-  assert.equal((await flushPendingAudit('SHIP-1', { store: s, postFn, log })).outcome, 'posted');
+  assert.equal((await flushPendingAudit('SHIP-1', { store: s, postFn, log, sleep: async () => {} })).outcome, 'posted');
   assert.equal(calls, 1);
   // Same decision saved again (e.g. a retried transition): dedupe skips.
   await savePendingAudit(record, s);
-  const second = await flushPendingAudit('SHIP-1', { store: s, postFn, log });
+  const second = await flushPendingAudit('SHIP-1', { store: s, postFn, log, sleep: async () => {} });
   assert.equal(second.outcome, 'skipped');
   assert.equal(calls, 1);
   assert.equal(await readPendingAudit('SHIP-1', s), null);
@@ -322,8 +326,162 @@ test('flushPendingAudit: a prebuilt record posts without a store re-read', async
   const postFn = async () => { calls += 1; return { id: '10005' }; };
   const { lines, log } = captureLog();
   const record = buildPendingAudit({ ...base(), decision: 'reviewer-approved', approval: { reviewerAccountId: 'x', reviewerName: 'Second', approvedAt: 1796380000000, score: 64 } });
-  const r = await flushPendingAudit('SHIP-1', { record, store: s, postFn, log });
+  const r = await flushPendingAudit('SHIP-1', { record, store: s, postFn, log, sleep: async () => {} });
   assert.equal(r.outcome, 'posted');
   assert.equal(calls, 1);
   assert.equal(lines[0].event, 'ship-audit-comment-posted');
+});
+
+// --- Fix round 17: exactly one audit comment per decision. ---
+
+test('flushPendingAudit: the pending record is deleted BEFORE the post (round 17)', async () => {
+  const s = store();
+  const seen = [];
+  const postFn = async () => {
+    // A trigger re-entry arriving while this flush is mid-post must
+    // read 'none': the record is already claimed.
+    seen.push(await readPendingAudit('SHIP-1', s));
+    return { id: '20002' };
+  };
+  const { lines, log } = captureLog();
+  await savePendingAudit(buildPendingAudit({ ...base(), decision: 'note' }), s);
+  const r = await flushPendingAudit('SHIP-1', { store: s, postFn, log, sleep: async () => {} });
+  assert.equal(r.outcome, 'posted');
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0], null);
+  assert.equal(await readPendingAudit('SHIP-1', s), null);
+});
+
+test('flushPendingAudit: two concurrent flushes post exactly once (round 17)', async () => {
+  const s = store();
+  const calls = [];
+  const postFn = async () => { calls.push(1); return { id: '20001' }; };
+  const { lines, log } = captureLog();
+  await savePendingAudit(buildPendingAudit({ ...base(), decision: 'note' }), s);
+  // Both flushes read the pending record before either deletes it —
+  // the live shape (floating attempt + trigger + commented:issue
+  // re-entry). The claim marker decides: last writer wins, the loser
+  // aborts without posting.
+  const [a, b] = await Promise.all([
+    flushPendingAudit('SHIP-1', { store: s, postFn, log, sleep: async () => {} }),
+    flushPendingAudit('SHIP-1', { store: s, postFn, log, sleep: async () => {} }),
+  ]);
+  assert.equal(calls.length, 1);
+  assert.deepEqual([a.outcome, b.outcome].sort(), ['posted', 'skipped']);
+  assert.equal(await readPendingAudit('SHIP-1', s), null);
+  assert.ok(lines.some((l) => l.event === 'ship-audit-comment-posted'));
+  assert.ok(lines.some((l) => l.event === 'ship-audit-comment-skipped' && l.reason === 'lost-claim'));
+});
+
+test('flushPendingAudit: a second sequential flush is a no-op (round 17)', async () => {
+  const s = store();
+  let calls = 0;
+  const postFn = async () => { calls += 1; return { id: '20003' }; };
+  const { lines, log } = captureLog();
+  await savePendingAudit(buildPendingAudit({ ...base(), decision: 'block' }), s);
+  assert.equal((await flushPendingAudit('SHIP-1', { store: s, postFn, log, sleep: async () => {} })).outcome, 'posted');
+  assert.equal(calls, 1);
+  // The trigger re-entry (commented:issue from the posted comment)
+  // finds nothing pending.
+  const again = await flushPendingAudit('SHIP-1', { store: s, postFn, log, sleep: async () => {} });
+  assert.equal(again.outcome, 'none');
+  assert.equal(calls, 1);
+  assert.equal(lines.filter((l) => l.event === 'ship-audit-comment-posted').length, 1);
+});
+
+test('flushPendingAudit: a rival post that lands first makes this comment delete itself (round 17)', async () => {
+  const s = store();
+  const deleted = [];
+  const deleteFn = async (key, id) => { deleted.push(id); return true; };
+  let calls = 0;
+  const postFn = async () => { calls += 1; return { id: 'mine-1' }; };
+  const { lines, log } = captureLog();
+  const sig = auditSignature({ issueKey: 'SHIP-1', mode: 'note', decision: 'note', blockers: ['SHIP-5'], approval: null });
+  // The dedupe check inside postAuditComment must see "not posted
+  // yet"; the verification re-read must see the rival's marker.
+  const origGet = s.get;
+  let lastGets = 0;
+  s.get = async (k) => {
+    if (k === auditLastKey('SHIP-1')) {
+      lastGets += 1;
+      if (lastGets === 1) return null;
+      return { signature: sig, commentId: 'rival-9', postedAt: 1 };
+    }
+    return origGet(k);
+  };
+  await savePendingAudit(buildPendingAudit({ ...base(), decision: 'note' }), s);
+  const r = await flushPendingAudit('SHIP-1', { store: s, postFn, deleteFn, log, sleep: async () => {} });
+  assert.equal(calls, 1);
+  assert.equal(r.outcome, 'duplicate-removed');
+  assert.deepEqual(deleted, ['mine-1']);
+  assert.ok(lines.some((l) => l.event === 'ship-audit-comment-duplicate-removed'));
+});
+
+test('flushPendingAudit: a failed self-delete keeps the comment and logs it (round 17)', async () => {
+  const s = store();
+  const deleteFn = async () => { throw new Error('comment DELETE 403'); };
+  let calls = 0;
+  const postFn = async () => { calls += 1; return { id: 'mine-2' }; };
+  const { lines, log } = captureLog();
+  const sig = auditSignature({ issueKey: 'SHIP-1', mode: 'note', decision: 'note', blockers: ['SHIP-5'], approval: null });
+  const origGet = s.get;
+  let lastGets = 0;
+  s.get = async (k) => {
+    if (k === auditLastKey('SHIP-1')) {
+      lastGets += 1;
+      if (lastGets === 1) return null;
+      return { signature: sig, commentId: 'rival-9', postedAt: 1 };
+    }
+    return origGet(k);
+  };
+  await savePendingAudit(buildPendingAudit({ ...base(), decision: 'note' }), s);
+  const r = await flushPendingAudit('SHIP-1', { store: s, postFn, deleteFn, log, sleep: async () => {} });
+  assert.equal(calls, 1);
+  assert.equal(r.outcome, 'posted');
+  assert.equal(r.id, 'mine-2');
+  assert.ok(lines.some((l) => l.event === 'ship-audit-comment-duplicate-remove-failed'));
+});
+
+test('flushPendingAudit: a claim failure still posts (fail-open, round 17)', async () => {
+  const s = store();
+  // The claim marker cannot be written, but the comment must not be lost.
+  s.set = async (k, v) => {
+    if (String(k).startsWith('audit-claim:')) throw new Error('kvs down');
+    s.map.set(k, v);
+  };
+  let calls = 0;
+  const postFn = async () => { calls += 1; return { id: '20004' }; };
+  const { lines, log } = captureLog();
+  await savePendingAudit(buildPendingAudit({ ...base(), decision: 'note' }), s);
+  const r = await flushPendingAudit('SHIP-1', { store: s, postFn, log, sleep: async () => {} });
+  assert.equal(r.outcome, 'posted');
+  assert.equal(calls, 1);
+  assert.ok(lines.some((l) => l.event === 'ship-audit-comment-posted'));
+});
+
+test('tryClaimAudit: a lost claim is reported, never throws (round 17)', async () => {
+  const s = store();
+  const first = await tryClaimAudit('SHIP-1', 'sig-1', s);
+  assert.equal(first.claimed, true);
+  assert.equal(typeof first.claimId, 'string');
+  // A second claim overwrites the first: the first writer lost.
+  const second = await tryClaimAudit('SHIP-1', 'sig-1', s);
+  assert.equal(second.claimed, true);
+  assert.notEqual(second.claimId, first.claimId);
+  // The marker holds the second claim.
+  const stored = await s.get(auditClaimKey('SHIP-1'));
+  assert.equal(stored.claimId, second.claimId);
+  assert.equal(await clearClaimAudit('SHIP-1', s), true);
+  assert.equal(await s.get(auditClaimKey('SHIP-1')), null);
+});
+
+test('tryClaimAudit: a broken store fails open (round 17)', async () => {
+  const broken = {
+    get: async () => { throw new Error('kvs down'); },
+    set: async () => { throw new Error('kvs down'); },
+    delete: async () => { throw new Error('kvs down'); },
+  };
+  const r = await tryClaimAudit('SHIP-1', 'sig-1', broken);
+  assert.equal(r.claimed, true);
+  assert.equal(r.claimId, null);
 });

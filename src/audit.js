@@ -147,18 +147,25 @@ export async function postAuditComment(issueKey, adf, deps = {}) {
 // (no comment) kept working. So the verdict must never wait for the
 // post again.
 //
-// The new shape, two layers:
-//   1. The validator returns the verdict FIRST, then fires ONE
-//      fire-and-forget post attempt (flushPendingAudit below) that
-//      must never delay or change the verdict. If the Forge runtime
-//      freezes that attempt, layer 2 picks it up.
-//   2. The validator ALSO saves a small pending record in KVS
-//      (audit-pending:<ISSUE>) before returning. The drift trigger
-//      (src/trigger.js) — which runs outside the validator's 25 s
-//      budget — flushes the pending record on the next event for the
-//      issue. Dedupe by signature (audit-last:<ISSUE>) means the
-//      floating attempt and the trigger can never double-post, except
-//      for a freeze between the POST and the dedupe write (cosmetic).
+// The new shape, since fix round 17 (fix round 16 had TWO layers —
+// a fire-and-forget attempt in the validator plus the trigger — and
+// the floating attempt is what caused the duplicates: the Forge
+// runtime froze it after the POST but before the dedupe write, so
+// the trigger re-posted the same pending record, and each posted
+// comment re-entered the trigger for a third copy):
+//   1. The validator returns the verdict FIRST and ONLY saves a small
+//      pending record in KVS (audit-pending:<ISSUE>) before
+//      returning. It never posts.
+//   2. The drift trigger (src/trigger.js) — which runs outside the
+//      validator's 25 s budget — is the SOLE poster: flushPendingAudit
+//      claims the record (delete + claim marker), posts once, and
+//      verifies the dedupe marker afterwards. A successful transition
+//      (note / reviewer-approved) always fires updated:issue, so its
+//      comment lands within the platform's delivery delay (up to
+//      ~3 min). A refused transition (block) fires no event, so its
+//      comment lands on the next touch of the issue instead — the
+//      refusal itself is already in the Forge log
+//      (`ship-gate-decision`) and the last-run marker.
 // A pending record is cleared by the validator whenever the latest
 // decision for the issue is NOT comment-worthy (allow / warn / off /
 // fail-open), so a stale "block" comment can never land after the
@@ -230,12 +237,120 @@ export async function clearPendingAudit(issueKey, store = kvs) {
 
 const auditLog = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...data }));
 
+// Fix round 17 — exactly one audit comment per decision.
+//
+// Round 16 proved the timeout fixed (verdict in 626 ms / 1.316 ms
+// live, 4 Dec 2026 19:56 WIB) but the live re-test found a NEW defect:
+// every decision posted its audit comment 2-3 times (block 2x,
+// reviewer-approved 2x, note 3x). Root cause, from the shape of the
+// evidence (Forge logs show exactly ONE ship-gate-decision per
+// transition, so the duplication is all on the async posting path):
+//   1. The validator's fire-and-forget flush ran AFTER the verdict
+//      returned. The Forge runtime freezes such a floating attempt at
+//      any await — in practice it usually managed the comment POST
+//      (first await) and died BEFORE the dedupe write (audit-last)
+//      and the pending clear. Comment #1 landed with NO dedupe marker
+//      and the pending record still present.
+//   2. The drift trigger then flushed the same pending record
+//      (updated:issue for successful transitions; next touch for a
+//      block) — its dedupe check found no marker, so it posted #2.
+//   3. Each posted comment fires commented:issue, re-entering the
+//      trigger; an invocation arriving before the previous flush's
+//      clear landed posted #3.
+// The dedupe-by-signature could never work: the marker is written
+// only AFTER a successful post, and the first poster usually died
+// before writing it.
+//
+// The fix, three layers, all inside flushPendingAudit — now the SOLE
+// poster (the validator no longer fires a floating attempt, see
+// src/validator.js; the trigger is the only caller):
+//   1. CLAIM BY DELETE: the pending record is deleted BEFORE any post
+//      attempt. A later flush (re-entry, duplicate delivery) reads
+//      'none' and is a no-op. A failed post re-saves the record with
+//      attempts+1, so retries still work.
+//   2. CLAIM FENCING: after deleting, the flush writes a claim marker
+//      (audit-claim:<ISSUE>, unique claimId) and reads it back; it
+//      posts only if the stored claimId is its own. Two flushes that
+//      both read the pending record before either deleted it are
+//      decided by the claim — last writer wins, the loser aborts. A
+//      claim failure (KVS error) fails OPEN: the post still goes
+//      ahead, because a lost claim must never lose an audit comment.
+//   3. POST VERIFICATION + SELF-DELETE: after posting, the flush
+//      waits a short grace (default 1.5 s — long enough for a rival
+//      flush's dedupe write to land) and re-reads the dedupe marker.
+//      If it already holds this signature with a DIFFERENT commentId,
+//      a rival posted the same decision first — this comment is the
+//      duplicate, so it is deleted via REST and the marker is left
+//      alone. If the marker holds this comment's id (or is absent),
+//      the comment stands. The delete is best-effort: a 403 only
+//      logs, never throws, never affects the verdict.
+//
+// Residual, documented: a flush frozen in the ~1 s window between its
+// post and its dedupe write leaves no marker — but the pending record
+// is already deleted, so no re-post can happen; only a later
+// IDENTICAL decision (same signature, a genuine re-attempt) could
+// post a second comment, which the old dedupe would have suppressed.
+
+export const auditClaimKey = (issueKey) =>
+  `audit-claim:${String(issueKey || '').trim().toUpperCase()}`;
+
+// Grace before the post-verification re-read (ms). A rival flush's
+// post (~1 s) + dedupe write land inside this window.
+export const CLAIM_GRACE_MS = 1500;
+
+// Best-effort claim: write a unique marker and read it back. Returns
+// { claimed: true, claimId } when the stored marker is ours,
+// { claimed: false, claimId } when another flush overwrote it, and
+// { claimed: true, claimId: null } when the store itself failed
+// (fail-open — the post must still go ahead). Never throws.
+export async function tryClaimAudit(issueKey, signature, store) {
+  const key = String(issueKey || '').trim().toUpperCase();
+  const claimId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    await store.set(auditClaimKey(key), { signature, claimId, claimedAt: Date.now() });
+  } catch {
+    return { claimed: true, claimId: null };
+  }
+  try {
+    const stored = await store.get(auditClaimKey(key));
+    if (stored && typeof stored === 'object' && stored.claimId && stored.claimId !== claimId) {
+      return { claimed: false, claimId };
+    }
+    return { claimed: true, claimId };
+  } catch {
+    return { claimed: true, claimId };
+  }
+}
+
+export async function clearClaimAudit(issueKey, store = kvs) {
+  try {
+    if (typeof store.delete === 'function') await store.delete(auditClaimKey(issueKey));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Default deleter: DELETE the app's own comment via Jira REST. Returns
+// true on 2xx; throws otherwise (the caller converts it to a log line).
+async function defaultDeleteFn(issueKey, commentId) {
+  const res = await api
+    .asApp()
+    .requestJira(assumeTrustedRoute(`/rest/api/3/issue/${encodeURIComponent(issueKey)}/comment/${encodeURIComponent(commentId)}`), {
+      method: 'DELETE',
+    });
+  if (!res.ok) throw new Error(`comment DELETE ${res.status}`);
+  return true;
+}
+
 // Post one pending audit comment — the single place that does it, used
-// by the validator's fire-and-forget attempt AND by the drift trigger.
-// `deps` carries an optional prebuilt `record` (validator path —
-// avoids a re-read), a `store`, an injectable `postFn` (tests), a
-// `log` fn and a `now` clock. Returns { ok, outcome } with outcome
-// 'posted' | 'skipped' | 'failed' | 'stale' | 'none'. Never throws.
+// ONLY by the drift trigger since fix round 17 (the validator's
+// fire-and-forget attempt is gone: it froze mid-flight and caused the
+// duplicate comments). `deps` carries an optional prebuilt `record`, a
+// `store`, an injectable `postFn` (tests), a `log` fn, a `now` clock, an
+// injectable `sleep` (tests) and an injectable `deleteFn` (tests).
+// Returns { ok, outcome } with outcome 'posted' | 'skipped' |
+// 'failed' | 'stale' | 'none' | 'duplicate-removed'. Never throws.
 // The outcome is always logged with the documented event names —
 // 'none' (nothing pending) stays silent, so the drift trigger does not
 // spam the logs on every issue event.
@@ -244,6 +359,8 @@ export async function flushPendingAudit(issueKey, deps = {}) {
   const store = deps.store || kvs;
   const logFn = typeof deps.log === 'function' ? deps.log : auditLog;
   const nowMs = typeof deps.now === 'function' ? deps.now() : Date.now();
+  const sleepFn = typeof deps.sleep === 'function' ? deps.sleep : (ms) => new Promise((r) => setTimeout(r, ms));
+  const deleteFn = typeof deps.deleteFn === 'function' ? deps.deleteFn : defaultDeleteFn;
   if (!key) return { ok: false, outcome: 'none' };
   let record = deps.record || null;
   try {
@@ -258,6 +375,18 @@ export async function flushPendingAudit(issueKey, deps = {}) {
     return { ok: true, outcome: 'stale' };
   }
   const signature = typeof record.signature === 'string' ? record.signature : auditSignature(record);
+  // Fix round 17, layer 1 — CLAIM BY DELETE: the pending record is
+  // removed BEFORE any post attempt, so a concurrent or later flush
+  // (trigger re-entry, duplicate delivery) reads 'none' and cannot
+  // re-post this decision. A failed post re-saves the record below.
+  await clearPendingAudit(key, store);
+  // Layer 2 — CLAIM FENCING: two flushes that both read the record
+  // before either deleted it are decided by the claim marker.
+  const claim = await tryClaimAudit(key, signature, store);
+  if (!claim.claimed) {
+    logFn('ship-audit-comment-skipped', { issueKey: key, decision: record.decision || null, reason: 'lost-claim' });
+    return { ok: true, outcome: 'skipped' };
+  }
   let posted;
   try {
     posted = await postAuditComment(key, buildAuditComment(record), {
@@ -269,18 +398,56 @@ export async function flushPendingAudit(issueKey, deps = {}) {
     posted = { ok: false, error: String(e?.message || e).slice(0, 160) };
   }
   if (posted.ok && posted.skipped) {
-    await clearPendingAudit(key, store);
+    await clearClaimAudit(key, store);
     logFn('ship-audit-comment-skipped', { issueKey: key, decision: record.decision || null, reason: 'duplicate' });
     return { ok: true, outcome: 'skipped' };
   }
   if (posted.ok) {
-    await clearPendingAudit(key, store);
+    // Layer 3 — POST VERIFICATION: a rival flush may have posted the
+    // same decision and written the dedupe marker while this post was
+    // in flight. After a short grace, re-read the marker: if it holds
+    // this signature with a DIFFERENT comment id, this comment is the
+    // duplicate — delete it (best-effort) and leave the marker alone.
+    try {
+      await sleepFn(CLAIM_GRACE_MS);
+    } catch {
+      // A broken sleep never blocks verification.
+    }
+    let marker = null;
+    try {
+      marker = await store.get(auditLastKey(key));
+    } catch {
+      marker = null;
+    }
+    if (
+      posted.id &&
+      marker &&
+      typeof marker === 'object' &&
+      marker.signature === signature &&
+      marker.commentId &&
+      marker.commentId !== posted.id
+    ) {
+      let removed = false;
+      try {
+        removed = (await deleteFn(key, posted.id)) === true;
+      } catch {
+        removed = false;
+      }
+      await clearClaimAudit(key, store);
+      if (removed) {
+        logFn('ship-audit-comment-duplicate-removed', { issueKey: key, decision: record.decision || null, commentId: posted.id ?? null });
+        return { ok: true, outcome: 'duplicate-removed', id: posted.id ?? null };
+      }
+      logFn('ship-audit-comment-duplicate-remove-failed', { issueKey: key, decision: record.decision || null, commentId: posted.id ?? null });
+      return { ok: true, outcome: 'posted', id: posted.id ?? null };
+    }
+    await clearClaimAudit(key, store);
     logFn('ship-audit-comment-posted', { issueKey: key, decision: record.decision || null, ...(posted.id ? { commentId: posted.id } : {}) });
     return { ok: true, outcome: 'posted', id: posted.id ?? null };
   }
   const attempts = (typeof record.attempts === 'number' ? record.attempts : 0) + 1;
+  await clearClaimAudit(key, store);
   if (attempts >= PENDING_AUDIT_MAX_ATTEMPTS) {
-    await clearPendingAudit(key, store);
     logFn('ship-audit-comment-failed', { issueKey: key, decision: record.decision || null, error: posted.error || 'post failed', reason: 'retry-exhausted' });
   } else {
     try {

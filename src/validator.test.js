@@ -336,60 +336,61 @@ const presetStore = async (s, { mode = 'note', blockers = [crit('SHIP-5')] } = {
   await s.set(riskCacheKey('SHIP-1'), freshEntry(blockers));
 };
 
-const runHandler = async (s, { issueJson, postFn, extraDeps = {} } = {}) => {
+const runHandler = async (s, { issueJson, extraDeps = {} } = {}) => {
   const { lines, log } = captureLog();
   const deps = {
     store: s,
     readIssueLinks: async () => issueJson,
     log,
-    ...(postFn ? { postFn } : {}),
     ...extraDeps,
   };
   const verdict = await validateShipTransition({ issue: { key: 'SHIP-1' } }, deps);
   return { verdict, lines, store: s };
 };
 
-test('handler: the verdict returns BEFORE a hanging audit post (round 16)', async () => {
+test('handler: the validator never posts — the comment is owed to the trigger only (round 17)', async () => {
   const s = mapStore();
   await presetStore(s, { mode: 'note' });
-  const hanging = () => new Promise(() => {}); // never resolves
+  const hanging = () => new Promise(() => {}); // never resolves — must never be awaited
   const start = Date.now();
-  const { verdict } = await Promise.race([
-    runHandler(s, { issueJson: linksJson([blockedByCrit('SHIP-5')]), postFn: hanging }),
-    new Promise((_, reject) => setTimeout(() => reject(new Error('handler hung on the post')), 2000)),
+  const { verdict, lines } = await Promise.race([
+    runHandler(s, { issueJson: linksJson([blockedByCrit('SHIP-5')]), extraDeps: { postFn: hanging } }),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('handler hung')), 2000)),
   ]);
   const elapsed = Date.now() - start;
   assert.equal(verdict.result, true);
-  assert.ok(elapsed < 2000, `verdict took ${elapsed}ms — it waited for the post`);
+  assert.ok(elapsed < 2000, `verdict took ${elapsed}ms`);
+  // No audit-comment outcome is logged by the validator itself: round
+  // 16's floating attempt froze after the POST and caused duplicates,
+  // so round 17 removed it — the trigger is the sole poster now.
+  assert.equal(lines.filter((l) => String(l.event).startsWith('ship-audit-comment-')).length, 0);
   // The comment is still owed: the pending record was saved first, so
-  // the drift trigger can post it after this invocation is frozen.
+  // the drift trigger can post it.
   const pending = await readPendingAudit('SHIP-1', s);
   assert.equal(pending.decision, 'note');
   assert.deepEqual(pending.blockers, ['SHIP-5']);
 });
 
-test('handler: a failing audit post never changes the verdict, only logs failed', async () => {
+test('handler: a failing post function is never called by the validator (round 17)', async () => {
   const s = mapStore();
   await presetStore(s, { mode: 'block' });
-  const failing = async () => { throw new Error('comment POST 403'); };
-  const { verdict, lines } = await runHandler(s, { issueJson: linksJson([blockedByCrit('SHIP-5')]), postFn: failing });
+  let calls = 0;
+  const failing = async () => { calls += 1; throw new Error('comment POST 403'); };
+  const { verdict, lines } = await runHandler(s, { issueJson: linksJson([blockedByCrit('SHIP-5')]), extraDeps: { postFn: failing } });
   assert.equal(verdict.result, false);
   assert.match(verdict.errorMessage, /SHIP-5/);
-  // Let the floating post attempt settle.
-  await new Promise((r) => setTimeout(r, 25));
-  const failed = lines.filter((l) => l.event === 'ship-audit-comment-failed');
-  assert.equal(failed.length, 1);
-  assert.equal(failed[0].decision, 'block');
-  // The pending record is kept for the trigger's retry.
+  assert.equal(calls, 0);
+  assert.equal(lines.filter((l) => String(l.event).startsWith('ship-audit-comment-')).length, 0);
+  // The pending record is saved untouched (attempts 0) for the trigger.
   const pending = await readPendingAudit('SHIP-1', s);
   assert.equal(pending.decision, 'block');
-  assert.equal(pending.attempts, 1);
+  assert.equal(pending.attempts, 0);
 });
 
 test('handler: the decision log carries per-phase timing', async () => {
   const s = mapStore();
   await presetStore(s, { mode: 'note' });
-  const { lines } = await runHandler(s, { issueJson: linksJson([blockedByCrit('SHIP-5')]), postFn: async () => ({ id: '1' }) });
+  const { lines } = await runHandler(s, { issueJson: linksJson([blockedByCrit('SHIP-5')]) });
   const timing = lines.find((l) => l.event === 'ship-gate-timing');
   assert.ok(timing, 'ship-gate-timing logged');
   const t = timing.timingMs;
@@ -416,7 +417,6 @@ test('handler: the three independent reads run concurrently, not one after anoth
   const deps = {
     store: s,
     log: () => {},
-    postFn: async () => ({ id: '1' }),
     readGateMode: delayed('mode', async () => { await sleep(80); return 'note'; }),
     readRiskCache: delayed('risk', async () => { await sleep(80); return freshEntry([crit('SHIP-5')]); }),
     readIssueLinks: delayed('issue', async () => { await sleep(80); return linksJson([blockedByCrit('SHIP-5')]); }),
@@ -457,7 +457,7 @@ test('handler: a valid second-person approval lets the ship through and owes a c
   });
   await s.set(gateApprovalKey('SHIP-1'), approval);
   const issueJson = { fields: { issuelinks: [blockedByCrit('SHIP-5')], assignee: { accountId: 'assignee-1' } } };
-  const { verdict, lines } = await runHandler(s, { issueJson, postFn: async () => ({ id: '2' }) });
+  const { verdict, lines } = await runHandler(s, { issueJson });
   assert.equal(verdict.result, true);
   assert.equal(verdict.errorMessage, undefined);
   const decision = lines.find((l) => l.event === 'ship-gate-decision');
@@ -486,7 +486,6 @@ test('handler: an unreadable approval is not an approval — the block stands', 
   await s.set(gateReviewerKey('SHIP'), { enabled: true, updatedAt: NOW });
   const { verdict, lines } = await runHandler(s, {
     issueJson: linksJson([blockedByCrit('SHIP-5')]),
-    postFn: async () => ({ id: '3' }),
     extraDeps: { getApproval: async () => { throw new Error('kvs down'); } },
   });
   assert.equal(verdict.result, false);
