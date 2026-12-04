@@ -2,6 +2,9 @@
 // requires login (no offline mode). Run with `npm run validate`.
 // Checks structure + cross-references only; it does NOT replace forge lint,
 // which must still be run after login (see README.md "Still blocked").
+// It DOES mirror the three forge lint rules that killed deploy run 47243448983
+// (fix round 12): function keys <= 23 chars, action descriptions <= 255 chars,
+// and every rovo:skill tool documented in SKILL.md — so CI catches them.
 import { readFileSync, existsSync } from 'node:fs';
 import { load as yamlLoad } from 'js-yaml';
 
@@ -33,6 +36,18 @@ for (const key of Object.keys(manifest.modules || {})) {
 const resources = new Map((manifest.resources || []).map((r) => [r.key, r.path]));
 const functions = new Map((manifest.modules.function || []).map((f) => [f.key, f.handler]));
 const actions = new Map((manifest.modules.action || []).map((a) => [a.key, a]));
+
+// Forge lint rules (fix round 12 — deploy run 47243448983 died on these):
+// function keys are capped at 23 chars, action descriptions at 255 chars.
+for (const [key] of functions) {
+  check(key.length <= 23, `function '${key}' is ${key.length} chars — forge lint caps function keys at 23`);
+}
+for (const [key, a] of actions) {
+  check(typeof a.function === 'string' && typeof a.description === 'string' && typeof a.actionVerb === 'string' && typeof a.key === 'string', `action '${key}': missing a required property (function/description/actionVerb/key)`);
+  if (typeof a.description === 'string') {
+    check(a.description.length <= 255, `action '${key}' description is ${a.description.length} chars — forge lint caps at 255`);
+  }
+}
 
 for (const [modType, list] of Object.entries(manifest.modules || {})) {
   if (!Array.isArray(list)) continue;
@@ -100,6 +115,14 @@ for (const skill of manifest.modules['rovo:skill'] || []) {
     check(existsSync(new URL(`../${dir}/SKILL.md`, import.meta.url)), `rovo:skill/${skill.key}: SKILL.md missing in '${dir}'`);
   }
   for (const t of skill.dependencies?.tools || []) check(actions.has(t), `rovo:skill/${skill.key}: tool '${t}' is not a declared action`);
+  // Forge lint (valid-module-required): SKILL.md must document how it uses
+  // each tool declared in dependencies.tools (fix round 12 — deploy lint warning).
+  if (dir && existsSync(new URL(`../${dir}/SKILL.md`, import.meta.url))) {
+    const skillMd = readFileSync(new URL(`../${dir}/SKILL.md`, import.meta.url), 'utf8');
+    for (const t of skill.dependencies?.tools || []) {
+      check(skillMd.includes(t), `rovo:skill/${skill.key}: SKILL.md does not document tool '${t}'`);
+    }
+  }
 }
 
 // app.rovo metadata (required when rovo:mcp is defined)
