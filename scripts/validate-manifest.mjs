@@ -29,7 +29,7 @@ check(manifest.modules && typeof manifest.modules === 'object', 'modules missing
 check(manifest.permissions?.scopes?.length > 0, 'permissions.scopes missing');
 check(manifest.app?.runtime?.name, 'app.runtime.name missing');
 
-const KNOWN_MODULES = new Set(['jira:issuePanel', 'jira:projectPage', 'jira:projectSettingsPage', 'rovo:agent', 'action', 'rovo:mcp', 'rovo:skill', 'function', 'trigger', 'jira:workflowValidator']);
+const KNOWN_MODULES = new Set(['jira:issuePanel', 'jira:projectPage', 'jira:projectSettingsPage', 'rovo:agent', 'action', 'rovo:mcp', 'rovo:skill', 'function', 'trigger', 'scheduledTrigger', 'jira:workflowValidator']);
 for (const key of Object.keys(manifest.modules || {})) {
   check(KNOWN_MODULES.has(key), `unknown module type: ${key}`);
 }
@@ -78,6 +78,13 @@ for (const [modType, list] of Object.entries(manifest.modules || {})) {
 // jira:workflowValidator checks (preview module, fix round 8): key +
 // name + description are all required by the Forge manifest reference,
 // and exactly one of function / expression must be present.
+// scheduledTrigger checks (fix round 18): interval must be one of the
+// four values in the Forge manifest reference (fiveMinute is the
+// shortest — there is NO one-minute interval; a `trigger` entry with
+// `schedule.cron` is NOT valid and died in deploy run 47352213492).
+for (const st of manifest.modules['scheduledTrigger'] || []) {
+  check(['fiveMinute', 'hour', 'day', 'week'].includes(st.interval), `scheduledTrigger/${st.key}: interval '${st.interval}' is not one of fiveMinute | hour | day | week`);
+}
 for (const v of manifest.modules['jira:workflowValidator'] || []) {
   check(typeof v.key === 'string' && v.key.length > 0, `jira:workflowValidator: key missing`);
   check(typeof v.name === 'string' && v.name.length > 0, `jira:workflowValidator/${v.key}: name is required`);
