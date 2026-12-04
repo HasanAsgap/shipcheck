@@ -186,7 +186,8 @@ modules:
   # marker in KVS (src/gatemode.js) so the settings page can show whether
   # the gate has ever run on a project. Modes off / warn (default) /
   # note / block, set per project in the Jira project property
-  # `shipcheck-ship-gate` (read with read:jira-work — no write scope).
+  # `shipcheck-ship-gate` (read with read:jira-work; the write scope
+  # added in round 15 is used only for audit comments — see src/audit.js).
   # The validator enforces the add-only risk cache (src/riskcache.js)
   # and fails OPEN on any error — a broken check never freezes a release.
   # See src/validator.js + docs/JUDGES.md §9.
@@ -274,6 +275,16 @@ permissions:
     # deploy; until then KVS features degrade to defaults, never break.
     - storage:app
     - read:jira-work
+    # write:jira-work (fix round 15): audit trail ONLY — the automatic
+    # audit comment on the epic (src/audit.js) for note / block /
+    # reviewer-approved gate decisions, plus nothing else. Best-effort
+    # and never gating: a failed write is logged and changes nothing
+    # (the ship still goes through, or stays blocked, exactly as
+    # decided). Adding a scope requires the site admin to re-consent
+    # once after deploy (deploy.yml installs with --confirm-scopes);
+    # until then comment posts fail to "no comment", never to a
+    # blocked release.
+    - write:jira-work
     - read:jira-user
     - read:confluence-content.summary
     - read:confluence-space.summary

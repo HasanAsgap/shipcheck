@@ -32,11 +32,13 @@ import { makeResolver } from '@forge/resolver';
 import * as forgeApi from '@forge/api';
 const api = forgeApi.default;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
-import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchGateProperty } from './jira.js';
+import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchGateProperty, fetchIssueAssignee } from './jira.js';
 import { getHistory } from './history.js';
 import { getProjectConfig, saveProjectConfig, validateConfig } from './config.js';
 import { getGithubPatStatus, saveGithubPat, clearGithubPat, validatePat } from './github.js';
 import { getGateMode, saveGateMode, getGateLastRun, getOverrideReason, saveOverrideReason, GATE_MODES } from './gatemode.js';
+import { getReviewerEnabled, saveReviewerEnabled, getApproval, saveApproval, buildApproval, isApprovalValid } from './reviewer.js';
+import { isDone } from './scoring.js';
 
 // Does the VIEWING user hold `permission` (optionally scoped to a
 // project)? Checked as the user — never as the app. Any failure (no user
@@ -53,6 +55,38 @@ async function hasPermission(permission, projectKey = null) {
   } catch {
     return false;
   }
+}
+
+// The VIEWING user's own identity (for second-person approval, fix
+// round 15): /rest/api/3/myself as the user. Returns
+// { accountId, displayName } or null when unreadable — a missing
+// identity denies the approval, it never defaults to someone.
+async function fetchCaller() {
+  try {
+    const res = await api.asUser().requestJira(assumeTrustedRoute('/rest/api/3/myself'));
+    if (!res.ok) return null;
+    const json = await res.json();
+    if (!json?.accountId) return null;
+    return { accountId: json.accountId, displayName: json.displayName || json.accountId };
+  } catch {
+    return null;
+  }
+}
+
+// The open Highest/Critical blocker keys of a readiness read — the
+// full set (unlike readiness.gates, which shows at most 3). The
+// Reviewer approval is recorded against exactly this set, so a new
+// critical blocker after approval expires it.
+function openCriticalBlockerKeys(readinessResult) {
+  const list = readinessResult?.input?.blockers || [];
+  return [
+    ...new Set(
+      list
+        .filter((b) => /^(highest|critical)$/i.test(String(b?.priority || '').trim()) && !isDone(b?.status))
+        .map((b) => String(b?.key || '').trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 export const handler = makeResolver({
@@ -138,7 +172,10 @@ export const handler = makeResolver({
     // Fix round 14: the stored override reason (note mode) rides along so
     // the settings page shows it without a second call.
     const overrideReason = await getOverrideReason(projectKey);
-    return { ok: true, projectKey, mode, source, modes: GATE_MODES, lastRun, overrideReason };
+    // Fix round 15: the Reviewer toggle rides along too, so the settings
+    // page shows it without a second call.
+    const reviewerEnabled = await getReviewerEnabled(projectKey);
+    return { ok: true, projectKey, mode, source, modes: GATE_MODES, lastRun, overrideReason, reviewer: { enabled: reviewerEnabled } };
   },
   saveGateMode: async ({ payload }) => {
     const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
@@ -166,5 +203,93 @@ export const handler = makeResolver({
       return { ok: false, errors: [`Only a project admin can record the override reason for ${projectKey}.`] };
     }
     return saveOverrideReason(projectKey, payload?.reason || '');
+  },
+  // Second-person approval — Reviewer mode (fix round 15). The toggle
+  // lives per project; approvals live per issue. Saving the toggle needs
+  // a project admin (it changes what the gate enforces); recording an
+  // approval needs only to be a second person — anyone except the
+  // epic's assignee. The validator re-checks everything live at
+  // transition time, so these resolvers are the recording path, not
+  // the enforcement (see src/validator.js + src/reviewer.js).
+  getReviewerStatus: async ({ payload }) => {
+    const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
+    const issueKey = String(payload?.issueKey || '').trim().toUpperCase();
+    if (!projectKey) return { ok: false, errors: ['Which project? Give me a key such as SHIP.'] };
+    const enabled = await getReviewerEnabled(projectKey);
+    const approval = issueKey ? await getApproval(issueKey) : null;
+    if (!issueKey) return { ok: true, projectKey, enabled, approval };
+    const assignee = await fetchIssueAssignee(issueKey);
+    const r = await collectReadiness(issueKey, {});
+    if (!r.ok) {
+      return {
+        ok: true,
+        projectKey,
+        issueKey,
+        enabled,
+        approval,
+        assignee,
+        validity: { valid: false, reason: 'unverified' },
+        error: r.error,
+      };
+    }
+    const criticalBlockers = openCriticalBlockerKeys(r);
+    const validity = isApprovalValid({
+      approval,
+      assigneeAccountId: assignee?.accountId || null,
+      effectiveCriticalKeys: criticalBlockers,
+      currentScore: r.readiness.score,
+    });
+    return {
+      ok: true,
+      projectKey,
+      issueKey,
+      enabled,
+      approval,
+      assignee,
+      validity,
+      score: r.readiness.score,
+      band: r.readiness.band,
+      criticalBlockers,
+    };
+  },
+  saveReviewerEnabled: async ({ payload }) => {
+    const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
+    if (!projectKey) return { ok: false, errors: ['Which project? Give me a key such as SHIP.'] };
+    if (!(await hasPermission('ADMINISTER_PROJECTS', projectKey))) {
+      return { ok: false, errors: [`Only a project admin can change the reviewer setting for ${projectKey}.`] };
+    }
+    return saveReviewerEnabled(projectKey, payload?.enabled === true);
+  },
+  recordReviewerApproval: async ({ payload }) => {
+    const issueKey = String(payload?.issueKey || '').trim().toUpperCase();
+    if (!issueKey) return { ok: false, errors: ['Which work item? Give me a key such as SHIP-12.'] };
+    const projectKey = issueKey.split('-')[0] || '';
+    if (!(await getReviewerEnabled(projectKey))) {
+      return {
+        ok: false,
+        errors: [`Second-person approval is not enabled for ${projectKey}. A project admin enables it on the ship gate settings page.`],
+      };
+    }
+    const caller = await fetchCaller();
+    if (!caller) {
+      return { ok: false, errors: ['Could not identify you — open the panel from Jira (not a preview) and try again.'] };
+    }
+    const assignee = await fetchIssueAssignee(issueKey);
+    if (assignee && assignee.accountId === caller.accountId) {
+      return { ok: false, errors: [`You are the assignee of ${issueKey} — a second person must approve this release.`] };
+    }
+    const r = await collectReadiness(issueKey, {});
+    if (!r.ok) {
+      return { ok: false, errors: [`Could not score ${issueKey} right now: ${r.error}`] };
+    }
+    const built = buildApproval({
+      reviewerAccountId: caller.accountId,
+      reviewerName: caller.displayName,
+      score: r.readiness.score,
+      band: r.readiness.band,
+      criticalBlockers: openCriticalBlockerKeys(r),
+    });
+    if (!built.ok) return { ok: false, errors: built.errors };
+    return saveApproval(issueKey, built.approval);
   },
 });

@@ -15,8 +15,10 @@
 //   1. project property `shipcheck-config` (set by a project admin, once)
 //   2. Forge KVS `project-config:<KEY>` (what the dashboard writes today)
 //   3. defaults
-// The dashboard still writes KVS (the app has no write:jira-work scope,
-// so it cannot write the property itself) and returns the exact JSON +
+// The dashboard still writes KVS by design (the app holds
+// write:jira-work since round 15, but only for audit comments —
+// config is never written to the property by the app) and returns the
+// exact JSON +
 // mirror instructions, so an admin can copy the weights to the property
 // with one REST call (see docs/JUDGES.md §9). Until the property is set,
 // panel + Rovo + MCP all read the same KVS value on the Jira install —
@@ -40,7 +42,8 @@ import { WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS } from './scoring.js';
 
 // Jira project property that carries the same config JSON. Read with
 // read:jira-work from any install; written by a project admin via REST
-// (the app has no write:jira-work scope — see the header above).
+// (the app holds write:jira-work since round 15, used only for audit
+// comments — see src/audit.js).
 export const PROJECT_CONFIG_PROPERTY_KEY = 'shipcheck-config';
 
 // Only these weights are tunable per project — the ones teams actually argue

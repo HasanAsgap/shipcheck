@@ -99,11 +99,11 @@ export const gateLastRunKey = (projectKey) =>
 // The reason is the project's current standing reason (one per project,
 // overwritten on save) — not per-transition, because a Jira validator
 // cannot ask for input mid-transition (it returns allow/deny only).
-// An auto audit COMMENT on the epic itself still needs write:jira-work,
-// which the app does not hold — see the round-14 report for that
-// decision analysis. The reason text is admin-supplied and shown back
-// only on the settings page (project admins) and in the Forge log —
-// never printed into a validator error shown to another user.
+// An auto audit COMMENT on the epic itself is posted by the validator
+// for note/block/reviewer-approved decisions (write:jira-work, added
+// in round 15 — see src/audit.js). The reason text is admin-supplied
+// and shown back only on the settings page (project admins) and in the
+// Forge log — never printed into a validator error shown to another user.
 
 export const gateOverrideReasonKey = (projectKey) =>
   `gate-override-reason:${String(projectKey || '').trim().toUpperCase()}`;
