@@ -1,0 +1,66 @@
+{
+  "run_at": "2026-12-04T18:14:01.246Z",
+  "issueKey": "SBOX-33",
+  "deploy_run": "47395172627",
+  "version": "v7.1.0",
+  "before": {
+    "score": 95,
+    "findings": [
+      "1 assignee overloaded"
+    ]
+  },
+  "before_probe_at": "2026-12-04T23:55:00+07:00",
+  "expected_after": {
+    "score": 87,
+    "delta": -8,
+    "newFinding": "stale-runbook"
+  },
+  "response": {
+    "issueKey": "SBOX-33",
+    "summary": "ShipCheck runbook proof — TEMPORARY",
+    "status": "In Progress",
+    "score": 87,
+    "band": "Ready",
+    "gates": [],
+    "source": "jira-only",
+    "identity": "app",
+    "topFindings": [
+      "medium: 1 assignee overloaded (>8 open items)",
+      "medium: Runbook last updated 1 hours ago (SLA 1 hours)"
+    ],
+    "counts": {
+      "children": 1,
+      "openChildren": 0,
+      "openBlockers": 0,
+      "openPullRequests": 0,
+      "prsFromRemoteLinks": 0,
+      "prsUnknown": false,
+      "linkedPages": 1
+    },
+    "notes": [
+      "Teamwork Graph could not read comments: error: Authentication Required",
+      "Teamwork Graph could not read linked goals: error: Authentication Required",
+      "Teamwork Graph could not read team membership for 1 person — who-holds-what shows names without teams."
+    ],
+    "diagnostics": {
+      "configSource": "project-property",
+      "configCustomized": true,
+      "runbookSlaHours": 1,
+      "pages": [
+        {
+          "title": "Runbook: checkout rollback (ShipCheck proof)",
+          "lastUpdatedKnown": true,
+          "fetchStatus": "ok"
+        }
+      ]
+    },
+    "people": [
+      {
+        "accountId": "712020:57b019ab-cc40-4b02-9979-5e3844a8126a",
+        "displayName": "Hasan Asgap",
+        "openCount": 13,
+        "teamNames": []
+      }
+    ]
+  }
+}
