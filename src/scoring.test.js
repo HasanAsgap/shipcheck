@@ -179,6 +179,15 @@ test('no runbook page linked is a note, not a deduction', () => {
   assert.ok(r.notes.some((n) => /runbook freshness unknown/i.test(n)));
 });
 
+test('a linked runbook whose last-updated cannot be read is a VISIBLE note, not a silent skip (fix round 19d)', () => {
+  const r = computeReadiness(clearInput({
+    pages: [page(), page('Runbook: checkout deploy', null)],
+  }));
+  assert.equal(r.score, 100);
+  assert.equal(r.findings.length, 0);
+  assert.ok(r.notes.some((n) => /last-updated could not be read/i.test(n)));
+});
+
 // --- Configurable runbook-freshness SLA in hours (fix round 19) ----
 
 test('a 1-hour SLA deducts 8 for a runbook 2 hours old', () => {
