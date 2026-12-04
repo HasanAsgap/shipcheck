@@ -117,14 +117,12 @@ modules:
           description: Pretend test evidence (a Done QA child issue) is added.
     - key: get-release-readiness
       name: Get release readiness
-      function: getReleaseReadinessAction
+      function: getReleaseReadiness
       actionVerb: GET
       description: |
         For one Jira project, returns the release roll-up: every fixVersion
-        with its worst epic score and band (a release is only as ready as
-        its least-ready epic), plus the scored epics. Pass a version name
-        to score one release alone. Use it for "how ready is release 2.4"
-        or "which release is least ready".
+        with its worst epic score and band — a release is only as ready as
+        its least-ready epic. Pass a version name to score one release alone.
       inputs:
         projectKey:
           title: Project key
@@ -170,7 +168,7 @@ modules:
       handler: actions.listMissingContextAction
     - key: simulateWhatIfAction
       handler: actions.simulateWhatIfAction
-    - key: getReleaseReadinessAction
+    - key: getReleaseReadiness
       handler: actions.getReleaseReadinessAction
     - key: driftTrigger
       handler: trigger.handler
