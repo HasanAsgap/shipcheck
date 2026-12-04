@@ -453,26 +453,17 @@ export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
         if (!/atlassian\.net\/wiki|confluence/i.test(url)) continue;
         const pageId = confluencePageIdFromUrl(url);
         let lastUpdated = null;
-        // Fix round 19e — WHY the live -8 proof still failed (5 Des
-        // 01:01 WIB, v6.7.0 diagnostics): the Confluence GET returned
-        // HTTP 410 Gone. Confluence Cloud REST API v1
-        // (/rest/api/content) page CRUD is DEPRECATED and its removal is
-        // rolling out endpoint-by-endpoint into late 2026 (Atlassian
-        // docs + developer community: v1 returns 410 for Forge/OAuth
-        // calls while basic auth still answers 200). The v2 endpoint
-        // below is the supported path: GET /wiki/api/v2/pages/{id}
-        // returns version.when in the DEFAULT representation (no
-        // expansion, no body-format needed). It requires the granular
-        // scope read:page:confluence (manifest) — the classic
-        // read:confluence-content.summary does NOT cover v2. `pageFetch`
-        // records the outcome per page so the MCP diagnostics show it
-        // instead of failing silently.
+        // Fix round 19f — WHY the live -8 proof still failed (5 Des
+        // 01:08 WIB, v7.0.0 diagnostics): the v2 call now SUCCEEDS
+        // (fetchStatus no-version, not 410) but the response has no
+        // `version.when` — Confluence v2 names the field `createdAt`
+        // (v1 used `when`). Accept both so either representation works.
         let pageFetch = 'skipped';
         if (pageId) {
           try {
             const cr = await confluenceGetFn(`/wiki/api/v2/pages/${pageId}`, rc);
             if (cr.ok) {
-              lastUpdated = cr.json.version?.when || null;
+              lastUpdated = cr.json.version?.createdAt || cr.json.version?.when || null;
               pageFetch = lastUpdated ? 'ok' : 'no-version';
             } else {
               pageFetch = `http-${cr.status || 0}`;

@@ -139,11 +139,14 @@ test('fetchLinkedPages: requests the v2 page WITHOUT expansions and records last
     jiraGetFn: async () => remoteLinks(PAGE_URL),
     confluenceGetFn: async (path) => {
       requested = path;
-      return { ok: true, status: 200, json: { version: { when: '2026-12-04T16:41:51.334Z' } } };
+      return { ok: true, status: 200, json: { version: { number: 1, createdAt: '2026-12-04T16:41:51.334Z' } } };
     },
   });
   // Fix round 19e: v1 (/rest/api/content) returns HTTP 410 Gone for
   // Forge/OAuth calls — the supported path is v2, no expansion.
+  // Fix round 19f: v2 names the version timestamp `createdAt` (v1:
+  // `when`) — the fixture uses createdAt; a `when` fallback is also
+  // accepted (see the second test below).
   assert.equal(requested, '/wiki/api/v2/pages/2129924');
   assert.equal(requested.includes('expand='), false);
   assert.equal(requested.includes('/rest/api/content'), false);
@@ -151,6 +154,16 @@ test('fetchLinkedPages: requests the v2 page WITHOUT expansions and records last
   assert.equal(pages[0].lastUpdated, '2026-12-04T16:41:51.334Z');
   assert.equal(pages[0].pageFetch, 'ok');
   assert.equal(notes.length, 0);
+});
+
+test('fetchLinkedPages: a v2 response with version.when (v1 shape) is also accepted', async () => {
+  const notes = [];
+  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => remoteLinks(PAGE_URL),
+    confluenceGetFn: async () => ({ ok: true, status: 200, json: { version: { when: '2026-12-04T16:41:51.334Z' } } }),
+  });
+  assert.equal(pages[0].lastUpdated, '2026-12-04T16:41:51.334Z');
+  assert.equal(pages[0].pageFetch, 'ok');
 });
 
 test('fetchLinkedPages: a refused Confluence GET records http-<status>, never throws, link still counts', async () => {
