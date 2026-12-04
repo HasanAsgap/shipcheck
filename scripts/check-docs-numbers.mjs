@@ -41,9 +41,9 @@ const REPO = 'HasanAsgap/shipcheck';
 const APP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const DOCS = ['README.md', 'docs/DEVPOST-FINAL.md'];
 
-// Just-superseded values (rounds 12-17, superseded by v6.3.0). When a later round bumps the numbers,
+// Just-superseded values (rounds 12-18, superseded by v7.1.0). When a later round bumps the numbers,
 // move the values this round replaced into these lists in the same PR.
-const PREVIOUS_TEST_COUNTS = [136, 142, 161, 185, 207, 222];
+const PREVIOUS_TEST_COUNTS = [136, 142, 161, 185, 207, 222, 234, 256, 261, 262, 266];
 const PREVIOUS_DEPLOYS = [
   { version: 'v5.2.0', head: '7136ffdd', run: '47244663357' },
   { version: 'v5.3.0', head: '176a10ad', run: '47316018461' },
@@ -51,6 +51,12 @@ const PREVIOUS_DEPLOYS = [
   { version: 'v6.0.0', head: '66d1453f', run: '47328157681' },
   { version: 'v6.1.0', head: '43a8c1b7', run: '47334198596' },
   { version: 'v6.2.0', head: '619c8f44', run: '47341519754' },
+  { version: 'v6.3.0', head: '73d19684', run: '47353623515' },
+  { version: 'v6.4.0', head: 'b1e9c24', run: '47379607836' },
+  { version: 'v6.5.0', head: 'c9b9e07', run: '47382087163' },
+  { version: 'v6.6.0', head: '051f4ea', run: '47392040955' },
+  { version: 'v6.7.0', head: '11ad5a9', run: '47393113320' },
+  { version: 'v7.0.0', head: 'cd26725', run: '47394120081' },
 ];
 
 const failures = [];
