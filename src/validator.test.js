@@ -134,10 +134,12 @@ const blocks = (key) => ({
 
 test('confirmedOpenBlockers: only still-linked, still-open cached keys count', () => {
   const json = linksJson([blockedBy('SHIP-5'), blockedBy('SHIP-6', 'Done'), blocks('SHIP-7'), blockedBy('SHIP-8')]);
-  // SHIP-6 is Done (excluded); SHIP-7 is an outward 'blocks' link, not a
-  // blocker of this issue (excluded); SHIP-8 is linked + open but was
-  // never cached (excluded — confirmation never ADDS risk).
-  assert.deepEqual(confirmedOpenBlockers(json, ['SHIP-5', 'SHIP-6', 'SHIP-7']), ['SHIP-5']);
+  // SHIP-6 is Done (excluded); SHIP-8 is linked + open but was never
+  // cached (excluded — confirmation never ADDS risk). SHIP-7 is an
+  // outward 'blocks' link — the same physical link created from the bug
+  // side — and since fix round 13 it COUNTS (ignoring it let a Block-mode
+  // transition sail through, proven live 4 Dec 2026 08:55).
+  assert.deepEqual(confirmedOpenBlockers(json, ['SHIP-5', 'SHIP-6', 'SHIP-7']), ['SHIP-5', 'SHIP-7']);
 });
 
 test('confirmedOpenBlockers: empty cache or empty links confirm nothing', () => {
@@ -153,6 +155,13 @@ const blockedByCrit = (key, statusName = 'To Do', priority = 'Highest') => ({
   inwardIssue: { key, fields: { status: { name: statusName }, priority: { name: priority } } },
 });
 
+// Same as blockedByCrit, but the link was created from the bug side —
+// on the epic it looks like an outward "blocks" link (fix round 13).
+const blocksCrit = (key, statusName = 'To Do', priority = 'Highest') => ({
+  type: { outward: 'blocks' },
+  outwardIssue: { key, fields: { status: { name: statusName }, priority: { name: priority } } },
+});
+
 test('liveOpenCriticalBlockers: finds open Highest/Critical blockers, key only', () => {
   const json = linksJson([
     blockedByCrit('SHIP-5'),
@@ -161,9 +170,13 @@ test('liveOpenCriticalBlockers: finds open Highest/Critical blockers, key only',
     blockedByCrit('SHIP-8', 'To Do', 'High'),
     blockedByCrit('SHIP-9', 'To Do', null),
     blocks('SHIP-10'),
+    blocksCrit('SHIP-11'),
   ]);
   const found = liveOpenCriticalBlockers(json);
-  assert.deepEqual(found.map((b) => b.key), ['SHIP-5', 'SHIP-6']);
+  // SHIP-10 is an outward link with no readable priority — skipped
+  // (fail-open for that key). SHIP-11 is the same face WITH a Highest
+  // priority: it counts (fix round 13 — the reversed creation).
+  assert.deepEqual(found.map((b) => b.key), ['SHIP-5', 'SHIP-6', 'SHIP-11']);
   // No summary is ever carried — the error names the key only (no leak).
   for (const b of found) {
     assert.equal(b.summary, '');
@@ -172,6 +185,7 @@ test('liveOpenCriticalBlockers: finds open Highest/Critical blockers, key only',
   }
   assert.equal(found[0].priority, 'Highest');
   assert.equal(found[1].priority, 'Critical');
+  assert.equal(found[2].priority, 'Highest');
 });
 
 test('liveOpenCriticalBlockers: dedupes, tolerates missing priority/status', () => {
@@ -264,4 +278,31 @@ test('evaluateGateRead: warn mode with a confirmed blocker warns; no blocker all
   const clear = evaluateGateRead({ mode: 'block', riskEntry: null, issueJson: linksJson([]) });
   assert.equal(clear.decision.decision, 'allow');
   assert.equal(clear.decision.result, true);
+});
+
+// --- Link direction (fix round 13: the 4 Dec 2026 08:55 live finding) ---
+
+test('evaluateGateRead: a reversed link (created from the bug side) still blocks', () => {
+  // The epic's only link is an outward "blocks" link to SHIP-5 — the
+  // same physical link created from the bug side. Before round 13 this
+  // sailed through Block mode with decision "allow" and no error.
+  const json = linksJson([blocksCrit('SHIP-5')]);
+  const { decision, discovered } = evaluateGateRead({ mode: 'block', riskEntry: null, issueJson: json });
+  assert.equal(decision.decision, 'block');
+  assert.equal(decision.result, false);
+  assert.deepEqual(decision.blockers, ['SHIP-5']);
+  assert.deepEqual(discovered, ['SHIP-5']);
+  assert.match(decision.errorMessage, /SHIP-5/);
+});
+
+test('evaluateGateRead: a reversed cached blocker is confirmed and blocks', () => {
+  const json = linksJson([blocksCrit('SHIP-5', 'To Do', 'Critical')]);
+  const { decision, discovered } = evaluateGateRead({
+    mode: 'block',
+    riskEntry: freshEntry([crit('SHIP-5')]),
+    issueJson: json,
+  });
+  assert.equal(decision.decision, 'block');
+  assert.equal(decision.result, false);
+  assert.deepEqual(discovered, []);
 });

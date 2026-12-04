@@ -45,6 +45,7 @@ import { assigneeLoadFromGraph, workItemContextFromGraph, workItemAri } from './
 import { recordRisk } from './riskcache.js';
 import { groupEpicsByVersion } from './versions.js';
 import { GATE_PROPERTY_KEY } from './gatemode.js';
+import { blockerLinkIssue } from './links.js';
 
 const log = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...data }));
 
@@ -236,11 +237,12 @@ async function fetchChildren(key, notes, rc, siteUrl) {
 
 async function fetchBlockers(issue, notes, siteUrl) {
   const links = Array.isArray(issue.fields?.issuelinks) ? issue.fields.issuelinks : [];
-  // "X blocks this" is stored as inward "is blocked by"; an outward "blocks"
-  // link means THIS issue blocks the other one, so it is not our blocker.
-  return links
-    .filter((l) => l.type?.inward === 'is blocked by' && l.inwardIssue)
-    .map((l) => toBlocker(l, siteUrl));
+  // Fix round 13 (src/links.js): a "Blocks" link is read from BOTH
+  // faces — inward "is blocked by" (created from the epic) and outward
+  // "blocks" (created from the bug side; the same physical link). A
+  // backwards-created link used to be invisible here and sailed through
+  // the gate in Block mode (proven live 4 Dec 2026 08:55).
+  return links.filter((l) => blockerLinkIssue(l) !== null).map((l) => toBlocker(l, siteUrl));
 }
 
 async function fetchPullRequests(issueId, issueKey, notes, rc) {
