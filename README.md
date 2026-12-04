@@ -133,7 +133,7 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 | `prompts/prompt.md` | Rovo agent prompt |
 | `scripts/validate-manifest.mjs` | Local structural check (stand-in for `forge lint`, which needs login) |
 | `docs/DEMO-SEED.md` | How to build the 2-epic demo project in minutes |
-| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut addenda; current video v5 (~2:57, limit <5 min) — outline in README.md "Video v5 outline" |
+| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut addenda; current video v6 (~3:28, limit <5 min) — outline in README.md "Video v6 outline" |
 | `docs/DEVPOST-DRAFT.md` | Submission text: title, description, testing instructions |
 | `scripts/seed-demo.mjs` | Seeds the SHIP demo project via Jira/Confluence REST (`npm run seed`, `--dry-run` to preview) |
 
@@ -165,8 +165,9 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 > get-release-readiness rolls SHIP up to "Unreleased" worstScore 49).
 > Unit tests 136/136,
 > manifest validator 0 errors, `forge lint` green in CI. Demo video
-> v5 (~2:57) is Public on YouTube: https://youtu.be/LVPi6N74Zko
-> (see Field 10 in docs/DEVPOST-FINAL.md). Fix round 11: the validator
+> v6 (~3:28) is Public on YouTube: https://youtu.be/td1A1yY7U_E
+> (see Field 10 in docs/DEVPOST-FINAL.md). v5 stays Public at
+> https://youtu.be/LVPi6N74Zko. Fix round 11: the validator
 > attachment is now explicit everywhere (install step 5 below,
 > docs/JUDGES.md §9, Field 7 step 1c) and the settings page shows the
 > validator's last-run status — the 4 Dec 2026 live transition test
@@ -247,26 +248,27 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
    docs/SUBMIT-CHECKLIST.md.
    Deadline: **22 Dec 2026 12:00 PT = 23 Dec 03:00 WIB**.
 
-## Video v5 outline (~2:57, for the <5 min demo)
+## Video v6 outline (~3:28, for the <5 min demo)
 
 - 0:00–0:14 — The problem: "Every release, the same meeting: is this epic actually ready?" Show a Jira epic with 12 children, no clear answer — with the demo mode disclosed out loud.
-- 0:14–1:00 — **Live MCP clip, 46 s, recorded terminal session** (pty capture 4 Dec 2026, 14.0 s of real calls; frames are screen-buffer snapshots, not renders): MCP client calls the tools on live SHIP-1 — connect + 4 tools, get-readiness 49 Not ready + gate SHIP-5 + `identity: user`, list-blockers full contract (key, summary, status, priority, real SHIP-5 link), simulate-what-if 49 → 64 (+15, gate cleared), closing with real browser screenshots: the live panel on SHIP-1 (gauge 49/100, NO-GO banner) → the what-if result (49 → 64, "Hard gate clears"). Values verbatim from the verified live output (4 Dec 2026). Full JSON + terminal transcript in `docs/evidence/mcp-live-output-SHIP-1-round8.json` + `docs/evidence/mcp-terminal-session-round8.txt`.
-- 1:00–1:15 — Open the ShipCheck panel on SHIP-12: score **86, Ready**, gauge + checklist (demo data).
-- 1:15–1:39 — Switch to SHIP-27: score **34, Not ready** (demo data). Walk the findings top-down: 1 open blocker, 6 of 12 children open, overdue, no decision page, no test evidence. Show the red NO-GO gate banner: the Highest-priority blocker forces Not ready whatever the score.
-- 1:39–1:48 — Project dashboard: all epics sorted by score, lowest first.
-- 1:48–2:08 — Rovo chat: "Is SHIP-1 ready to ship?" — agent answers from the same score.
-- 2:08–2:41 — How it works: reads run as you (permission-filtered), settings changes need a project admin, the ship-gate validator can stop the move to Done (warn by default, block mode on request, always fails open); Teamwork Graph for people/workload context, Jira REST for issues/PRs/pages, score falls back to Jira-only without TWG. The same four checks are also exposed over MCP.
-- 2:41–2:57 — End card: install link + "Apps for Software Teams, Best app with Atlassian MCP".
-  (v5 was cut at the live baseline 49, what-if 49 → 64, 4 Dec 2026; file + sha256 in docs/DEVPOST-FINAL.md Field 10. v5 is Public at https://youtu.be/LVPi6N74Zko.)
+- 0:14–1:13 — **Live MCP clip, ~59 s, recorded terminal session** (pty capture 4 Dec 2026, 41.73 s of real calls, exit 0; frames are screen-buffer snapshots, not renders): MCP client calls the FIVE tools on live SHIP-1 — connect + get-readiness 49 Not ready + gate SHIP-5 + `identity: user`, list-blockers full contract (key, summary, status, priority, real SHIP-5 link), list-missing-context (3 items: due date, children, test evidence), simulate-what-if 49 → 64 (+15, gate cleared, REAL call), get-release-readiness roll-up Unreleased worstScore 49, Bitbucket live PR #20 MERGED / PR #1 DECLINED — closing with real browser screenshots: the live panel on SHIP-1 (gauge 49/100, NO-GO banner) → the what-if result (49 → 64, "Hard gate clears"). Values verbatim from the verified live output (4 Dec 2026). Raw session evidence in the v6 build report (`hidden_files/VIDEO-RECUT-V6-20261204.md`).
+- 1:13–1:40 — **Live gate scenes** (real browser captures, 4 Dec 2026): SHIP-12 "is blocked by" SHIP-13, created from the EPIC side → Block mode refuses the move to Done ("Transition failed — ShipCheck: SHIP-13 still blocks this release"), settings shows "Validator last ran … decision block (mode block)" → note mode lets the transition through with NO dialog (no form, no prompt — the validator cannot ask for a reason mid-transition), settings shows "… decision note (mode note)".
+- 1:40–1:55 — Open the ShipCheck panel on SHIP-12: score **86, Ready**, gauge + checklist (demo data).
+- 1:55–2:19 — Switch to SHIP-27: score **34, Not ready** (demo data). Walk the findings top-down: 1 open blocker, 6 of 12 children open, overdue, no decision page, no test evidence. Show the red NO-GO gate banner: the Highest-priority blocker forces Not ready whatever the score.
+- 2:19–2:28 — Project dashboard: all epics sorted by score, lowest first.
+- 2:28–2:43 — Rovo chat: "Is SHIP-1 ready to ship?" — agent answers from the same score, five actions.
+- 2:43–3:13 — How it works: reads run as you (permission-filtered), settings changes need a project admin, the ship-gate validator can stop the move to Done (warn/note/block, always fails open); Teamwork Graph for people/workload context, Jira REST for issues/PRs/pages, score falls back to Jira-only without TWG. The same five checks are also exposed over MCP.
+- 3:13–3:29 — End card: install link + "Apps for Software Teams, Best app with Atlassian MCP".
+  (v6 was cut at the live baseline 49, what-if 49 → 64, 4 Dec 2026; file + sha256 in docs/DEVPOST-FINAL.md Field 10. v6 is Public at https://youtu.be/td1A1yY7U_E. v5 stays Public at https://youtu.be/LVPi6N74Zko.)
 
 ## Live MCP response examples (verified 4 Dec 2026 — post-deploy run, source "twg+jira", identity "user")
 
 Real output from the MCP client against the demo site
 (`aldyfitry67.atlassian.net`, epic SHIP-1). Full output in
 `docs/evidence/mcp-live-output-SHIP-1-round11.json` (plus the what-if
-run `docs/evidence/mcp-whatif-SHIP-5-round11.json`; the verbatim
-terminal transcript behind the v5 video clip is
-`docs/evidence/mcp-terminal-session-round8.txt`);
+run `docs/evidence/mcp-whatif-SHIP-5-round11.json`; the v6 video clip's
+terminal session was recorded 4 Dec 2026, 41.73 s, exit 0 — raw session
+evidence in the v6 build report, hidden_files/VIDEO-RECUT-V6-20261204.md);
 the same JSON is in `docs/DEVPOST-FINAL.md` Field 8.
 
 ```json
@@ -431,7 +433,7 @@ when the read fails (`counts.prsUnknown`).
 | Design | One question per surface: issue panel answers "ship or not" in seconds (gauge + NO-GO gate banner + checklist with a next action per finding); dependency-graph SVG (epic ↔ blockers ↔ children, clickable nodes); project dashboard ranks epics lowest-first + per-project scoring settings; every finding names its evidence and a next action; interactive what-if preview and score trend in the panel |
 | Potential Impact | Every release go/no-go meeting runs on this question; the score replaces gut feel with auditable evidence, and the what-if shows exactly which fix moves the number |
 | Innovation / Idea | Gates, not vibes — the score is evidence, the gate is the decision; the same deterministic engine is the panel, the Rovo agent, and the MCP server, so an external agent asks the same question and gets the same answer; per-project PolicyConfig (weights + bands in KVS, tuned on the dashboard) instead of hardcoded weights; a drift trigger keeps the trend alive without anyone opening the panel |
-| Presentation | Demo video v5 (~2:57, <5 min) opening with the problem, then a 46 s recorded live MCP clip (real pty capture 4 Dec 2026: SHIP-1 49 Not ready, list-blockers full contract, what-if 49 → 64 — closing on real browser screenshots), fixture demos moved after the live proof, how-it-works naming asUser reads + admin gates + the ship-gate validator, live demo project on the demo site (SHIP-1 49) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + `rovo:skill` module so a third-party agent can try the tools in 2 minutes, and this README mapping; the demo video v5 is Public on YouTube |
+| Presentation | Demo video v6 (~3:28, <5 min) opening with the problem, then a ~59 s recorded live MCP clip (real pty capture 4 Dec 2026, 41.73 s, exit 0: SHIP-1 49 Not ready, list-blockers full contract, what-if 49 → 64, fixVersion roll-up Unreleased 49, Bitbucket PR #20 MERGED / #1 DECLINED — closing on real browser screenshots) + live gate scenes (Block refusal with the exact error + note mode with no dialog), fixture demos moved after the live proof, how-it-works naming asUser reads + admin gates + the ship-gate validator, live demo project on the demo site (SHIP-1 49) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + `rovo:skill` module so a third-party agent can try the tools in 2 minutes, and this README mapping; the demo video v6 is Public on YouTube |
 
 ## Shipped (features, not roadmap)
 
