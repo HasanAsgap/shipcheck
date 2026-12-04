@@ -1,8 +1,8 @@
 # ShipCheck — Devpost submission FINAL (Codegeist 2026)
 
 > Status 4 Dec 2026: numbers and examples synced to the LIVE baseline
-> (SHIP-1, score 49, what-if 49 → 64) and deploy package HEAD 619c8f44
-> (deploy run 47341519754, `forge lint` clean, deployed v6.2.0; unit tests 222/222).
+> (SHIP-1, score 49, what-if 49 → 64) and deploy package HEAD 73d19684
+> (deploy run 47353623515, `forge lint` clean, deployed v6.3.0; unit tests 234/234).
 > The older `DEVPOST-DRAFT.md` is superseded — the bonus claimed is
 > Atlassian MCP, not Teamwork Graph.
 > Deadline confirmed from the official rules: the Submission Period
@@ -377,12 +377,12 @@ https://youtu.be/LVPi6N74Zko) stays Public as the previous version.
   a full install can only be tested in a browser with a logged-in account):
   https://developer.atlassian.com/console/install/cc9d2c11-d724-4221-b7a9-6d7ff4a09686?signature=AYABeNeizvNcIAvIwTVD7tmsFXMAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucB8OwMalr%2F2HUuFX7rRsZ3dwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDLLbCjgr97r9t%2Fp3LgIBEIA7sG%2BiYgVLezvH%2F0BKZct5ilcPARXwH1oSdZMYMtahUGkLhUMM3j2AI8TQjRItvWplPC8tjODZnpSOSMsAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgH7IgIfmXL6tG7oSDGCDYCNAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQM%2BsUnXzQXKG3qNgUUAgEQgDsrGR7Pe3So%2ByTupI88qP2cLHlvnU6%2FCtgdQTVJDO4%2Fc%2FAx0RmMZ83sUtNdYmLULDBPnzf1p%2B6zGKJBgwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAZiEsZY1qHvkclMM%2FrhgF1MAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzgTvbO4Yjgq64MfdwCARCAO0hwGh%2F2jcdvHwc0KTu%2BCFPAg8Frd9Mh6gAHHreG6RQL1naiYQ6VZ3cOj5VTap5gJEeLAW0y0JdrXBn6AgAAAAAMAAAQAAAAAAAAAAAAAAAAADIWHLtr9%2F3borbF9dbRDev%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADILUcmtlrtsB3CrkivKU6Sbm%2B1I9ZjBp5yXDRbZXmyNi%2BLWrIo0VEeiogEwzdFTzobdG2y6XKRpT4sxlzkkfWhaJZ0%3D&product=jira
 - App ID: cc9d2c11-d724-4221-b7a9-6d7ff4a09686. Deployed to production
-  (deploy package HEAD 619c8f44, 4 Dec 2026, deploy run 47341519754,
-  `forge lint` clean, deployed v6.2.0; tests 222/222, validator manifest 0 error) +
+  (deploy package HEAD 73d19684, 4 Dec 2026, deploy run 47353623515,
+  `forge lint` clean, deployed v6.3.0; tests 234/234, validator manifest 0 error) +
   installed on Jira and Confluence at
   aldyfitry67.atlassian.net (Jira installation ID
   0a05adf4-55bb-441c-b2f2-39a82475db77).
-  Code HEAD 619c8f44 (deployed code, 4 Dec 2026; deploy run 47341519754 succeeded).
+  Code HEAD 73d19684 (deployed code, 4 Dec 2026; deploy run 47353623515 succeeded).
   App ID reconciliation (4 Dec 2026): this is the only app id in the repo.
   It matches manifest.yml (`app.id`,
   ari:cloud:ecosystem::app/cc9d2c11-d724-4221-b7a9-6d7ff4a09686), the
@@ -409,7 +409,7 @@ https://youtu.be/LVPi6N74Zko) stays Public as the previous version.
 | Official Devpost Codegeist 2026 rules (`/rules`) | Read. Video <5 min public YouTube ✓; installation link required ✓; description + technology-requirement explanation + testing instructions required ✓; category + bonus chosen in the form ✓; 1 Grand + 1 Bonus max ✓; Stage One pass/fail then 5 criteria @20% ✓; deadline 22 Dec 12:00 PT = 23 Dec 03:00 WIB ✓ |
 | Kategori | Apps for Software Teams ✓ |
 | Bonus | Best app with Atlassian MCP ✓ (the bonus slot is used for MCP; the Teamwork Graph integration stays in the app) |
-| GitHub repo | Public ✓ — root holds the full source: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓. Deployed build deploy package HEAD 619c8f44, code HEAD 619c8f44 |
+| GitHub repo | Public ✓ — root holds the full source: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓. Deployed build deploy package HEAD 73d19684, code HEAD 73d19684 |
 | License | LICENSE (MIT, HASAN ASGAP) in the repo root ✓ (1,068 bytes) |
 | YouTube video | Video v6 PUBLIC: https://youtu.be/td1A1yY7U_E (3:28, 4 Dec 2026) — the submission link. |
 | Video re-cut v6 | 3:28 (208.87 s), 1920x1080, 15.0 MB, sha256 6b0deab57f557896baaa7fcd750fcc7dc9d16d2fbcfef7b478d3626043c9bca4 ✓ — opens with the problem + live SHIP-1 proof; ~59 s MCP clip is a RECORDING of a real terminal session (pty, 4 Dec 2026, 41.73 s, exit 0): FIVE tools (get-readiness 49, list-blockers, list-missing-context, simulate-what-if 49 → 64 REAL call, get-release-readiness Unreleased 49) + Bitbucket live PR #20 MERGED / #1 DECLINED; NEW gate scenes (Block refusal with the exact error + settings last-run "decision block"; note mode, no dialog, settings "decision note"); fixture segment after the live demo; new narration seg-mcp-v6 (58.44 s) + seg-gate-v6 (27.31 s) + seg-rovo-v6 (15.36 s) + seg-how-v6 (29.47 s), same voice. Verified ffprobe + 21 frames viewed + audio volumedetect (mean −28.2 dB, max −2.5 dB) |
@@ -418,6 +418,6 @@ https://youtu.be/LVPi6N74Zko) stays Public as the previous version.
 | Submit deadline | Confirmed from the official rules https://codegeist2026.devpost.com/rules (read 3 Dec 2026 13:38 UTC): Submission Period closes **Tuesday 22 Dec 2026 12:00 PT = 23 Dec 2026 03:00 WIB** ✓. Judging 5 Jan–3 Feb 2027; winners ~15 Feb 2027 |
 | Live visual evidence | 3 live Jira screenshots (PDF) 3 Dec 18:30 WIB ✓ — SHIP-1 panel (39 Not ready + NO-GO banner), SHIP-5 issue, SHIP board (Backlog 4, Done 1). Additional 3 Dec 18:48–18:49 WIB: SHIP-1 panel (39) + SHIP-5 page after click ✓. Live panel 3 Dec 22:46 WIB: score 49, TrendPanel 39 → 49, dependency graph + node clicks, ProjectSettings card, what-if pre-link 39-era — browser-verified 5/5 ✓. (Screenshots live in the project workspace, not in this repo.) |
 | Installation link | Field 11 link re-verified 3 Dec 2026 13:40 UTC: resolves to the Atlassian login page ("Log in to continue"), not a 404/dead link; signature still accepted ✓. Full install not yet re-tested in a browser session. |
-| App deploy | Production, deploy package HEAD 619c8f44, 4 Dec 2026 (deploy run 47341519754, success — `forge lint` clean, deployed v6.2.0) ✓ + MCP live verified post-deploy in round 17 (5/5 tools, SHIP-1 49, what-if 49 → 64, identity "user", roll-up Unreleased 49) ✓. Unit tests 222/222 in CI (runs 47341056421 + 47341509639); fresh-clone test NOT run this round (the clone hit a security notice — substitute: deploy package verified 104 of 104 entries byte-identical to the files it was built from, 0 mismatch, `testzip` clean) ✓. PR #1 MERGED, read live via the GitHub API (never deducted) ✓. Evidence ronde 17: `docs/evidence/mcp-live-output-SHIP-1-round17.json`, `mcp-whatif-SHIP-5-round17.json` ✓ |
+| App deploy | Production, deploy package HEAD 73d19684, 4 Dec 2026 (deploy run 47353623515, success — `forge lint` clean, deployed v6.3.0) ✓ + MCP live verified post-deploy in round 18 (5/5 tools, SHIP-1 49, what-if 49 → 64, identity "user", roll-up Unreleased 49) ✓. Unit tests 234/234 in CI (runs 47353230918 + 47353603333); fresh-clone test NOT run this round (the clone hit a security notice — substitute: deploy package verified 108 of 108 entries byte-identical to the files it was built from, 0 mismatch, `testzip` clean) ✓. PR #1 MERGED, read live via the GitHub API (never deducted) ✓. Evidence ronde 18: `docs/evidence/mcp-live-output-SHIP-1-round18.json`, `mcp-whatif-SHIP-5-round18.json` ✓. Round 18 fix: flush-on-read + five-minute sweeper (block audit ≤60 s when read, ~5 min backstop) + JQL exact counts as the only load source (TWG load path deleted) ✓ |
 | Manifest `rovo:mcp` | Present: key `shipcheck-mcp`, 5 tools (get-readiness, list-blockers, list-missing-context, simulate-what-if, get-release-readiness) ✓ + `rovo:skill` module (skills/shipcheck-readiness/) ✓ + `jira:workflowValidator` module (shipcheck-ship-gate, warn/note/block, fail-open) ✓ — the validator must be added to the Done transition by a project admin (Field 7 step 1c); it does not attach itself. Response shape verified LIVE via the MCP client 4 Dec 2026 ✓ |
 | Name/email | HASAN ASGAP / aldyfitry67@gmail.com in every field ✓. No FITHRIYAH / masaldie71@gmail.com in this draft ✓ |
