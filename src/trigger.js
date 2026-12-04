@@ -18,8 +18,25 @@
 // Teamwork Graph calls are skipped (no cloudId) and the JQL fallback
 // applies; the score itself is identical in structure, source 'jira-only'.
 //
-// The handler never throws: a bad event is logged and ignored. It never
-// writes to Jira — it only reads and records a snapshot.
+// The handler never throws: a bad event is logged and ignored.
+//
+// PENDING AUDIT COMMENTS (fix round 16 — the 25 s validator timeout):
+// the trigger is ALSO the second layer of the audit-comment delivery.
+// The validator returns its verdict FIRST and only saves a small
+// pending record (audit-pending:<ISSUE>, src/audit.js); this handler
+// flushes that record — before re-scoring — on the next event for the
+// issue, outside the validator's 25 s budget. That is why the trigger
+// is no longer read-only: it posts audit comments (write:jira-work,
+// audit trail only, deduped by signature). A successful transition
+// (note / reviewer-approved) always fires updated:issue, so its comment
+// lands within the platform's delivery delay (up to ~3 min). A refused
+// transition (block) fires no event, so its comment lands on the next
+// touch of the issue instead — the refusal itself is already in the
+// Forge log (`ship-gate-decision`) and the last-run marker. A posted
+// comment fires commented:issue, which re-enters this handler — but the
+// pending record is already cleared by then, so the re-entry is a
+// no-op and cannot loop. The outcome of every flush is logged with
+// the documented `ship-audit-comment-*` event names.
 //
 // IDENTITY (fix round 8): the trigger runs WITHOUT user context, so its
 // reads are asApp BY DESIGN (src/jira.js: the trigger path uses the
@@ -64,6 +81,8 @@
 // the browser, then check the Forge logs for a `readiness-computed` line
 // with that key and no trigger invocation — see docs/JUDGES.md.
 import { collectReadiness, resolveIssueKey } from './jira.js';
+import { kvs } from '@forge/kvs';
+import { flushPendingAudit } from './audit.js';
 
 const log = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...data }));
 
@@ -85,34 +104,46 @@ export function issueIdsFromEvent(event) {
   return [...new Set(ids)];
 }
 
-export async function handler(event) {
+export async function handler(event, deps = {}) {
   // Entry line FIRST: a future zero-log result then proves the platform
   // never delivered the event (rather than leaving open whether the
   // handler ran and returned early). Logged for every invocation.
   const eventType = event?.eventType || null;
-  log('drift-trigger-received', { eventType, hasIssueKey: Boolean(event?.issue?.key) });
+  const logFn = typeof deps.log === 'function' ? deps.log : log;
+  const store = deps.store || kvs;
+  const postFn = typeof deps.postFn === 'function' ? deps.postFn : null;
+  const collect = typeof deps.collectReadiness === 'function' ? deps.collectReadiness : collectReadiness;
+  const resolve = typeof deps.resolveIssueKey === 'function' ? deps.resolveIssueKey : resolveIssueKey;
+  const flush = typeof deps.flushPendingAudit === 'function' ? deps.flushPendingAudit : flushPendingAudit;
+  const flushOpts = { store, log: logFn, ...(postFn ? { postFn } : {}) };
+  logFn('drift-trigger-received', { eventType, hasIssueKey: Boolean(event?.issue?.key) });
   try {
     const key = issueKeyFromEvent(event);
     if (key) {
-      const r = await collectReadiness(key, {});
-      log('drift-trigger-done', { key, eventType, ok: r.ok, score: r.ok ? r.readiness.score : null });
+      // Fix round 16: flush any pending audit comment for this issue
+      // FIRST — the validator returns the verdict before posting, so
+      // the comment lands here, outside its 25 s budget.
+      await flush(key, flushOpts);
+      const r = await collect(key, {});
+      logFn('drift-trigger-done', { key, eventType, ok: r.ok, score: r.ok ? r.readiness.score : null });
       return;
     }
     const ids = issueIdsFromEvent(event);
     if (ids.length === 0) {
-      log('drift-trigger-ignored', { reason: 'no-issue-key', eventType });
+      logFn('drift-trigger-ignored', { reason: 'no-issue-key', eventType });
       return;
     }
     for (const id of ids) {
-      const resolved = await resolveIssueKey(id);
+      const resolved = await resolve(id);
       if (!resolved) {
-        log('drift-trigger-ignored', { reason: 'unresolved-issue-id', eventType, issueId: id });
+        logFn('drift-trigger-ignored', { reason: 'unresolved-issue-id', eventType, issueId: id });
         continue;
       }
-      const r = await collectReadiness(resolved, {});
-      log('drift-trigger-done', { key: resolved, eventType, ok: r.ok, score: r.ok ? r.readiness.score : null });
+      await flush(resolved, flushOpts);
+      const r = await collect(resolved, {});
+      logFn('drift-trigger-done', { key: resolved, eventType, ok: r.ok, score: r.ok ? r.readiness.score : null });
     }
   } catch (e) {
-    log('drift-trigger-failed', { error: String(e?.message || e).slice(0, 160) });
+    logFn('drift-trigger-failed', { error: String(e?.message || e).slice(0, 160) });
   }
 }

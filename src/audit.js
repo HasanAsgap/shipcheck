@@ -134,3 +134,161 @@ export async function postAuditComment(issueKey, adf, deps = {}) {
   }
   return { ok: true, id: posted?.id ?? null };
 }
+
+// Pending audit comments (fix round 16 — the 25 s validator timeout).
+//
+// Round 15 posted the audit comment synchronously inside the validator,
+// AWAITED before the verdict was returned. Live 4 Dec 2026 19:11 WIB:
+// every transition that owed a comment timed out at Forge's 25.00 s
+// limit (7/7 on SHIP, 2/2 Note on SBOX) — the `ship-gate-decision`
+// line WAS logged but NO `ship-audit-comment-*` line ever appeared,
+// while the comment itself DID land on the issue: the function died
+// inside the awaited post, after the POST reached Jira. The allow path
+// (no comment) kept working. So the verdict must never wait for the
+// post again.
+//
+// The new shape, two layers:
+//   1. The validator returns the verdict FIRST, then fires ONE
+//      fire-and-forget post attempt (flushPendingAudit below) that
+//      must never delay or change the verdict. If the Forge runtime
+//      freezes that attempt, layer 2 picks it up.
+//   2. The validator ALSO saves a small pending record in KVS
+//      (audit-pending:<ISSUE>) before returning. The drift trigger
+//      (src/trigger.js) — which runs outside the validator's 25 s
+//      budget — flushes the pending record on the next event for the
+//      issue. Dedupe by signature (audit-last:<ISSUE>) means the
+//      floating attempt and the trigger can never double-post, except
+//      for a freeze between the POST and the dedupe write (cosmetic).
+// A pending record is cleared by the validator whenever the latest
+// decision for the issue is NOT comment-worthy (allow / warn / off /
+// fail-open), so a stale "block" comment can never land after the
+// ship already sailed through.
+
+export const PENDING_AUDIT_MAX_AGE_MS = 15 * 60 * 1000;
+export const PENDING_AUDIT_MAX_ATTEMPTS = 3;
+
+export const auditPendingKey = (issueKey) =>
+  `audit-pending:${String(issueKey || '').trim().toUpperCase()}`;
+
+// The decisions that owe an audit comment on the epic. Anything else
+// (allow / warn / off / fail-open) owes none.
+export const COMMENT_DECISIONS = ['note', 'block', 'reviewer-approved'];
+
+// Pure: build the pending-audit record for one gate decision, or null
+// when the decision owes no comment. The record carries everything
+// the drift trigger needs to rebuild the comment later — the validator
+// has already returned by then, so nothing may be left behind.
+export function buildPendingAudit({ issueKey, mode, decision, score, band, blockers, overrideReason, approval, signature, createdAt }) {
+  if (!COMMENT_DECISIONS.includes(decision)) return null;
+  const key = String(issueKey || '').trim().toUpperCase();
+  if (!key) return null;
+  const keys = [...new Set((Array.isArray(blockers) ? blockers : []).map((k) => String(k || '').trim().toUpperCase()).filter(Boolean))];
+  return {
+    issueKey: key,
+    mode: mode || '',
+    decision,
+    score: typeof score === 'number' ? score : null,
+    band: typeof band === 'string' ? band : null,
+    blockers: keys,
+    overrideReason: typeof overrideReason === 'string' && overrideReason.trim() ? overrideReason.trim() : null,
+    approval: approval || null,
+    signature: typeof signature === 'string' ? signature : auditSignature({ issueKey: key, mode, decision, blockers: keys, approval }),
+    createdAt: typeof createdAt === 'number' ? createdAt : Date.now(),
+    attempts: 0,
+  };
+}
+
+// Best-effort KVS helpers for the pending record. Never throw.
+export async function savePendingAudit(record, store = kvs) {
+  try {
+    if (!record || !record.issueKey) return false;
+    await store.set(auditPendingKey(record.issueKey), record);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function readPendingAudit(issueKey, store = kvs) {
+  try {
+    const v = await store.get(auditPendingKey(issueKey));
+    if (v == null || typeof v !== 'object') return null;
+    return v;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearPendingAudit(issueKey, store = kvs) {
+  try {
+    if (typeof store.delete === 'function') await store.delete(auditPendingKey(issueKey));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const auditLog = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...data }));
+
+// Post one pending audit comment — the single place that does it, used
+// by the validator's fire-and-forget attempt AND by the drift trigger.
+// `deps` carries an optional prebuilt `record` (validator path —
+// avoids a re-read), a `store`, an injectable `postFn` (tests), a
+// `log` fn and a `now` clock. Returns { ok, outcome } with outcome
+// 'posted' | 'skipped' | 'failed' | 'stale' | 'none'. Never throws.
+// The outcome is always logged with the documented event names —
+// 'none' (nothing pending) stays silent, so the drift trigger does not
+// spam the logs on every issue event.
+export async function flushPendingAudit(issueKey, deps = {}) {
+  const key = String(issueKey || '').trim().toUpperCase();
+  const store = deps.store || kvs;
+  const logFn = typeof deps.log === 'function' ? deps.log : auditLog;
+  const nowMs = typeof deps.now === 'function' ? deps.now() : Date.now();
+  if (!key) return { ok: false, outcome: 'none' };
+  let record = deps.record || null;
+  try {
+    if (!record) record = await readPendingAudit(key, store);
+  } catch {
+    record = null;
+  }
+  if (!record || typeof record !== 'object') return { ok: true, outcome: 'none' };
+  if (typeof record.createdAt === 'number' && nowMs - record.createdAt > PENDING_AUDIT_MAX_AGE_MS) {
+    await clearPendingAudit(key, store);
+    logFn('ship-audit-comment-skipped', { issueKey: key, decision: record.decision || null, reason: 'stale-pending' });
+    return { ok: true, outcome: 'stale' };
+  }
+  const signature = typeof record.signature === 'string' ? record.signature : auditSignature(record);
+  let posted;
+  try {
+    posted = await postAuditComment(key, buildAuditComment(record), {
+      signature,
+      store,
+      ...(typeof deps.postFn === 'function' ? { postFn: deps.postFn } : {}),
+    });
+  } catch (e) {
+    posted = { ok: false, error: String(e?.message || e).slice(0, 160) };
+  }
+  if (posted.ok && posted.skipped) {
+    await clearPendingAudit(key, store);
+    logFn('ship-audit-comment-skipped', { issueKey: key, decision: record.decision || null, reason: 'duplicate' });
+    return { ok: true, outcome: 'skipped' };
+  }
+  if (posted.ok) {
+    await clearPendingAudit(key, store);
+    logFn('ship-audit-comment-posted', { issueKey: key, decision: record.decision || null, ...(posted.id ? { commentId: posted.id } : {}) });
+    return { ok: true, outcome: 'posted', id: posted.id ?? null };
+  }
+  const attempts = (typeof record.attempts === 'number' ? record.attempts : 0) + 1;
+  if (attempts >= PENDING_AUDIT_MAX_ATTEMPTS) {
+    await clearPendingAudit(key, store);
+    logFn('ship-audit-comment-failed', { issueKey: key, decision: record.decision || null, error: posted.error || 'post failed', reason: 'retry-exhausted' });
+  } else {
+    try {
+      await savePendingAudit({ ...record, attempts }, store);
+    } catch {
+      // The retry count is lost; the record stays for the next event.
+    }
+    logFn('ship-audit-comment-failed', { issueKey: key, decision: record.decision || null, error: posted.error || 'post failed', attempts });
+  }
+  return { ok: false, outcome: 'failed', error: posted.error || 'post failed', attempts };
+}
