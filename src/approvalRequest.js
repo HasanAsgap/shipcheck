@@ -8,7 +8,9 @@
 //
 //   * the agent (Rovo / MCP) calls `request-reviewer-approval` with an
 //     issue key and optionally a reviewer account id + a reason;
-//   * the request is recorded in KVS (`gate-approval-request:<ISSUE>`) and
+//   * the request is recorded in KVS (`gate-approval-request:<ISSUE>`),
+//     mirrored to the Jira issue property `shipcheck-approval-request`
+//     (fix round 27 — the panel reads a different KVS than MCP), and
 //     a comment is posted on the epic naming the reviewer (with an
 //     @-mention), the score/band at request time, the open critical
 //     blockers, and the reason;
@@ -47,6 +49,19 @@ export const MAX_REQUEST_REASON_CHARS = 280;
 
 export const approvalRequestKey = (issueKey) =>
   `gate-approval-request:${String(issueKey || '').trim().toUpperCase()}`;
+
+// Fix round 27 — the Jira ISSUE property that mirrors the approval
+// request (`shipcheck-approval-request`, the record itself). The KVS
+// record above lives in the writer's install partition: the MCP
+// `request-reviewer-approval` tool writes it, but the Jira panel reads
+// a different KVS and never saw it (live 5 Dec 2026: the ADF comment
+// landed on SBOX-35, yet the panel said "No second-person approval
+// recorded" and the GovTimeline showed no approval-requested event).
+// The issue property is the single source readable from every install
+// — the same fix as the Reviewer flag mirror (fix round 23). Set issue
+// property needs only `write:jira-work` (already held for audit
+// comments) — NO new scope, unlike the project property (fix round 26).
+export const APPROVAL_REQUEST_PROPERTY_KEY = 'shipcheck-approval-request';
 
 const cleanKey = (v) => String(v || '').trim().toUpperCase();
 const cleanId = (v) => String(v || '').trim();
@@ -186,9 +201,12 @@ async function defaultPostFn(issueKey, adf) {
 }
 
 // Record (or return) an approval request for one issue. deps are
-// injectable for tests: { store, postFn, nowFn, govEventFn }.
+// injectable for tests: { store, postFn, nowFn, govEventFn,
+// putIssueProperty } — putIssueProperty(issueKey, record) mirrors the
+// record to the Jira issue property (fix round 27); when it is passed,
+// the result carries `mirror` ({ ok, via } or { ok: false, error }).
 // Returns { ok: true, status: 'requested' | 'already-pending', request,
-// selfRequest } or { ok: false, errors }. Never throws.
+// selfRequest, mirror } or { ok: false, errors }. Never throws.
 export async function requestApproval(args, deps = {}) {
   const store = deps.store || kvs;
   const postFn = deps.postFn || defaultPostFn;
@@ -255,6 +273,19 @@ export async function requestApproval(args, deps = {}) {
   } catch (e) {
     return { ok: false, errors: [`Request comment posted but the record could not be saved: ${String(e?.message || e).slice(0, 120)}`] };
   }
+  // Fix round 27: mirror the record to the Jira issue property — the
+  // single source readable from every install (see the constant above).
+  // Best-effort, never gating: a mirror failure is reported in
+  // `mirror`, the request still stands (the comment + KVS record
+  // already landed).
+  let mirror = null;
+  if (typeof deps.putIssueProperty === 'function') {
+    try {
+      mirror = await deps.putIssueProperty(issueKey, record);
+    } catch (e) {
+      mirror = { ok: false, error: String(e?.message || e).slice(0, 160) };
+    }
+  }
   try {
     await govEventFn(
       'issue',
@@ -272,14 +303,43 @@ export async function requestApproval(args, deps = {}) {
   } catch {
     // The log is an audit trail — a failure never breaks the request.
   }
-  return { ok: true, status: 'requested', request: record, selfRequest };
+  return { ok: true, status: 'requested', request: record, selfRequest, mirror };
+}
+
+// Read the approval request for an issue, property-aware (fix round
+// 27): the KVS record first, then the Jira issue property
+// `shipcheck-approval-request` (the mirror written by requestApproval).
+// The MCP tool and the Jira panel read different KVS partitions, so a
+// KVS-only read made the panel blind to MCP requests. Returns
+// { request, source } — source is 'kvs', 'property', or null (no record
+// anywhere). Never throws.
+export async function readApprovalRequest(issueKey, store = kvs, opts = {}) {
+  const key = cleanKey(issueKey);
+  if (!key) return { request: null, source: null };
+  try {
+    const fromKvs = parseApprovalRequest(await store.get(approvalRequestKey(key)));
+    if (fromKvs) return { request: fromKvs, source: 'kvs' };
+  } catch {
+    // A broken KVS falls through to the property — same as
+    // readReviewerEnabled (src/reviewer.js).
+  }
+  if (typeof opts.fetchProperty === 'function') {
+    try {
+      const fromProperty = parseApprovalRequest(await opts.fetchProperty(key));
+      if (fromProperty) return { request: fromProperty, source: 'property' };
+    } catch {
+      // An unreadable property is the same as no record.
+    }
+  }
+  return { request: null, source: null };
 }
 
 // Read the stored approval request for an issue (null when none).
+// Property-aware via opts.fetchProperty — see readApprovalRequest.
 // Never throws.
-export async function getApprovalRequest(issueKey, store = kvs) {
+export async function getApprovalRequest(issueKey, store = kvs, opts = {}) {
   try {
-    return parseApprovalRequest(await store.get(approvalRequestKey(issueKey)));
+    return (await readApprovalRequest(issueKey, store, opts)).request;
   } catch {
     return null;
   }
@@ -288,16 +348,30 @@ export async function getApprovalRequest(issueKey, store = kvs) {
 // Resolve a pending request ('approved' when the reviewer approves in
 // the panel, 'superseded' when a newer request replaces it). Only a
 // pending request transitions; anything else is a no-op returning false.
-// Best-effort: never throws.
-export async function resolveApprovalRequest(issueKey, status, store = kvs) {
+// Best-effort: never throws. The read is property-aware (fix round 27):
+// a request recorded by MCP lives in the MCP partition's KVS, so a
+// KVS-only read here made a panel approval leave the request 'pending'
+// forever. opts.putIssueProperty mirrors the resolved record the same
+// way requestApproval mirrors the pending one.
+export async function resolveApprovalRequest(issueKey, status, store = kvs, opts = {}) {
   try {
     const key = cleanKey(issueKey);
     if (!key) return false;
     const next = status === 'approved' ? 'approved' : status === 'superseded' ? 'superseded' : null;
     if (!next) return false;
-    const current = parseApprovalRequest(await store.get(approvalRequestKey(key)));
+    const { request: current } = await readApprovalRequest(key, store, opts);
     if (!current || current.status !== 'pending') return false;
-    await store.set(approvalRequestKey(key), { ...current, status: next });
+    const resolved = { ...current, status: next };
+    await store.set(approvalRequestKey(key), resolved);
+    if (typeof opts.putIssueProperty === 'function') {
+      try {
+        await opts.putIssueProperty(key, resolved);
+      } catch {
+        // The approval stands; the panel reads the KVS record first and
+        // the property second, so a missed mirror heals on the next
+        // request — it never blocks the resolve.
+      }
+    }
     try {
       await recordGovEvent(
         'issue',

@@ -948,6 +948,13 @@ function GovTimeline({ issueKey, projectKey }) {
         return `${e.decision || 'decision'}${e.mode ? ` (mode ${e.mode})` : ''}${e.reason ? ` — “${e.reason}”` : ''}`;
       case 'approval':
         return `Approved by ${e.reviewerName || 'a reviewer'}${typeof e.score === 'number' ? ` at score ${e.score}` : ''}`;
+      case 'approval-requested':
+        // Fix round 27: the synthesized event (derived from the request
+        // record when the KVS log lacks it) carries the reviewer + score
+        // — without this case the timeline row rendered an empty detail.
+        return `Requested from ${e.reviewerName || 'a reviewer'}${typeof e.score === 'number' ? ` at score ${e.score}` : ''}`;
+      case 'approval-request-resolved':
+        return `Request ${e.status === 'approved' ? 'resolved by approval' : e.status === 'superseded' ? 'superseded by a newer request' : 'resolved'}${e.reviewerName ? ` — ${e.reviewerName}` : ''}`;
       case 'mode-change':
         return `Gate mode is now ${e.mode || 'unknown'}`;
       case 'reason-change':

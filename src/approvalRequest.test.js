@@ -5,11 +5,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   approvalRequestKey,
+  APPROVAL_REQUEST_PROPERTY_KEY,
   parseApprovalRequest,
   pickSuggestedReviewer,
   buildApprovalRequestComment,
   requestApproval,
   getApprovalRequest,
+  readApprovalRequest,
   resolveApprovalRequest,
   MAX_REQUEST_REASON_CHARS,
 } from './approvalRequest.js';
@@ -248,4 +250,148 @@ test('getApprovalRequest never throws on a broken store', async () => {
     },
   };
   assert.equal(await getApprovalRequest('SHIP-1', broken), null);
+});
+
+// --- Fix round 27: the Jira issue-property mirror --------------------
+// The MCP tool and the Jira panel read different KVS partitions, so the
+// record must also live on the issue itself (`shipcheck-approval-
+// request`), or the panel never sees an MCP request (live 5 Dec 2026).
+
+test('APPROVAL_REQUEST_PROPERTY_KEY is the issue-property key', () => {
+  assert.equal(APPROVAL_REQUEST_PROPERTY_KEY, 'shipcheck-approval-request');
+});
+
+test('requestApproval mirrors the record to the issue property and reports it', async () => {
+  const store = fakeStore();
+  const mirrors = [];
+  const res = await requestApproval(baseArgs, {
+    store,
+    postFn: async () => ({ id: '10001' }),
+    nowFn: () => NOW,
+    govEventFn: async () => {},
+    putIssueProperty: async (issueKey, value) => {
+      mirrors.push({ issueKey, value });
+      return { ok: true, via: 'app' };
+    },
+  });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.mirror, { ok: true, via: 'app' });
+  assert.equal(mirrors.length, 1);
+  assert.equal(mirrors[0].issueKey, 'SHIP-1');
+  assert.equal(mirrors[0].value.reviewerName, 'Rani Reviewer');
+  assert.equal(mirrors[0].value.status, 'pending');
+  assert.equal(mirrors[0].value.commentId, '10001');
+});
+
+test('requestApproval still succeeds when the mirror fails — the failure is reported, the request stands', async () => {
+  const store = fakeStore();
+  const res = await requestApproval(baseArgs, {
+    store,
+    postFn: async () => ({ id: '10001' }),
+    nowFn: () => NOW,
+    govEventFn: async () => {},
+    putIssueProperty: async () => ({ ok: false, error: 'Issue property write failed (401 as app).' }),
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.status, 'requested');
+  assert.equal(res.mirror.ok, false);
+  assert.match(res.mirror.error, /401 as app/);
+  assert.equal((await getApprovalRequest('SHIP-1', store)).status, 'pending');
+});
+
+test('requestApproval without putIssueProperty reports mirror null', async () => {
+  const store = fakeStore();
+  const res = await requestApproval(baseArgs, {
+    store,
+    postFn: async () => ({ id: '10001' }),
+    nowFn: () => NOW,
+    govEventFn: async () => {},
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.mirror, null);
+});
+
+test('requestApproval never breaks when the mirror throws', async () => {
+  const store = fakeStore();
+  const res = await requestApproval(baseArgs, {
+    store,
+    postFn: async () => ({ id: '10001' }),
+    nowFn: () => NOW,
+    govEventFn: async () => {},
+    putIssueProperty: async () => {
+      throw new Error('property down');
+    },
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.mirror.ok, false);
+  assert.match(res.mirror.error, /property down/);
+});
+
+test('readApprovalRequest falls back to the issue property when KVS is empty', async () => {
+  const store = fakeStore();
+  const propertyRecord = { ...baseArgs, requestedAt: NOW, status: 'pending', commentId: '10001' };
+  const { request, source } = await readApprovalRequest('SHIP-1', store, {
+    fetchProperty: async (issueKey) => {
+      assert.equal(issueKey, 'SHIP-1');
+      return propertyRecord;
+    },
+  });
+  assert.equal(source, 'property');
+  assert.equal(request.reviewerName, 'Rani Reviewer');
+  assert.equal(request.commentId, '10001');
+  // getApprovalRequest returns the record itself through the same path.
+  assert.equal((await getApprovalRequest('SHIP-1', store, { fetchProperty: async () => propertyRecord })).reviewerName, 'Rani Reviewer');
+});
+
+test('readApprovalRequest prefers KVS over the property', async () => {
+  const store = fakeStore();
+  await store.set(approvalRequestKey('SHIP-1'), { ...baseArgs, requestedAt: NOW, status: 'pending', reviewerName: 'KVS Reviewer' });
+  let propertyReads = 0;
+  const { request, source } = await readApprovalRequest('SHIP-1', store, {
+    fetchProperty: async () => {
+      propertyReads += 1;
+      return { ...baseArgs, requestedAt: NOW, status: 'pending', reviewerName: 'Property Reviewer' };
+    },
+  });
+  assert.equal(source, 'kvs');
+  assert.equal(request.reviewerName, 'KVS Reviewer');
+  assert.equal(propertyReads, 0);
+});
+
+test('readApprovalRequest returns null when both are empty; a broken KVS falls through to the property', async () => {
+  const empty = fakeStore();
+  assert.deepEqual(await readApprovalRequest('SHIP-1', empty, { fetchProperty: async () => null }), { request: null, source: null });
+  const broken = {
+    get: async () => {
+      throw new Error('kvs down');
+    },
+  };
+  const propertyRecord = { ...baseArgs, requestedAt: NOW, status: 'pending', commentId: '10001' };
+  const { request, source } = await readApprovalRequest('SHIP-1', broken, {
+    fetchProperty: async () => propertyRecord,
+  });
+  assert.equal(source, 'property');
+  assert.equal(request.reviewerName, 'Rani Reviewer');
+});
+
+test('resolveApprovalRequest reads property-aware and mirrors the resolved record', async () => {
+  const store = fakeStore();
+  const propertyRecord = { ...baseArgs, requestedAt: NOW, status: 'pending', commentId: '10001' };
+  const mirrors = [];
+  const opts = {
+    fetchProperty: async () => propertyRecord,
+    putIssueProperty: async (issueKey, value) => {
+      mirrors.push({ issueKey, value });
+      return { ok: true, via: 'app' };
+    },
+  };
+  // The KVS is empty (panel partition) — the record comes from the
+  // property, and the resolve must still transition it.
+  assert.equal(await resolveApprovalRequest('SHIP-1', 'approved', store, opts), true);
+  assert.equal(mirrors.length, 1);
+  assert.equal(mirrors[0].value.status, 'approved');
+  assert.equal(mirrors[0].value.reviewerName, 'Rani Reviewer');
+  // A second resolve is a no-op (no longer pending).
+  assert.equal(await resolveApprovalRequest('SHIP-1', 'approved', store, opts), false);
+  assert.equal(mirrors.length, 1);
 });
