@@ -6,6 +6,9 @@ import assert from 'node:assert/strict';
 import {
   gateReviewerKey,
   gateApprovalKey,
+  REVIEWER_PROPERTY_KEY,
+  parseReviewerFlag,
+  readReviewerEnabled,
   getReviewerEnabled,
   saveReviewerEnabled,
   parseApproval,
@@ -260,4 +263,80 @@ test('saveReviewerEnabled appends a reviewer-toggle event to the project log', a
   assert.equal(events[0].kind, 'reviewer-toggle');
   assert.equal(events[0].enabled, true);
   assert.equal(events[1].enabled, false);
+});
+
+// --- Reviewer flag: project-property mirror (fix round 23) -------------
+
+test('REVIEWER_PROPERTY_KEY is the cross-install mirror key', () => {
+  assert.equal(REVIEWER_PROPERTY_KEY, 'shipcheck-reviewer');
+  assert.notEqual(REVIEWER_PROPERTY_KEY, gateReviewerKey('SHIP'));
+});
+
+test('parseReviewerFlag accepts the object shape + bare booleans, rejects the rest', () => {
+  assert.equal(parseReviewerFlag({ enabled: true, updatedAt: 1 }), true);
+  assert.equal(parseReviewerFlag({ enabled: false }), false);
+  assert.equal(parseReviewerFlag(true), true);
+  assert.equal(parseReviewerFlag(false), false);
+  assert.equal(parseReviewerFlag(null), null);
+  assert.equal(parseReviewerFlag(undefined), null);
+  assert.equal(parseReviewerFlag({ enabled: 'yes' }), false);
+  assert.equal(parseReviewerFlag('yes'), null);
+});
+
+test('readReviewerEnabled: KVS wins; property decides when KVS is empty; defaults when both are', async () => {
+  const s = store();
+  // Nothing anywhere → off, source defaults.
+  assert.deepEqual(await readReviewerEnabled('SHIP', s, { fetchProperty: async () => null }), { enabled: false, source: 'defaults' });
+  // Property only → on, source property.
+  assert.deepEqual(await readReviewerEnabled('SHIP', s, { fetchProperty: async () => ({ enabled: true, updatedAt: 1 }) }), { enabled: true, source: 'property' });
+  // The Jira {key, value} wrapper is unwrapped (defense in depth).
+  assert.deepEqual(await readReviewerEnabled('SHIP', s, { fetchProperty: async () => ({ key: 'shipcheck-reviewer', value: { enabled: true } }) }), { enabled: true, source: 'property' });
+  // KVS wins over the property, either way round.
+  await s.set(gateReviewerKey('SHIP'), { enabled: false, updatedAt: 1 });
+  assert.deepEqual(await readReviewerEnabled('SHIP', s, { fetchProperty: async () => ({ enabled: true }) }), { enabled: false, source: 'kvs' });
+  await s.set(gateReviewerKey('SHIP'), { enabled: true, updatedAt: 1 });
+  assert.deepEqual(await readReviewerEnabled('SHIP', s, { fetchProperty: async () => ({ enabled: false }) }), { enabled: true, source: 'kvs' });
+  // A broken KVS falls through to the property instead of reading as disabled.
+  assert.deepEqual(await readReviewerEnabled('SHIP', brokenStore, { fetchProperty: async () => ({ enabled: true }) }), { enabled: true, source: 'property' });
+  // A throwing fetchProperty falls through to the next source, never throws.
+  assert.deepEqual(await readReviewerEnabled('SHIP', s, { fetchProperty: async () => { throw new Error('jira down'); } }), { enabled: true, source: 'kvs' });
+  const empty = store();
+  assert.deepEqual(await readReviewerEnabled('SHIP', empty, { fetchProperty: async () => { throw new Error('jira down'); } }), { enabled: false, source: 'defaults' });
+});
+
+test('getReviewerEnabled sees the property through opts.fetchProperty', async () => {
+  const s = store();
+  assert.equal(await getReviewerEnabled('SHIP', s, { fetchProperty: async () => ({ enabled: true }) }), true);
+  assert.equal(await getReviewerEnabled('SHIP', s), false);
+});
+
+test('saveReviewerEnabled mirrors to the property and reports the mirror', async () => {
+  const s = store();
+  const mirrored = [];
+  const putProperty = async (key, value) => { mirrored.push([key, value]); return { ok: true }; };
+  const saved = await saveReviewerEnabled('SHIP', true, s, { putProperty });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.enabled, true);
+  assert.deepEqual(saved.mirror, { ok: true });
+  assert.equal(mirrored.length, 1);
+  assert.equal(mirrored[0][0], 'SHIP');
+  assert.equal(mirrored[0][1].enabled, true);
+  assert.equal(typeof mirrored[0][1].updatedAt, 'number');
+  // KVS still holds the same value (the panel's truth).
+  assert.equal(await getReviewerEnabled('SHIP', s), true);
+  // A failing mirror does NOT fail the save — it is reported.
+  const failing = async () => ({ ok: false, error: 'Project property write failed (403).' });
+  const saved2 = await saveReviewerEnabled('SHIP', false, s, { putProperty: failing });
+  assert.equal(saved2.ok, true);
+  assert.equal(saved2.enabled, false);
+  assert.deepEqual(saved2.mirror, { ok: false, error: 'Project property write failed (403).' });
+  // A throwing mirror is reported the same way.
+  const throwing = async () => { throw new Error('no user context'); };
+  const saved3 = await saveReviewerEnabled('SHIP', true, s, { putProperty: throwing });
+  assert.equal(saved3.ok, true);
+  assert.match(saved3.mirror.error, /no user context/);
+  // No putProperty at all → mirror null, KVS-only (pre-round-23 behavior).
+  const saved4 = await saveReviewerEnabled('SHIP', false, s);
+  assert.equal(saved4.ok, true);
+  assert.equal(saved4.mirror, null);
 });

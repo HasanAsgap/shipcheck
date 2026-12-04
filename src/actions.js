@@ -12,7 +12,7 @@
 
 // Rovo puts the person chatting in payload.context.accountId, the site in
 // payload.context.cloudId, and the open work item in context.jira.issueKey.
-import { collectReadiness, collectProjectReadiness, fetchIssueAssignee } from './jira.js';
+import { collectReadiness, collectProjectReadiness, fetchIssueAssignee, fetchReviewerProperty } from './jira.js';
 import { simulateWhatIf } from './scoring.js';
 import { getReviewerEnabled } from './reviewer.js';
 import { requestApproval, pickSuggestedReviewer } from './approvalRequest.js';
@@ -72,6 +72,20 @@ export function compactReadiness(r) {
       runbookSlaHours: typeof r.config?.runbookSlaHours === 'number' ? r.config.runbookSlaHours : null,
       pages: (r.input?.pages || []).map((p) => ({ title: p.title || '', lastUpdatedKnown: !!p.lastUpdated, fetchStatus: p.pageFetch || 'unknown' })),
     },
+    // Fix round 23 — the gate mode + Reviewer flag as the MCP caller
+    // sees them, with the source each came from ('kvs' | 'property' |
+    // 'defaults'). The flag lives in KVS + the Jira project property
+    // (see src/reviewer.js); a 'property' source on a flag the panel
+    // shows as ON proves the MCP context reads a different KVS, and a
+    // 'defaults' source on a flag the panel shows as ON proves the
+    // mirror has not been written yet. Additive only; the score path
+    // is untouched.
+    reviewer: r.reviewer && typeof r.reviewer.enabled === 'boolean'
+      ? { enabled: r.reviewer.enabled, source: r.reviewer.source || 'unknown' }
+      : { enabled: false, source: 'unknown' },
+    gateMode: r.gateMode && typeof r.gateMode.mode === 'string'
+      ? { mode: r.gateMode.mode, source: r.gateMode.source || 'unknown' }
+      : { mode: 'warn', source: 'unknown' },
     // Who holds the open work (fix round 14, P1-8): [{ accountId,
     // displayName, openCount, teamNames, teamsOk }] — display only,
     // never scored. teamsOk (fix round 21) is true when the graph read
@@ -113,7 +127,11 @@ export function criticalBlockerKeys(r) {
 // KVS and posts a comment on the epic naming the reviewer, the score and
 // the open critical blockers. Guards, in order:
 //   1. Reviewer Mode must be enabled for the project (else a clear
-//      error telling the admin where to enable it).
+//      error telling the admin where to enable it). The flag is read
+//      property-aware (fix round 23): KVS first, then the Jira project
+//      property `shipcheck-reviewer` — the MCP context reads a
+//      different KVS than the settings page, so a KVS-only read saw
+//      the flag as OFF while the panel showed ON.
 //   2. The epic's assignee can never be the requested reviewer
 //      (second-person rule — same as the panel's recordReviewerApproval).
 //   3. No reviewer given → ask the top of the "Who to ask" shortlist
@@ -133,7 +151,12 @@ export async function requestReviewerApprovalAction(payload) {
     const r = await collectReadiness(key, ctx);
     if (!r.ok) return { error: r.error };
     const projectKey = key.split('-')[0] || '';
-    if (!(await getReviewerEnabled(projectKey))) {
+    // Fix round 23: read the flag property-aware — the MCP context
+    // reads a different KVS than the settings page (see src/reviewer.js
+    // header), so a KVS-only read here saw OFF while the panel showed
+    // ON. The guard itself is unchanged: still fail-CLOSED, an
+    // unreadable flag still refuses.
+    if (!(await getReviewerEnabled(projectKey, undefined, { fetchProperty: (pk) => fetchReviewerProperty(pk) }))) {
       return {
         error: `Second-person approval is not enabled for ${projectKey}. A project admin enables it on the ship gate settings page — until then the request cannot be recorded.`,
       };

@@ -42,13 +42,13 @@ import { fetchGithubPr, getGithubPat } from './github.js';
 import { fetchBitbucketPr } from './bitbucket.js';
 import { issueUrl } from './urls.js';
 import { assigneeTeamsFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
-import { suggestReviewers } from './reviewer.js';
+import { suggestReviewers, REVIEWER_PROPERTY_KEY, parseReviewerFlag, readReviewerEnabled } from './reviewer.js';
 import { unwrapEntityProperty } from './props.js';
 import { recordRisk } from './riskcache.js';
 import { flushPendingAudit } from './audit.js';
 import { kvs } from '@forge/kvs';
 import { groupEpicsByVersion } from './versions.js';
-import { GATE_PROPERTY_KEY } from './gatemode.js';
+import { GATE_PROPERTY_KEY, getGateMode } from './gatemode.js';
 import { blockerLinkIssue } from './links.js';
 
 const log = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...data }));
@@ -96,6 +96,24 @@ async function jiraGet(path, rc = newReadContext()) {
     } catch (e2) {
       return { ok: false, status: 0, json: null, identity: 'app', error: String(e2?.message || e2) };
     }
+  }
+}
+
+// Identity-aware Jira PUT, asUser ONLY (no asApp fallback): a property
+// write is an admin action and the resolver already verified
+// ADMINISTER_PROJECTS for the VIEWING user — letting the app write on
+// its own would bypass that check. Returns { ok, status, error? }.
+async function jiraPut(path, body) {
+  try {
+    const res = await api.asUser().requestJira(assumeTrustedRoute(path), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return { ok: false, status: res.status };
+    return { ok: true, status: res.status };
+  } catch (e) {
+    return { ok: false, status: 0, error: String(e?.message || e) };
   }
 }
 
@@ -181,6 +199,34 @@ export async function fetchProjectProperty(projectKey, rc = newReadContext()) {
   const value = r.ok ? unwrapEntityProperty(r.json ?? null) : null;
   propCache.set(key, { at: Date.now(), value });
   return value;
+}
+
+// The Reviewer flag mirror from the Jira project property (fix round
+// 23). NOT cached: the settings page saves rarely and a just-flipped
+// toggle must be visible to MCP immediately. Returns the parsed
+// { enabled } or null when absent/unreadable.
+export async function fetchReviewerProperty(projectKey, rc = newReadContext()) {
+  const key = String(projectKey || '').trim().toUpperCase();
+  if (!key) return null;
+  const r = await jiraGet(`/rest/api/3/project/${encodeURIComponent(key)}/properties/${REVIEWER_PROPERTY_KEY}`, rc);
+  // Fix round 19 (P0): GET returns the {key, value} WRAPPER — unwrap
+  // it, or parseReviewerFlag sees no `.enabled` and the flag reads as
+  // disabled forever.
+  return r.ok ? parseReviewerFlag(unwrapEntityProperty(r.json ?? null)) : null;
+}
+
+// Write the Reviewer flag mirror (fix round 23): the Jira project
+// property `shipcheck-reviewer` ({ enabled, updatedAt }) — the single
+// source readable from every install. Written by saveReviewerEnabled
+// (settings page) alongside the KVS flag; read by readReviewerEnabled
+// when the KVS value is absent. asUser-only (see jiraPut). No new
+// scope: rides on write:jira-work, already held for audit comments.
+export async function putReviewerProperty(projectKey, value) {
+  const key = String(projectKey || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]+$/.test(key)) return { ok: false, error: 'Bad project key.' };
+  const r = await jiraPut(`/rest/api/3/project/${encodeURIComponent(key)}/properties/${REVIEWER_PROPERTY_KEY}`, value);
+  if (!r.ok) return { ok: false, error: `Project property write failed (${r.status || r.error || 'unknown'}).` };
+  return { ok: true };
 }
 
 async function jqlSearch(jql, fields, maxResults = 50, rc = newReadContext(), nextPageToken = null) {
@@ -556,11 +602,18 @@ export async function collectReadiness(issueKey, context = {}) {
   // then it is resolved once from serverInfo (see getSiteUrl). Without it
   // every blocker/child URL degrades to null.
   const projectKey = String(f.project?.key || key.split('-')[0] || '').trim().toUpperCase();
-  const [siteUrl, projectConfig] = await Promise.all([
+  const [siteUrl, projectConfig, gateMode, reviewer] = await Promise.all([
     context.siteUrl || getSiteUrl(rc),
     // Per-project scoring config (G4): project property first, then KVS,
     // then defaults (see src/config.js). Never breaks scoring.
     getProjectConfig(projectKey, { fetchProperty: (pk) => fetchProjectProperty(pk, rc) }),
+    // Fix round 23: the gate mode + Reviewer flag as THIS invocation
+    // sees them, with the source each came from — the MCP diagnostic
+    // surface for the Reviewer-flag partition (the flag lives in KVS +
+    // the project property; see src/reviewer.js). Both reads never
+    // throw and never affect the score.
+    getGateMode(projectKey, { fetchProperty: (pk) => fetchGateProperty(pk, rc) }),
+    readReviewerEnabled(projectKey, kvs, { fetchProperty: (pk) => fetchReviewerProperty(pk, rc) }),
   ]);
 
   const [children, prResult, pages, incidents] = await Promise.all([
@@ -716,6 +769,10 @@ export async function collectReadiness(issueKey, context = {}) {
     pages: pages.length,
     configCustomized: projectConfig.customized === true,
     configSource: projectConfig.source || 'defaults',
+    gateMode: gateMode.mode,
+    gateModeSource: gateMode.source,
+    reviewerEnabled: reviewer.enabled,
+    reviewerSource: reviewer.source,
     reviewerSuggestions: reviewerSuggestions.length,
     reviewerSuggestionsTwg: reviewerSuggestions.filter((s) => s.source === 'teamwork-graph-comment').length,
     reviewerSuggestionsJira: reviewerSuggestions.filter((s) => s.source === 'jira-assignee').length,
@@ -764,6 +821,13 @@ export async function collectReadiness(issueKey, context = {}) {
       customized: projectConfig.customized === true,
       source: projectConfig.source || 'defaults',
     },
+    // Fix round 23: the gate mode + Reviewer flag as this invocation
+    // saw them, with the source each came from ('kvs' | 'property' |
+    // 'defaults'). The MCP get-readiness response carries these so a
+    // flag the panel shows as ON but MCP reads as OFF is diagnosable
+    // without Forge log access. Display only — never scored.
+    gateMode,
+    reviewer,
   };
 }
 
