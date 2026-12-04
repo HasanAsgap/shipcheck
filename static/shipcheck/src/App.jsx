@@ -378,6 +378,10 @@ function GateSettings({ projectKey }) {
           <input type="radio" name="gate-mode" checked={draft === 'warn'} onChange={() => setDraft('warn')} />
         </label>
         <label className="settings-row">
+          <span><strong>Note</strong> — the transition always goes through, but the ship-with-blockers is recorded as decision “note” in the Forge logs and the last-run marker, as an audit trail. Record the reason as a comment on the epic — the validator cannot ask for it mid-transition.</span>
+          <input type="radio" name="gate-mode" checked={draft === 'note'} onChange={() => setDraft('note')} />
+        </label>
+        <label className="settings-row">
           <span><strong>Block</strong> — the transition is refused while a confirmed critical blocker is open. The error names the blocker key.</span>
           <input type="radio" name="gate-mode" checked={draft === 'block'} onChange={() => setDraft('block')} />
         </label>

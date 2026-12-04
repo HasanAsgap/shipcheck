@@ -6,7 +6,7 @@
 //   getScoreHistory     — score trend snapshots for one issue key
 //   getProjectConfig / saveProjectConfig — per-project scoring config (G4)
 // Rovo agent actions live in src/actions.js (NOT here) — see its header for
-// why. The same four actions are exposed as MCP tools via rovo:mcp.
+// why. The same five actions are exposed as MCP tools via rovo:mcp.
 //
 // ADMIN GATES (fix round 8 — the round-7 judge was right that these
 // resolvers saved without any check): changing the scoring config needs a
@@ -119,7 +119,7 @@ export const handler = makeResolver({
     }
     return clearGithubPat();
   },
-  // Ship-gate mode (fix round 9): off / warn / block, per project. Read
+  // Ship-gate mode (fix round 9; `note` mode added round 12): off / warn / note / block, per project. Read
   // through getGateMode (KVS first, project property second, default
   // warn) so the settings page always shows the mode that is actually in
   // effect and where it came from. Saving needs a project admin — the
