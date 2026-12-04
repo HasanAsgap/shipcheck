@@ -122,6 +122,7 @@ import { kvs } from '@forge/kvs';
 import { readRiskCache, recordRisk, isRiskEntryFresh } from './riskcache.js';
 import { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode, getGateMode, getOverrideReason, recordGateRun } from './gatemode.js';
 import { getReviewerEnabled, getApproval, applyReviewer } from './reviewer.js';
+import { unwrapEntityProperty } from './props.js';
 import { auditSignature, buildPendingAudit, savePendingAudit, clearPendingAudit } from './audit.js';
 import { isDone } from './scoring.js';
 import { blockerLinkIssue, blockerLinks } from './links.js';
@@ -241,7 +242,9 @@ async function readGateProperty(projectKey) {
       .asApp()
       .requestJira(assumeTrustedRoute(`/rest/api/3/project/${encodeURIComponent(projectKey)}/properties/${GATE_PROPERTY_KEY}`));
     if (!res.ok) return null;
-    return await res.json();
+    // Fix round 19 (P0): GET returns the {key, value} WRAPPER — unwrap
+    // it, or getGateMode sees no `.mode` and falls back to `warn`.
+    return unwrapEntityProperty(await res.json());
   } catch {
     return null;
   }
