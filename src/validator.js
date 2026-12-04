@@ -122,7 +122,7 @@ import { kvs } from '@forge/kvs';
 import { readRiskCache, recordRisk, isRiskEntryFresh } from './riskcache.js';
 import { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode, getGateMode, getOverrideReason, recordGateRun } from './gatemode.js';
 import { getReviewerEnabled, getApproval, applyReviewer } from './reviewer.js';
-import { auditSignature, buildPendingAudit, savePendingAudit, clearPendingAudit, flushPendingAudit } from './audit.js';
+import { auditSignature, buildPendingAudit, savePendingAudit, clearPendingAudit } from './audit.js';
 import { isDone } from './scoring.js';
 import { blockerLinkIssue, blockerLinks } from './links.js';
 
@@ -306,16 +306,20 @@ export function evaluateGateRead({ mode, riskEntry, issueJson }) {
 // Never throws: any unexpected error fails OPEN (the ship goes through)
 // and is logged, so a broken gate can never freeze a release.
 //
-// VERDICT FIRST (fix round 16): the verdict is returned WITHOUT
-// awaiting the audit comment post. The post is fired once as a
-// fire-and-forget attempt and ALSO recorded as a pending record for
-// the drift trigger — see the header. `deps` carries injectable I/O
-// (store, postFn, log, now, and the read helpers) so the handler is
-// unit-testable without the Forge runtime; Forge itself calls it with
-// one argument and all defaults apply.
+// VERDICT FIRST (fix round 16, hardened round 17): the verdict is
+// returned WITHOUT awaiting the audit comment post — and since round
+// 17 the validator never posts at all. Round 16 fired one
+// fire-and-forget post attempt after returning; the Forge runtime
+// froze that floating attempt after the POST but before the dedupe
+// write, so the drift trigger re-posted the same pending record and
+// every decision landed 2-3 identical comments (proven live 4 Dec
+// 2026 19:56 WIB). The pending record saved below is now the ONLY
+// handoff, and the drift trigger (src/trigger.js) is the SOLE poster.
+// `deps` carries injectable I/O (store, log, now, and the read
+// helpers) so the handler is unit-testable without the Forge runtime;
+// Forge itself calls it with one argument and all defaults apply.
 export async function validateShipTransition(event, deps = {}) {
   const store = deps.store || kvs;
-  const postFn = typeof deps.postFn === 'function' ? deps.postFn : null;
   const logFn = typeof deps.log === 'function' ? deps.log : log;
   const nowFn = typeof deps.now === 'function' ? deps.now : Date.now;
   const readMode = typeof deps.readGateMode === 'function' ? deps.readGateMode : readGateMode;
@@ -325,7 +329,6 @@ export async function validateShipTransition(event, deps = {}) {
   const getReviewerEnabledFn = typeof deps.getReviewerEnabled === 'function' ? deps.getReviewerEnabled : getReviewerEnabled;
   const getApprovalFn = typeof deps.getApproval === 'function' ? deps.getApproval : getApproval;
   const getOverrideReasonFn = typeof deps.getOverrideReason === 'function' ? deps.getOverrideReason : getOverrideReason;
-  const flushFn = typeof deps.flushPendingAudit === 'function' ? deps.flushPendingAudit : flushPendingAudit;
 
   const t0 = nowFn();
   const timing = {};
@@ -512,16 +515,14 @@ export async function validateShipTransition(event, deps = {}) {
           }
         : {}),
     };
-    // Fix round 16 — verdict FIRST, comment after. The audit post is
-    // fired WITHOUT awaiting it: it must never delay the verdict or
-    // change it, and a failed post is only logged (by flushPendingAudit).
-    // If the Forge runtime freezes this attempt, the pending record
-    // saved above is flushed by the drift trigger (src/trigger.js) on
-    // the next event for the issue. The dedupe signature keeps the two
-    // attempts from ever double-posting.
-    if (pendingRecord) {
-      void flushFn(issueKey, { record: pendingRecord, store, ...(postFn ? { postFn } : {}), log: logFn, now: nowFn }).catch(() => {});
-    }
+    // Fix round 17 — the validator NEVER posts. Round 16 fired one
+    // fire-and-forget flush after returning the verdict; the Forge
+    // runtime froze that floating attempt after the POST but before
+    // the dedupe write, so the trigger re-posted the same pending
+    // record (2-3 identical comments per decision, proven live). The
+    // pending record saved above is the only handoff — the drift
+    // trigger (src/trigger.js) is the SOLE poster now, and it claims
+    // the record before posting, so re-entries cannot double-post.
     return verdict;
   } catch (e) {
     logFn('ship-gate-fail-open', { issueKey, error: String(e?.message || e).slice(0, 160), timingMs: { totalMs: nowFn() - t0 } });

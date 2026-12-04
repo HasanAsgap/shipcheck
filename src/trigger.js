@@ -20,23 +20,29 @@
 //
 // The handler never throws: a bad event is logged and ignored.
 //
-// PENDING AUDIT COMMENTS (fix round 16 — the 25 s validator timeout):
-// the trigger is ALSO the second layer of the audit-comment delivery.
-// The validator returns its verdict FIRST and only saves a small
-// pending record (audit-pending:<ISSUE>, src/audit.js); this handler
-// flushes that record — before re-scoring — on the next event for the
-// issue, outside the validator's 25 s budget. That is why the trigger
-// is no longer read-only: it posts audit comments (write:jira-work,
-// audit trail only, deduped by signature). A successful transition
-// (note / reviewer-approved) always fires updated:issue, so its comment
-// lands within the platform's delivery delay (up to ~3 min). A refused
-// transition (block) fires no event, so its comment lands on the next
-// touch of the issue instead — the refusal itself is already in the
-// Forge log (`ship-gate-decision`) and the last-run marker. A posted
-// comment fires commented:issue, which re-enters this handler — but the
-// pending record is already cleared by then, so the re-entry is a
-// no-op and cannot loop. The outcome of every flush is logged with
-// the documented `ship-audit-comment-*` event names.
+// PENDING AUDIT COMMENTS (fix round 16, hardened round 17): the
+// trigger is the SOLE poster of audit comments. The validator returns
+// its verdict FIRST and only saves a small pending record
+// (audit-pending:<ISSUE>, src/audit.js); this handler flushes that
+// record — before re-scoring — on the next event for the issue,
+// outside the validator's 25 s budget. Round 16 ALSO fired a
+// fire-and-forget attempt from the validator; that floating attempt
+// froze after the POST but before the dedupe write, so the trigger
+// re-posted the same record and every decision landed 2-3 identical
+// comments (proven live 4 Dec 2026 19:56 WIB) — round 17 removed it.
+// The flush now claims the record (delete + claim marker) before
+// posting and verifies the dedupe marker afterwards, so trigger
+// re-entries (a posted comment fires commented:issue) and duplicate
+// deliveries cannot double-post. That is why the trigger is no longer
+// read-only: it posts audit comments (write:jira-work, audit trail
+// only). A successful transition (note / reviewer-approved) always
+// fires updated:issue, so its comment lands within the platform's
+// delivery delay (up to ~3 min). A refused transition (block) fires
+// no event, so its comment lands on the next touch of the issue
+// instead — the refusal itself is already in the Forge log
+// (`ship-gate-decision`) and the last-run marker. The outcome of
+// every flush is logged with the documented `ship-audit-comment-*`
+// event names.
 //
 // IDENTITY (fix round 8): the trigger runs WITHOUT user context, so its
 // reads are asApp BY DESIGN (src/jira.js: the trigger path uses the
