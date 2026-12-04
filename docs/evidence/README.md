@@ -5,8 +5,10 @@ the demo site (aldyfitry67.atlassian.net). They are committed here because
 a claim without a file is not evidence: the strongest MCP-proof bar in
 this lane (SpendCheck's "29 Nov proof") has no file in its repo at all.
 
-## Current run — era-49 (4 Dec 2026, round 17, post-deploy run 47341519754)
+## Current run — era-49 (4 Dec 2026, round 18, post-deploy run 47353623515)
 
+- `mcp-live-output-SHIP-1-round18.json` — post-deploy v6.3.0, all five tools on live SHIP-1 (get-readiness 49 Not ready, what-if 49 → 64, identity "user").
+- `mcp-whatif-SHIP-5-round18.json` — the REAL what-if from the same session: resolve SHIP-5 → 49 → 64 (+15), gate cleared.
 - `mcp-live-output-SHIP-1-round17.json` — post-deploy v6.2.0, all five tools on live SHIP-1 (get-readiness 49 Not ready, what-if 49 → 64, identity "user").
 - `mcp-whatif-SHIP-5-round17.json` — the REAL what-if from the same session: resolve SHIP-5 → 49 → 64 (+15), gate cleared.
 - `mcp-live-output-SHIP-1-round16.json` — post-deploy v6.1.0, all five tools on live SHIP-1 (get-readiness 49 Not ready, what-if 49 → 64, identity "user").
