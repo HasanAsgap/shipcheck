@@ -29,6 +29,13 @@ const moduleSrc = {
 
 check(manifest.modules && typeof manifest.modules === 'object', 'modules missing');
 check(manifest.permissions?.scopes?.length > 0, 'permissions.scopes missing');
+// Fix round 26: putReviewerProperty (PUT project property) requires the
+// classic scope `manage:jira-project` — `write:jira-work` covers issue
+// comments but NOT project properties (official Jira REST reference:
+// Set/Delete project property need manage:jira-project). Without it
+// every Forge token 401s ("scope does not match") and the Reviewer
+// mirror never lands (rounds 23–25). Fail the build, not the deploy.
+check((manifest.permissions?.scopes || []).includes('manage:jira-project'), 'permissions.scopes must include manage:jira-project (fix round 26: PUT project property needs it; without it the Reviewer mirror 401s)');
 check(manifest.app?.runtime?.name, 'app.runtime.name missing');
 
 const KNOWN_MODULES = new Set(['jira:issuePanel', 'jira:projectPage', 'jira:projectSettingsPage', 'rovo:agent', 'action', 'rovo:mcp', 'rovo:skill', 'function', 'trigger', 'scheduledTrigger', 'jira:workflowValidator']);
