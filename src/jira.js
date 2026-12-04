@@ -99,22 +99,31 @@ async function jiraGet(path, rc = newReadContext()) {
   }
 }
 
-// Identity-aware Jira PUT (fix round 24): the viewing user FIRST;
-// falls back to the app ONLY when the asUser call THROWS (no usable
-// user token in this invocation — the Forge runtime throws
+// Identity-aware Jira PUT (fix round 24, extended round 25): the viewing
+// user FIRST; falls back to the app when the asUser call THROWS (no
+// usable user token in this invocation — the Forge runtime throws
 // "Authentication Required" there; proven live 5 Dec 2026, when the
 // Reviewer mirror PUT threw exactly that while the asUser GETs in the
-// SAME resolver invocation worked). An HTTP error from asUser (403/404)
-// is a REAL answer and is returned as-is — falling back to asApp there
-// would write with a different identity after the user was refused,
-// which the round-8 rule forbids. The authorization gate lives in the
-// resolver (src/index.js), which verified ADMINISTER_PROJECTS for the
-// viewing user before calling — the write identity is transport, not
-// authorization (round 23's "asUser-only" reasoning mistook the
-// transport for the gate; the gate never moves). Returns
-// { ok, status, identity, error? } where identity is 'user' | 'app'.
-// `reqs` is the test seam (injected request fns, same pattern as the
-// stubbed searchFn in jqlCount): production callers pass nothing.
+// SAME resolver invocation worked) OR returns HTTP 401 (round 25: a 401
+// is "no usable user token", NOT a permission decision — the resolver
+// already verified ADMINISTER_PROJECTS via an asUser GET that succeeded
+// in THIS invocation, so a 401 on the PUT cannot mean "this user may
+// not do it"; proven live 5 Dec 2026, when the re-save under v7.6.0
+// still warned "(401)" — and the old code could not say whether that
+// 401 came from asUser (never fell back) or from the asApp fallback,
+// because it dropped the identity on failure). An HTTP error from
+// asUser OTHER than 401 (403/404/...) is a REAL answer and is returned
+// as-is — falling back to asApp there would write with a different
+// identity after the user was refused, which the round-8 rule forbids.
+// The authorization gate lives in the resolver (src/index.js), which
+// verified ADMINISTER_PROJECTS for the viewing user before calling —
+// the write identity is transport, not authorization (round 23's
+// "asUser-only" reasoning mistook the transport for the gate; the gate
+// never moves). Returns { ok, status, identity, error? } where
+// identity is 'user' | 'app' — INCLUDING on failure, so the caller can
+// say WHICH identity failed. `reqs` is the test seam (injected request
+// fns, same pattern as the stubbed searchFn in jqlCount): production
+// callers pass nothing.
 export async function jiraPut(path, body, reqs = null) {
   const asUserReq = reqs?.asUser || ((p, opts) => api.asUser().requestJira(p, opts));
   const asAppReq = reqs?.asApp || ((p, opts) => api.asApp().requestJira(p, opts));
@@ -123,15 +132,11 @@ export async function jiraPut(path, body, reqs = null) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   };
-  try {
-    const res = await asUserReq(assumeTrustedRoute(path), opts);
-    if (!res.ok) return { ok: false, status: res.status, identity: 'user' };
-    return { ok: true, status: res.status, identity: 'user' };
-  } catch (e) {
+  const attemptApp = async (userError) => {
     // No usable user token — fall back to the app identity and SAY SO
     // in the Forge log, so a later read of the logs shows which
     // identity wrote the property.
-    log('jiraPut-fallback-app', { path, userError: String(e?.message || e).slice(0, 120) });
+    log('jiraPut-fallback-app', { path, userError: String(userError || '').slice(0, 120) });
     try {
       const res = await asAppReq(assumeTrustedRoute(path), opts);
       if (!res.ok) return { ok: false, status: res.status, identity: 'app' };
@@ -139,6 +144,14 @@ export async function jiraPut(path, body, reqs = null) {
     } catch (e2) {
       return { ok: false, status: 0, identity: 'app', error: String(e2?.message || e2) };
     }
+  };
+  try {
+    const res = await asUserReq(assumeTrustedRoute(path), opts);
+    if (res.ok) return { ok: true, status: res.status, identity: 'user' };
+    if (res.status === 401) return attemptApp('asUser HTTP 401');
+    return { ok: false, status: res.status, identity: 'user' };
+  } catch (e) {
+    return attemptApp(e?.message || e);
   }
 }
 
@@ -253,7 +266,14 @@ export async function putReviewerProperty(projectKey, value, reqs = null) {
   const key = String(projectKey || '').trim().toUpperCase();
   if (!/^[A-Z0-9]+$/.test(key)) return { ok: false, error: 'Bad project key.' };
   const r = await jiraPut(`/rest/api/3/project/${encodeURIComponent(key)}/properties/${REVIEWER_PROPERTY_KEY}`, value, reqs);
-  if (!r.ok) return { ok: false, error: `Project property write failed (${r.status || r.error || 'unknown'}).` };
+  if (!r.ok) {
+    // Fix round 25: name WHICH identity failed — the v7.6.0 warning
+    // "(401)" could not say whether the asUser 401 never fell back or
+    // the asApp fallback 401d. The failure carries identity + status so
+    // the settings page (and the next diagnosis) has the fact.
+    const where = r.identity ? ` as ${r.identity}` : '';
+    return { ok: false, error: `Project property write failed (${r.status || r.error || 'unknown'}${where}).`, identity: r.identity || null, status: r.status || 0 };
+  }
   return { ok: true, via: r.identity || 'user' };
 }
 

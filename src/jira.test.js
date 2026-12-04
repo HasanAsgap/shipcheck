@@ -249,6 +249,41 @@ test('putReviewerProperty: surfaces which identity wrote the mirror', async () =
   assert.deepEqual(r, { ok: true, via: 'app' });
 });
 
+// --- jiraPut: asUser HTTP 401 also falls back (fix round 25) --------
+// A 401 is "no usable user token", not a permission decision — the
+// resolver already verified ADMINISTER_PROJECTS via an asUser GET that
+// succeeded in the same invocation, so a 401 on the PUT cannot mean
+// "this user may not do it". 403/404 stay final (round-8 rule).
+
+test('jiraPut: asUser HTTP 401 falls back to asApp', async () => {
+  const calls = [];
+  const r = await jiraPut(putPath, putBody, {
+    asUser: async () => { calls.push('user'); return errRes(401); },
+    asApp: async () => { calls.push('app'); return okRes(200); },
+  });
+  assert.deepEqual(r, { ok: true, status: 200, identity: 'app' });
+  assert.deepEqual(calls, ['user', 'app']);
+});
+
+test('jiraPut: asUser 401 then asApp 401 reports the app 401 with identity', async () => {
+  const r = await jiraPut(putPath, putBody, {
+    asUser: async () => errRes(401),
+    asApp: async () => errRes(401),
+  });
+  assert.deepEqual(r, { ok: false, status: 401, identity: 'app' });
+});
+
+test('putReviewerProperty: failure names which identity failed (round 25)', async () => {
+  const r = await putReviewerProperty('SHIP', putBody, {
+    asUser: async () => { throw new Error('Authentication Required'); },
+    asApp: async () => errRes(401),
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.identity, 'app');
+  assert.equal(r.status, 401);
+  assert.match(r.error, /401 as app/);
+});
+
 test('putReviewerProperty: a bad project key never reaches the network', async () => {
   let called = false;
   const r = await putReviewerProperty('SHIP-1', putBody, {

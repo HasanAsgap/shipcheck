@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { invoke, router, view } from '@forge/bridge';
+import { invoke, router, view, requestJira } from '@forge/bridge';
 import { computeReadiness, simulateWhatIf, isDone, WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS, RUNBOOK_SLA_PRESETS, RUNBOOK_SLA_HOURS_DEFAULT } from '../../../src/scoring.js';
 import { buildGraph } from '../../../src/graph.js';
 import { issueBrowsePath, evidenceNav } from '../../../src/urls.js';
@@ -500,9 +500,35 @@ function GateSettings({ projectKey, onSaved }) {
         // property on every save so MCP/Rovo reads it too. A mirror
         // failure does not fail the save, but the panel must say so —
         // otherwise MCP keeps seeing the old value with no visible cause.
-        const mirrorNote = res?.mirror && res.mirror.ok === false
-          ? ` Warning: the cross-install copy did not save (${res.mirror.error || 'unknown error'}) — MCP/Rovo may still see Reviewer as off until you save again.`
-          : '';
+        // Fix round 25: when the resolver could not write the mirror
+        // (both Forge identities failed — asUser throws/401s, asApp
+        // 401s — proven live 5 Dec 2026), write it from this browser
+        // session. requestJira from @forge/bridge runs with the user's
+        // live Jira session — a genuinely different credential from
+        // the Forge-minted asUser token — so it can land where both
+        // resolver identities could not. Best-effort: the panel works
+        // off KVS either way; the status line says exactly what
+        // happened, and when even the browser session cannot write it
+        // the line carries the one REST call a project admin can run
+        // by hand (the round-8/9 manual-mirror pattern).
+        let mirrorNote = '';
+        if (res?.mirror && res.mirror.ok === false) {
+          mirrorNote = ` Warning: the cross-install copy did not save (${res.mirror.error || 'unknown error'}) — MCP/Rovo may still see Reviewer as off until you save again.`;
+          try {
+            const bridgeRes = await requestJira(`/rest/api/3/project/${projectKey}/properties/shipcheck-reviewer`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ enabled: res.enabled, updatedAt: Date.now() }),
+            });
+            if (bridgeRes?.ok) {
+              mirrorNote = ' The cross-install copy landed from this browser session — MCP/Rovo will now see Reviewer as on.';
+            } else {
+              mirrorNote = ` Warning: the cross-install copy did not save (resolver: ${res.mirror.error || 'unknown error'}; browser session: HTTP ${bridgeRes?.status || 'unknown'}) — MCP/Rovo may still see Reviewer as off. A project admin can mirror it once with PUT /rest/api/3/project/${projectKey}/properties/shipcheck-reviewer {"enabled":${res.enabled ? 'true' : 'false'}}.`;
+            }
+          } catch (e) {
+            mirrorNote = ` Warning: the cross-install copy did not save (resolver: ${res.mirror.error || 'unknown error'}; browser session: ${String(e?.message || e).slice(0, 80)}) — MCP/Rovo may still see Reviewer as off. A project admin can mirror it once with PUT /rest/api/3/project/${projectKey}/properties/shipcheck-reviewer {"enabled":${res.enabled ? 'true' : 'false'}}.`;
+          }
+        }
         setReviewerStatus((res.enabled ? 'Saved — block mode now needs a second-person approval to ship with critical blockers open.' : 'Saved — Reviewer is off; block mode refuses the transition until the blockers are resolved.') + mirrorNote);
         if (onSaved) onSaved();
       } else {

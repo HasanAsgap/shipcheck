@@ -325,11 +325,12 @@ test('saveReviewerEnabled mirrors to the property and reports the mirror', async
   // KVS still holds the same value (the panel's truth).
   assert.equal(await getReviewerEnabled('SHIP', s), true);
   // A failing mirror does NOT fail the save — it is reported.
+  // Fix round 25: the failure names which identity failed + the status.
   const failing = async () => ({ ok: false, error: 'Project property write failed (403).' });
   const saved2 = await saveReviewerEnabled('SHIP', false, s, { putProperty: failing });
   assert.equal(saved2.ok, true);
   assert.equal(saved2.enabled, false);
-  assert.deepEqual(saved2.mirror, { ok: false, error: 'Project property write failed (403).' });
+  assert.deepEqual(saved2.mirror, { ok: false, error: 'Project property write failed (403).', identity: null, status: 0 });
   // A throwing mirror is reported the same way.
   const throwing = async () => { throw new Error('no user context'); };
   const saved3 = await saveReviewerEnabled('SHIP', true, s, { putProperty: throwing });
@@ -340,6 +341,11 @@ test('saveReviewerEnabled mirrors to the property and reports the mirror', async
   const saved5 = await saveReviewerEnabled('SHIP', true, s, { putProperty: viaApp });
   assert.equal(saved5.ok, true);
   assert.deepEqual(saved5.mirror, { ok: true, via: 'app' });
+  // Fix round 25: a failing mirror passes through WHICH identity failed.
+  const failingApp = async () => ({ ok: false, error: 'Project property write failed (401 as app).', identity: 'app', status: 401 });
+  const saved6 = await saveReviewerEnabled('SHIP', true, s, { putProperty: failingApp });
+  assert.equal(saved6.ok, true);
+  assert.deepEqual(saved6.mirror, { ok: false, error: 'Project property write failed (401 as app).', identity: 'app', status: 401 });
   // No putProperty at all → mirror null, KVS-only (pre-round-23 behavior).
   const saved4 = await saveReviewerEnabled('SHIP', false, s);
   assert.equal(saved4.ok, true);
