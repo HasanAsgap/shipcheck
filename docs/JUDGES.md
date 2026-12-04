@@ -448,8 +448,8 @@ off / warn / note / block. The page writes to Forge KVS — no new scope
 (storage:app is already held) and no REST call. The curl path still
 works: the mode also lives in the Jira project property
 `shipcheck-ship-gate`, set with your own Jira API token (a project admin
-sets it; the app itself has no `write:jira-work` scope and cannot write
-the property). READ ORDER: the settings page (KVS) wins over the project
+sets it; the app does not write the property — its `write:jira-work`
+scope, added in round 15, posts audit comments on the epic only). READ ORDER: the settings page (KVS) wins over the project
 property, which wins over the default (warn). The settings page shows
 which source is in effect, and after saving it prints the one REST call
 that mirrors the value into the property.
@@ -473,7 +473,7 @@ transition is refused and the error names the key, so the direction can
 be corrected (or the mode set to warn). A silent allow in Block mode is
 worse than a visible, correctable refusal.
 
-**How it enforces without a write scope:** the validator has no user, so
+**How it enforces without a user:** the validator has no user, so
 it cannot read live blockers the way the panel does. It enforces TWO
 sources, from ONE live read at transition time:
 1. An add-only risk cache in Forge KVS (`src/riskcache.js`): every
@@ -539,10 +539,11 @@ also supported):**
 5. Note mode (fix round 12): set the mode to note on the settings page,
    then move SHIP-1 to Done — the transition goes through. The Forge log
    carries `ship-gate-decision` with `decision: "note"` and the settings
-   page's last-run marker records it — that is the audit trail. The
-   validator cannot ask for a reason mid-transition (and has no write
-   scope to post a comment itself), so the settings page tells the admin
-   to record the reason as a comment on the epic manually.
+   page's last-run marker records it, and the validator posts an audit
+   comment on the epic — together, that is the audit trail. The validator
+   cannot ask for a reason mid-transition, so the reason comes from the
+   settings page (override reason, round 14) — no manual comment is
+   needed anymore.
 6. Set the mode back to warn (`{"mode":"warn"}` on the settings page,
    or the same curl) or delete the property — the transition goes
    through again.
@@ -569,13 +570,13 @@ to warn. KVS keys are
 namespaced per purpose (`gate-mode:`, `gate-last-run:`, `risk-cache:`,
 `history:`, `project-config:` — `src/storage.test.js`, fix round 12),
 so settings for one project or purpose can never collide with
-another's. The validator never writes to Jira. It also cannot detect whether it is attached to a
+another's. The validator writes to Jira in exactly one way: an automatic audit comment on the epic for `note` / `block` / `reviewer-approved` decisions (round 15, `write:jira-work`, best-effort, deduped) — it never changes a gate decision and never writes anything else. It also cannot detect whether it is attached to a
 workflow at all (the workflow APIs need a Jira admin's permission,
 which the app's scopes do not include) — the last-run marker on the
-settings page is the only attachment signal. In note mode it cannot
-post the override reason as a Jira comment itself (no `write:jira-work`
-scope) — the audit trail is the Forge log + last-run marker, and the
-admin records the reason as a comment manually.
+settings page is the only attachment signal. In note mode it posts the override reason as a Jira comment itself
+(`write:jira-work` scope, round 15) — the audit trail is the Forge log +
+last-run marker + the audit comment on the epic; no manual comment is
+needed.
 
 **Two different "the gate did not block" — do not confuse them:**
 (a) NOT ATTACHED: the validator never runs, no decision is logged, no
@@ -662,3 +663,11 @@ note mode is still open for the parent).
 - **P0-4(b) scope analysis:** adding `write:jira-work` (auto audit comment + second-person Reviewer mode) is the remaining Design gap vs Shipcast — decision: parent/AL before 10 Dec (round 15). Without it, the honest Known limit is "auto audit comment + second-person approval not implemented — needs write:jira-work, deliberately not requested".
 - **Video v7 shot-list:** opens with the reversed-link Block refusal (30 s), then note-mode + override reason, MCP live 5 tools post-v5.4.0, SBOX onboarding, people section, end card with re-runnable numbers (161/161, v5.4.0, public repo).
 - **Numbers this round:** tests **161/161** (142 + 19 new), `npm run validate` PASSED, deployed **v5.4.0** (main HEAD 58b0a2a1, deploy run 47323377861, 21/21 green), MCP live 5/5 post-deploy (SHIP-1 49, what-if 49 → 64, roll-up Unreleased 49). Evidence: `docs/evidence/*-round14.json` (4 files).
+
+### Round 15 — deployed v6.0.0 (4 Dec 2026, deploy run 47328157681)
+
+- **Scope `write:jira-work` (13 → 14 scopes, P0-4(b) Opsi A):** auto audit comment + second-person Reviewer mode, built as one package. Re-consent via `forge install --upgrade --confirm-scopes` — deploy log: "Your app will be upgraded with the following additional scopes: - write:jira-work" → "✔ Upgrade complete!" in Jira AND Confluence. Reinstall + retest done 4 Dec 2026 (limit 10 Dec). `npm run validate` PASSED, 0 errors, 0 warnings — scopes: 14.
+- **Auto audit comment (`src/audit.js`, 10 new tests):** the validator posts a comment on the epic for `note` / `block` / `reviewer-approved` decisions only (never for `warn` / `allow` / `off` — anti-spam); blocker named by KEY only (anti-leak); override-reason + second-person-approval lines when present; dedupe via KVS signature `audit-last:<ISSUE>`; never throws — a failed post is logged (`ship-audit-comment-failed`) and the gate decision never changes. Default poster: POST `/rest/api/3/issue/{key}/comment` as the app.
+- **Reviewer mode (`src/reviewer.js`, 14 new tests):** second-person approval — approver must NOT be the current assignee; stored in KVS `gate-approval:<ISSUE>` with score + band + full critical-blocker set at approval time; EXPIRES when a new critical blocker appears or the score drops; the validator re-checks approval live at every transition (the panel never decides). Toggle in settings (`gate-reviewer:<PROJECT>`, default OFF) + ReviewerPanel on the issue panel. Narrow fail-CLOSED carve-out, documented: an approval that cannot be read is not an approval (block stands); every other failure stays fail-open.
+- **Live browser test of Reviewer + audit comment (script in ronde-15 report §8):** still open when this section was written — due before 10 Dec 2026. (Reinstall + MCP retest above already done 4 Dec.)
+- **Numbers this round:** tests **185/185** (161 + 24 new: reviewer 14, audit 10), `npm run validate` PASSED, deployed **v6.0.0** (main HEAD 66d1453f, deploy run 47328157681, 21/21 green), MCP live 5/5 post-deploy (SHIP-1 49, what-if 49 → 64, roll-up Unreleased 49). Evidence: `docs/evidence/*-round15.json` (2 files).
