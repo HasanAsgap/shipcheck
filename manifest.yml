@@ -26,6 +26,7 @@ modules:
         - list-blockers
         - list-missing-context
         - simulate-what-if
+        - get-release-readiness
   action:
     - key: get-readiness
       name: Get release readiness
@@ -114,6 +115,27 @@ modules:
           type: boolean
           required: false
           description: Pretend test evidence (a Done QA child issue) is added.
+    - key: get-release-readiness
+      name: Get release readiness
+      function: getReleaseReadinessAction
+      actionVerb: GET
+      description: |
+        For one Jira project, returns the release roll-up: every fixVersion
+        with its worst epic score and band (a release is only as ready as
+        its least-ready epic), plus the scored epics. Pass a version name
+        to score one release alone. Use it for "how ready is release 2.4"
+        or "which release is least ready".
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example SHIP.
+        version:
+          title: FixVersion name
+          type: string
+          required: false
+          description: One fixVersion name to score alone, for example "2.4". Leave empty for the whole project roll-up.
   rovo:mcp:
     - key: shipcheck-mcp
       name: ShipCheck MCP
@@ -122,8 +144,9 @@ modules:
         - list-blockers
         - list-missing-context
         - simulate-what-if
+        - get-release-readiness
   # Open-source skill for coding agents: pairs with the MCP server (the same
-  # four tools) so an external agent knows WHEN to call them and how to read
+  # five tools) so an external agent knows WHEN to call them and how to read
   # the gates. The skill ships in skills/shipcheck-readiness/.
   rovo:skill:
     - key: shipcheck-readiness-skill
@@ -135,6 +158,7 @@ modules:
           - list-blockers
           - list-missing-context
           - simulate-what-if
+          - get-release-readiness
   function:
     - key: resolver
       handler: index.handler
@@ -146,6 +170,8 @@ modules:
       handler: actions.listMissingContextAction
     - key: simulateWhatIfAction
       handler: actions.simulateWhatIfAction
+    - key: getReleaseReadinessAction
+      handler: actions.getReleaseReadinessAction
     - key: driftTrigger
       handler: trigger.handler
     - key: validateShipTransition
@@ -161,7 +187,7 @@ modules:
   # `ship-gate-decision` log lines. Every invocation records a last-run
   # marker in KVS (src/gatemode.js) so the settings page can show whether
   # the gate has ever run on a project. Modes off / warn (default) /
-  # block, set per project in the Jira project property
+  # note / block, set per project in the Jira project property
   # `shipcheck-ship-gate` (read with read:jira-work — no write scope).
   # The validator enforces the add-only risk cache (src/riskcache.js)
   # and fails OPEN on any error — a broken check never freezes a release.

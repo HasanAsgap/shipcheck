@@ -4,7 +4,7 @@
 // live instead (docs/evidence/).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compactReadiness, blockersResponse, missingResponse } from './actions.js';
+import { compactReadiness, blockersResponse, missingResponse, releaseReadinessResponse } from './actions.js';
 
 const SITE = 'https://aldyfitry67.atlassian.net';
 const fakeR = {
@@ -85,4 +85,71 @@ test('compactReadiness carries the identity field', () => {
     'blocker: Due date passed (2026-11-20)',
     'medium: No test evidence linked',
   ]);
+});
+
+// --- get-release-readiness (fix round 12: MCP fixVersions parity) --------
+
+const fakeProject = {
+  projectKey: 'SHIP',
+  cached: false,
+  epics: [
+    { key: 'SHIP-1', summary: 'Payment provider sandbox migration', score: 49, band: 'Not ready', openBlockers: 1, openChildren: 2, versions: [], identity: 'user' },
+    { key: 'SHIP-12', summary: 'Checkout revamp', score: 86, band: 'Ready', openBlockers: 0, openChildren: 3, versions: ['2.4'], identity: 'user' },
+    { key: 'SHIP-27', summary: 'Billing migration', score: 34, band: 'Not ready', openBlockers: 1, openChildren: 6, versions: ['2.4'], identity: 'user' },
+  ],
+  rollup: [
+    { name: '2.4', epics: [], worstScore: 34, band: 'Not ready', openBlockers: 1, openChildren: 9 },
+    { name: 'Unreleased', epics: [], worstScore: 49, band: 'Not ready', openBlockers: 1, openChildren: 2 },
+  ],
+};
+// The rollup groups carry the same row objects in the real result; the
+// mapper only reads their keys for the group shape.
+fakeProject.rollup[0].epics = [fakeProject.epics[1], fakeProject.epics[2]];
+fakeProject.rollup[1].epics = [fakeProject.epics[0]];
+
+test('releaseReadinessResponse returns the whole roll-up, worst release first', () => {
+  const r = releaseReadinessResponse(fakeProject, null);
+  assert.equal(r.projectKey, 'SHIP');
+  assert.equal(r.identity, 'user');
+  assert.equal(r.cached, false);
+  assert.deepEqual(r.versions.map((v) => v.name), ['2.4', 'Unreleased']);
+  assert.equal(r.versions[0].worstScore, 34);
+  assert.equal(r.versions[0].band, 'Not ready');
+  assert.deepEqual(r.versions[0].epics, ['SHIP-12', 'SHIP-27']);
+  assert.equal(r.versions[1].worstScore, 49);
+  assert.equal(r.epics.length, 3);
+  assert.deepEqual(r.epics[1].versions, ['2.4']);
+  assert.match(r.notes[0], /worst epic/);
+});
+
+test('releaseReadinessResponse with a version filter returns that release alone', () => {
+  const r = releaseReadinessResponse(fakeProject, '2.4');
+  assert.equal(r.version, '2.4');
+  assert.equal(r.worstScore, 34);
+  assert.equal(r.band, 'Not ready');
+  assert.deepEqual(r.epics.map((e) => e.key), ['SHIP-12', 'SHIP-27']);
+  assert.equal(r.identity, 'user');
+});
+
+test('releaseReadinessResponse with an unknown version errors and lists the known names', () => {
+  const r = releaseReadinessResponse(fakeProject, '9.9');
+  assert.match(r.error, /"9\.9" not found/);
+  assert.match(r.error, /2\.4/);
+  assert.match(r.error, /Unreleased/);
+});
+
+test('releaseReadinessResponse aggregates identity and keeps failed rows honest', () => {
+  const mixed = {
+    ...fakeProject,
+    epics: [
+      { ...fakeProject.epics[0], identity: 'app' },
+      fakeProject.epics[1],
+      { key: 'SHIP-99', summary: 'Gone', score: null, band: 'Unknown', error: 'Could not read SHIP-99 (404).', versions: [], identity: null },
+    ],
+  };
+  const r = releaseReadinessResponse(mixed, null);
+  assert.equal(r.identity, 'mixed');
+  assert.equal(r.epics[2].score, null);
+  assert.match(r.epics[2].error, /404/);
+  assert.equal(releaseReadinessResponse({ projectKey: 'SHIP', epics: [], rollup: [] }, null).identity, 'unknown');
 });

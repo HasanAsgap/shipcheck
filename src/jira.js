@@ -570,8 +570,8 @@ export async function collectProjectReadiness(projectKey, context = {}) {
   const scoreOne = async (epic) => {
     const one = await collectReadiness(epic.key, context);
     return one.ok
-      ? { key: epic.key, summary: epic.fields?.summary || '', score: one.readiness.score, band: one.readiness.band, openBlockers: one.readiness.counts.openBlockers, openChildren: one.readiness.counts.openChildren, versions: versionsOf(epic) }
-      : { key: epic.key, summary: epic.fields?.summary || '', score: null, band: 'Unknown', error: one.error, versions: versionsOf(epic) };
+      ? { key: epic.key, summary: epic.fields?.summary || '', score: one.readiness.score, band: one.readiness.band, openBlockers: one.readiness.counts.openBlockers, openChildren: one.readiness.counts.openChildren, versions: versionsOf(epic), identity: one.identity || 'unknown' }
+      : { key: epic.key, summary: epic.fields?.summary || '', score: null, band: 'Unknown', error: one.error, versions: versionsOf(epic), identity: null };
   };
   const rows = await mapWithConcurrency(r.issues, PROJECT_PARALLELISM, scoreOne);
   rows.sort((a, b) => (a.score ?? -1) - (b.score ?? -1));

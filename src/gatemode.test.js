@@ -35,11 +35,13 @@ test('gateModeKey namespaces the mode per project', () => {
   assert.equal(gateModeKey('  SHIP-1 '), 'gate-mode:SHIP-1');
 });
 
-test('parseGateMode accepts the three modes, bare or wrapped, case-insensitive', () => {
+test('parseGateMode accepts the four modes, bare or wrapped, case-insensitive', () => {
   assert.equal(parseGateMode('block'), 'block');
   assert.equal(parseGateMode({ mode: 'warn' }), 'warn');
   assert.equal(parseGateMode('OFF'), 'off');
   assert.equal(parseGateMode('  Block  '), 'block');
+  assert.equal(parseGateMode('note'), 'note');
+  assert.equal(parseGateMode({ mode: 'NOTE' }), 'note');
 });
 
 test('parseGateMode falls back to the default on anything else', () => {
@@ -49,7 +51,7 @@ test('parseGateMode falls back to the default on anything else', () => {
   assert.equal(parseGateMode('nuke'), DEFAULT_GATE_MODE);
   assert.equal(parseGateMode({ mode: 'blockk' }), DEFAULT_GATE_MODE);
   assert.equal(DEFAULT_GATE_MODE, 'warn');
-  assert.deepEqual(GATE_MODES, ['off', 'warn', 'block']);
+  assert.deepEqual(GATE_MODES, ['off', 'warn', 'note', 'block']);
   assert.equal(GATE_PROPERTY_KEY, 'shipcheck-ship-gate');
 });
 
@@ -106,9 +108,12 @@ test('saveGateMode rejects unknown modes and never silently defaults a save', as
   for (const bad of ['nuke', '', null, undefined, { mode: 'blockk' }]) {
     const r = await saveGateMode('SHIP', bad, s);
     assert.equal(r.ok, false);
-    assert.match(r.errors[0], /off, warn, or block/);
+    assert.match(r.errors[0], /off, warn, note, or block/);
   }
   assert.equal(await s.get(gateModeKey('SHIP')), null);
+  // 'note' is a real mode since round 12 — it saves like the others.
+  assert.equal((await saveGateMode('SHIP', 'note', s)).ok, true);
+  assert.equal((await s.get(gateModeKey('SHIP'))).mode, 'note');
 });
 
 test('saveGateMode reports a broken store instead of throwing', async () => {

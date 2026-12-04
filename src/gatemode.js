@@ -1,6 +1,6 @@
-// Ship-gate mode storage (fix round 9).
+// Ship-gate mode storage (fix round 9; `note` mode added round 12).
 //
-// The gate mode (off / warn / block) lives in TWO places, by design:
+// The gate mode (off / warn / note / block) lives in TWO places, by design:
 //
 //   1. Forge KVS `gate-mode:<PROJECT>` — written by the project settings
 //      page (jira:projectSettingsPage) via the saveGateMode resolver.
@@ -26,7 +26,7 @@
 import { kvs } from '@forge/kvs';
 
 export const GATE_PROPERTY_KEY = 'shipcheck-ship-gate';
-export const GATE_MODES = ['off', 'warn', 'block'];
+export const GATE_MODES = ['off', 'warn', 'note', 'block'];
 export const DEFAULT_GATE_MODE = 'warn';
 
 export const gateModeKey = (projectKey) =>
@@ -123,7 +123,7 @@ export async function saveGateMode(projectKey, mode, store = kvs) {
   const key = String(projectKey || '').trim().toUpperCase();
   const m = String(mode || '').trim().toLowerCase();
   if (!GATE_MODES.includes(m)) {
-    return { ok: false, errors: [`Unknown gate mode ${JSON.stringify(mode)} — use off, warn, or block.`] };
+    return { ok: false, errors: [`Unknown gate mode ${JSON.stringify(mode)} — use off, warn, note, or block.`] };
   }
   try {
     await store.set(gateModeKey(key), { mode: m, updatedAt: Date.now() });
