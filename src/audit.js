@@ -78,11 +78,24 @@ export function buildAuditComment(args) {
 // Pure: the dedupe signature for one gate decision. Two identical
 // attempts (same mode, decision, blocker keys, approval identity +
 // time) share a signature and the second post is skipped.
-export function auditSignature({ issueKey, mode, decision, blockers, approval }) {
+//
+// Fix round 21 (P0): the decision's creation time is part of the
+// signature. Before this, two genuinely different decisions with the
+// same mode/decision/blockers shared one signature — the second
+// decision's audit comment was silently skipped as a "duplicate"
+// (proven live 5 Dec 2026: SBOX-12 Note 01:27 WIB posted, the next
+// Note 01:59 WIB with identical inputs never landed within 5 min).
+// Re-flushes of the SAME pending record share its createdAt, so the
+// duplicate guard still works; a missing createdAt (records written
+// before round 21) falls back to the old five-part shape, so old
+// markers still compare equal.
+export function auditSignature({ issueKey, mode, decision, blockers, approval, createdAt }) {
   const key = String(issueKey || '').trim().toUpperCase();
   const keys = [...new Set((Array.isArray(blockers) ? blockers : []).map((k) => String(k || '').trim().toUpperCase()).filter(Boolean))].sort();
   const who = approval ? `${approval.reviewerAccountId || ''}@${approval.approvedAt || ''}` : '';
-  return [key, mode || '', decision || '', keys.join(','), who].join('|');
+  const parts = [key, mode || '', decision || '', keys.join(','), who];
+  if (typeof createdAt === 'number' && Number.isFinite(createdAt)) parts.push(String(createdAt));
+  return parts.join('|');
 }
 
 // Default poster: POST the comment as the app. Returns { id } on
@@ -199,6 +212,13 @@ export function buildPendingAudit({ issueKey, mode, decision, score, band, block
   const key = String(issueKey || '').trim().toUpperCase();
   if (!key) return null;
   const keys = [...new Set((Array.isArray(blockers) ? blockers : []).map((k) => String(k || '').trim().toUpperCase()).filter(Boolean))];
+  // Fix round 21: the signature carries this decision's creation time
+  // (see auditSignature) so a later identical decision is not skipped
+  // as a duplicate of this one. A caller-passed signature is kept as
+  // given — the validator (the only caller) passes one built with the
+  // same createdAt.
+  const created = typeof createdAt === 'number' ? createdAt : Date.now();
+  const sig = typeof signature === 'string' ? signature : auditSignature({ issueKey: key, mode, decision, blockers: keys, approval, createdAt: created });
   return {
     issueKey: key,
     mode: mode || '',
@@ -208,8 +228,8 @@ export function buildPendingAudit({ issueKey, mode, decision, score, band, block
     blockers: keys,
     overrideReason: typeof overrideReason === 'string' && overrideReason.trim() ? overrideReason.trim() : null,
     approval: approval || null,
-    signature: typeof signature === 'string' ? signature : auditSignature({ issueKey: key, mode, decision, blockers: keys, approval }),
-    createdAt: typeof createdAt === 'number' ? createdAt : Date.now(),
+    signature: sig,
+    createdAt: created,
     attempts: 0,
   };
 }

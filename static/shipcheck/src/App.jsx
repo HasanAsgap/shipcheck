@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { invoke, router, view } from '@forge/bridge';
 import { computeReadiness, simulateWhatIf, isDone, WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS, RUNBOOK_SLA_PRESETS, RUNBOOK_SLA_HOURS_DEFAULT } from '../../../src/scoring.js';
 import { buildGraph } from '../../../src/graph.js';
@@ -340,18 +340,55 @@ function GithubPrSettings() {
 // after saving Note, "Mode note" after saving Warn back). The parent
 // passes refreshKey, bumped on every successful settings save, so the
 // card re-checks right after the save lands.
-function SetupStatus({ projectKey, refreshKey }) {
+function SetupStatus({ projectKey, refreshKey, expectedMode }) {
   const [status, setStatus] = useState(null);
   const [message, setMessage] = useState('');
   const [checking, setChecking] = useState(false);
-  const load = () => {
+  // Fix round 21: the gate mode just saved on the sibling GateSettings
+  // card (null when nothing was just saved). While set, the card shows
+  // it at once instead of the fetched mode — the re-check right after
+  // a Save used to return the previous mode (fetch latency / KVS
+  // propagation) and the card looked one change behind.
+  const [optimisticMode, setOptimisticMode] = useState(null);
+  const retryTimerRef = useRef(null);
+  const runRef = useRef(0);
+  const modeFromChecks = (checks) => {
+    const row = (Array.isArray(checks) ? checks : []).find((c) => c?.id === 'gate-mode');
+    const m = typeof row?.detail === 'string' ? row.detail.match(/Mode (\w+)/) : null;
+    return m ? m[1] : null;
+  };
+  const load = (attempt, expect) => {
+    const run = runRef.current;
     setChecking(true);
     invoke('getSetupStatus', { projectKey })
-      .then((res) => { if (res?.ok) setStatus(res); else setMessage(res?.error || (res?.errors || ['Could not load the setup status.']).join('; ')); })
-      .catch(() => setMessage('Could not load the setup status.'))
-      .finally(() => setChecking(false));
+      .then((res) => {
+        if (run !== runRef.current) return; // Superseded by a newer re-check.
+        if (res?.ok) {
+          setStatus(res);
+          const fetchedMode = modeFromChecks(res.checks);
+          if (expect && fetchedMode) {
+            if (fetchedMode === expect) {
+              setOptimisticMode(null); // Confirmed: the fetch agrees.
+            } else if (attempt < 3) {
+              // Not there yet — re-check once a second, up to 3 times.
+              retryTimerRef.current = setTimeout(() => load(attempt + 1, expect), 1000);
+            } else {
+              // Still stale after 3 retries — trust the fetched truth.
+              setOptimisticMode(null);
+            }
+          }
+        } else setMessage(res?.error || (res?.errors || ['Could not load the setup status.']).join('; '));
+      })
+      .catch(() => { if (run === runRef.current) setMessage('Could not load the setup status.'); })
+      .finally(() => { if (run === runRef.current) setChecking(false); });
   };
-  useEffect(() => { load(); }, [projectKey, refreshKey]);
+  useEffect(() => {
+    runRef.current += 1;
+    if (retryTimerRef.current) { clearTimeout(retryTimerRef.current); retryTimerRef.current = null; }
+    if (expectedMode) setOptimisticMode(expectedMode);
+    load(0, expectedMode || null);
+    return () => { if (retryTimerRef.current) clearTimeout(retryTimerRef.current); };
+  }, [projectKey, refreshKey]);
   const openSeeder = async () => {
     try { await router.open(status?.seeder?.workflowUrl || 'https://github.com/HasanAsgap/shipcheck/actions/workflows/seed-demo.yml'); } catch { /* Stay on the page; nothing is lost. */ }
   };
@@ -368,12 +405,12 @@ function SetupStatus({ projectKey, refreshKey }) {
           <ul className="findings">
             {(status.checks || []).map((c) => (
               <li key={c.id}>
-                <strong>{c.ok ? '✓' : '✗'} {c.label}</strong> — {c.detail}
+                <strong>{c.ok ? '✓' : '✗'} {c.label}</strong> — {c.id === 'gate-mode' && optimisticMode ? `Mode ${optimisticMode} (just saved — confirming…)` : c.detail}
               </li>
             ))}
           </ul>
           <div className="settings-actions">
-            <button className="btn" onClick={load} disabled={checking}>Re-check setup</button>
+            <button className="btn" onClick={() => load(0, optimisticMode)} disabled={checking}>Re-check setup</button>
             <button className="btn" onClick={openSeeder}>Open the demo seeder workflow</button>
             <span className="muted">Or locally: <code>{status.seeder?.command || 'npm run seed'}</code> (needs a Jira API token; seeds a SBOX-style demo project).</span>
           </div>
@@ -424,7 +461,9 @@ function GateSettings({ projectKey, onSaved }) {
         setSource(res.source || 'kvs');
         setStatus(`Saved — the gate is now ${res.mode}.`);
         if (res?.mirror) setMirror(res.mirror);
-        if (onSaved) onSaved();
+        // Fix round 21: pass the saved mode up so SetupStatus can show
+        // it at once instead of the stale fetched one right after Save.
+        if (onSaved) onSaved(res.mode);
       } else {
         setStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);
       }
@@ -712,11 +751,11 @@ function PeopleSection({ people }) {
           <li key={p.accountId || p.displayName}>
             <strong>{p.displayName}</strong>
             {p.openCount != null ? ` — ${p.openCount} open item${p.openCount === 1 ? '' : 's'}` : ''}
-            {(p.teamNames || []).length > 0 ? ` · ${(p.teamNames || []).join(', ')}` : ' · team unknown'}
+            {(p.teamNames || []).length > 0 ? ` · ${(p.teamNames || []).join(', ')}` : p.teamsOk === true ? ' · not in any team' : ' · team unknown'}
           </li>
         ))}
       </ul>
-      <p className="muted">Teams come from the Teamwork Graph; “team unknown” means the graph could not read that membership, not that the person has no team. This section never changes the score.</p>
+      <p className="muted">Teams come from the Teamwork Graph; “team unknown” means the graph could not be read for that person, “not in any team” means the graph was read and found no team. This section never changes the score.</p>
     </div>
   );
 }
@@ -738,7 +777,7 @@ function ReviewerPanel({ issueKey, projectKey, context }) {
       .catch(() => setMessage('Could not load the reviewer status.'));
   };
   useEffect(() => { load(); }, [issueKey, projectKey]);
-  if (!status || !status.enabled) return null;
+  if (!status) return null;
   const openCritical = status.criticalBlockers || [];
   const approval = status.approval;
   const validity = status.validity || {};
@@ -758,6 +797,44 @@ function ReviewerPanel({ issueKey, projectKey, context }) {
       setMessage(`Could not approve: ${String(e?.message || e)}`);
     } finally { setApproving(false); }
   };
+  // Who to ask (fix round 21): this block renders in BOTH cards below.
+  // Before this, the whole panel returned null while Reviewer was off
+  // (the default), so "Who to ask" — list or empty state — never
+  // appeared at all in the re-test, even though the resolver already
+  // computes the suggestions and the graph reachability (source).
+  const suggestionsBlock = suggestions.length > 0 ? (
+    <div>
+      <p className="muted">Who to ask — people who already know this release (recent Teamwork Graph commenters first, then people holding open work). Asking is display-only: the approval still has to be recorded by the reviewer themselves.</p>
+      <ul className="findings">
+        {suggestions.map((s) => (
+          <li key={s.accountId}>
+            <strong>{s.displayName}</strong> — {s.reason}
+            {s.source === 'teamwork-graph-comment' ? ' (Teamwork Graph)' : ' (Jira)'}
+            {Array.isArray(s.teamNames) && s.teamNames.length > 0 ? ` · ${s.teamNames.join(', ')}` : ''}
+          </li>
+        ))}
+      </ul>
+    </div>
+  ) : (
+    <p className="muted">
+      {status.source === 'jira-only'
+        ? 'No one to suggest right now — Teamwork Graph could not be read, so suggestions are Jira-only. If this persists after the v7.0.0 scope upgrade, re-consent the app in Manage apps.'
+        : 'No one else to ask on this epic — the only people holding open work here are the assignee and you.'}
+    </p>
+  );
+  // Reviewer off: the approval flow is gated on the toggle, but the
+  // "Who to ask" shortlist is still useful — show a compact card
+  // instead of nothing. No approve button here: recording an approval
+  // requires Reviewer to be enabled.
+  if (!status.enabled) {
+    return (
+      <div className="card">
+        <h2>Second-person approval — {issueKey}</h2>
+        <p className="subtitle">Reviewer Mode is off for this project — enable it in Settings to require a second-person approval before a blocked release can ship.</p>
+        {suggestionsBlock}
+      </div>
+    );
+  }
   return (
     <div className="card">
       <h2>Second-person approval — {issueKey}</h2>
@@ -783,26 +860,7 @@ function ReviewerPanel({ issueKey, projectKey, context }) {
       ) : message ? (
         <p className="muted">{message}</p>
       ) : null}
-      {suggestions.length > 0 ? (
-        <div>
-          <p className="muted">Who to ask — people who already know this release (recent Teamwork Graph commenters first, then people holding open work). Asking is display-only: the approval still has to be recorded by the reviewer themselves.</p>
-          <ul className="findings">
-            {suggestions.map((s) => (
-              <li key={s.accountId}>
-                <strong>{s.displayName}</strong> — {s.reason}
-                {s.source === 'teamwork-graph-comment' ? ' (Teamwork Graph)' : ' (Jira)'}
-                {Array.isArray(s.teamNames) && s.teamNames.length > 0 ? ` · ${s.teamNames.join(', ')}` : ''}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <p className="muted">
-          {status.source === 'jira-only'
-            ? 'No one to suggest right now — Teamwork Graph could not be read, so suggestions are Jira-only. If this persists after the v7.0.0 scope upgrade, re-consent the app in Manage apps.'
-            : 'No one else to ask on this epic — the only people holding open work here are the assignee and you.'}
-        </p>
-      )}
+      {suggestionsBlock}
       {status.error ? <p className="muted">Score check unavailable right now ({status.error}) — the approval shown above may be stale.</p> : null}
     </div>
   );
@@ -951,6 +1009,10 @@ export default function App() {
   // sibling SetupStatus card re-checks instead of showing the mount-time
   // gate mode (one change behind, see SetupStatus).
   const [settingsVersion, setSettingsVersion] = useState(0);
+  // Fix round 21: the gate mode just saved (null otherwise) — passed
+  // to SetupStatus so it can show the new mode at once instead of the
+  // stale fetched one right after a Save.
+  const [lastSavedMode, setLastSavedMode] = useState(null);
 
   const loadLive = async () => {
     setState({ mode: 'loading' });
@@ -997,8 +1059,8 @@ export default function App() {
         <header className="topbar">
           <h1>ShipCheck — Ship gate settings</h1>
         </header>
-        <GateSettings projectKey={state.projectKey} onSaved={() => setSettingsVersion((v) => v + 1)} />
-        <SetupStatus projectKey={state.projectKey} refreshKey={settingsVersion} />
+        <GateSettings projectKey={state.projectKey} onSaved={(savedMode) => { setSettingsVersion((v) => v + 1); setLastSavedMode(savedMode || null); }} />
+        <SetupStatus projectKey={state.projectKey} refreshKey={settingsVersion} expectedMode={lastSavedMode} />
       </div>
     );
   }

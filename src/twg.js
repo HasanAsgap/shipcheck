@@ -117,6 +117,12 @@ export const Q = {
 // the connection variant may differ. A failed read means the person
 // shows without teams (never an error): the panel renders names +
 // open counts either way.
+// Fix round 21: the result is { teamsByAccount, failedAccountIds } —
+// the caller must be able to tell "the graph read OK and this person
+// is in no team" apart from "the graph could not be read for this
+// person", because the panel used to print "team unknown" for both,
+// which is wrong for the first case (proven live 5 Dec 2026: the MCP
+// probe read Hasan's teams fine and found none).
 export async function assigneeTeamsFromGraph(accountIds, notes, queryFn = twgAll) {
   const teamsByAccount = new Map();
   const failures = [];
@@ -137,7 +143,7 @@ export async function assigneeTeamsFromGraph(accountIds, notes, queryFn = twgAll
       `Teamwork Graph could not read team membership for ${failures.length} ${failures.length > 1 ? 'people' : 'person'} — who-holds-what shows names without teams.`,
     );
   }
-  return teamsByAccount;
+  return { teamsByAccount, failedAccountIds: failures };
 }
 export async function workItemContextFromGraph(issueAri, notes) {
   const [comments, goals] = await Promise.all([

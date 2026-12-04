@@ -58,7 +58,10 @@ export function compactReadiness(r) {
       pages: (r.input?.pages || []).map((p) => ({ title: p.title || '', lastUpdatedKnown: !!p.lastUpdated, fetchStatus: p.pageFetch || 'unknown' })),
     },
     // Who holds the open work (fix round 14, P1-8): [{ accountId,
-    // displayName, openCount, teamNames }] — display only, never scored.
+    // displayName, openCount, teamNames, teamsOk }] — display only,
+    // never scored. teamsOk (fix round 21) is true when the graph read
+    // actually happened for that person, so "no teams" means "in no
+    // team", not "unknown".
     people: Array.isArray(r.people) ? r.people : [],
   };
 }
