@@ -38,4 +38,6 @@ jobs:
         # (id + deployed HEAD) from the GitHub API (gh is preinstalled on
         # the runner, authed with GITHUB_TOKEN). It fails the build on
         # stale numbers instead of letting a judge read them.
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/check-docs-numbers.mjs
