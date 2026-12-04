@@ -1,8 +1,8 @@
 # ShipCheck — Devpost submission FINAL (Codegeist 2026)
 
-> Status 4 Dec 2026: numbers and examples synced to the LIVE baseline
-> (SHIP-1, score 49, what-if 49 → 64) and deploy package HEAD 73d19684
-> (deploy run 47353623515, `forge lint` clean, deployed v6.3.0; unit tests 234/234).
+> Status 5 Dec 2026: numbers and examples synced to the LIVE baseline
+> (SHIP-1, score 49, what-if 49 → 64) and deploy package HEAD 4791d85
+> (deploy run 47395172627, `forge lint` clean, deployed v7.1.0; unit tests 267/267).
 > The older `DEVPOST-DRAFT.md` is superseded — the bonus claimed is
 > Atlassian MCP, not Teamwork Graph.
 > Deadline confirmed from the official rules: the Submission Period
@@ -57,11 +57,11 @@ Release decisions shouldn't rely on LLM guesswork — and they shouldn't cost pe
 The panel also keeps a score history per epic (trend over releases) and an interactive what-if preview, so the team sees whether readiness is improving and exactly which fix moves the number. The history is recorded on every check and on every issue update or comment (drift trigger); the panel shows a dependency graph of the epic, its blockers and its children; and each project can tune the deduction weights and score bands on the Release Dashboard — the panel, Rovo, MCP and what-if all score with the same configuration.
 
 How it scores against the judging rubric — one line of evidence per criterion:
-- Technological Implementation (20%): 222 unit tests (incl. gate override reason, SEV incidents, runbook freshness, TWG people context, Reviewer mode, auto audit comment, verdict-first async audit comment, audit-comment dedupe); one deterministic engine shared by panel + Rovo + MCP + what-if; hard gates + ship-gate workflowValidator (warn/note/block, fail-open); KVS history + drift trigger; Teamwork Graph reads with a Jira-only fallback; PRs read live from the GitHub API (optional read-only PAT, 5,000/hour) and the Bitbucket API (public repos, no auth); unreadable PRs fall back to remote links (state UNVERIFIED, never deducted); reads run as the viewer, settings changes need a project admin.
+- Technological Implementation (20%): 267 unit tests (incl. gate override reason, SEV incidents, runbook freshness + configurable runbook SLA, TWG people context + reviewer suggestions, Reviewer mode, auto audit comment, verdict-first async audit comment, audit-comment dedupe, property unwrap, Confluence v2 page read, Admin Setup Status); one deterministic engine shared by panel + Rovo + MCP + what-if; hard gates + ship-gate workflowValidator (warn/note/block, fail-open); KVS history + drift trigger; Teamwork Graph reads with a Jira-only fallback; PRs read live from the GitHub API (optional read-only PAT, 5,000/hour) and the Bitbucket API (public repos, no auth); unreadable PRs fall back to remote links (state UNVERIFIED, never deducted); reads run as the viewer, settings changes need a project admin.
 - Design (20%): one question per surface — gauge + NO-GO banner + checklist with a next action per finding; dependency-graph SVG; dashboard ranked lowest-first; project scoring settings.
 - Potential Impact (20%): replaces gut feel in every release go/no-go meeting with auditable evidence; the what-if names exactly which fix moves the number (SHIP-1: 49 → 64 by resolving SHIP-5).
 - Innovation / Idea (20%): gates, not vibes — the score is evidence, the gate is the decision; per-project PolicyConfig instead of hardcoded weights; the same engine answers in Jira, in Rovo chat, and over MCP; $0 LLM cost.
-- Presentation (20%): video v6 ~3:28 (<5 min) opening with the problem,
+- Presentation (20%): video v7 ~2:23 (<5 min) opening with the problem,
   then a ~59 s recorded live MCP clip on real data (FIVE tools: SHIP-1 49,
   what-if 49 → 64, fixVersion roll-up Unreleased 49, Bitbucket PR #20
   MERGED / #1 DECLINED) closing on real browser screenshots, then the
@@ -70,9 +70,9 @@ How it scores against the judging rubric — one line of evidence per criterion:
   + labelled fixtures; skill.md + rovo:skill so a third-party agent can
   try the tools in 2 minutes.
 
-Live on the demo site, SHIP-1 scores 49 (Not ready) — real Jira data, verified 3 Dec 2026 via MCP and panel (see Field 8) and re-verified 4 Dec 2026 via MCP (post-deploy run, identity "user"). The live panel shows the critical-blocker gate naming SHIP-5 plus four findings (open blocker, due date passed, 2 of 3 children open, no test evidence). PR #1 is linked and MERGED (merged_at 2026-12-03T13:43:08Z), read live from the GitHub API — a merged PR is never deducted. The bundled demo data shows the other end of the scale — SHIP-12 scores 86 (Ready), SHIP-27 scores 34 (Not ready) — clearly labelled DEMO DATA in the video and computed by the same engine.
+Live on the demo site, SHIP-1 scores 49 (Not ready) — real Jira data, verified 3 Dec 2026 via MCP and panel (see Field 8) and re-verified 5 Dec 2026 via MCP (post-deploy v7.1.0 run, identity "user"). The live panel shows the critical-blocker gate naming SHIP-5 plus four findings (open blocker, due date passed, 2 of 3 children open, no test evidence). PR #1 is linked and MERGED (merged_at 2026-12-03T13:43:08Z), read live from the GitHub API — a merged PR is never deducted. The bundled demo data shows the other end of the scale — SHIP-12 scores 86 (Ready), SHIP-27 scores 34 (Not ready) — clearly labelled DEMO DATA in the video and computed by the same engine.
 
-Known limits, stated plainly: the Jira dev-status read for pull requests returns 401 for Forge tokens on every site — proven, not guessed: the Forge product-REST reference says only /rest/api/3 paths are supported, and dev-status is not one; the GitHub org was connected 4 Dec 2026 and the 401 persisted; the same endpoint with the site-owner token answers 200 (diagnose-pr run 47196265113). So ShipCheck no longer calls dev-status at all: it reads PRs live from the GitHub API (src/github.js) and the Bitbucket API (src/bitbucket.js) instead, using the remote link already on the issue — a PR it cannot read is shown with review state UNVERIFIED and never deducted, never invented as 0. The video v6 clip is a recording of a real terminal session (4 Dec 2026, 41.73 s, exit 0) showing the live baseline (49, what-if 49 → 64, fixVersion roll-up Unreleased 49, Bitbucket PR #20 MERGED / #1 DECLINED); its closing panel stills are real browser captures from 4 Dec 2026 — score, gate and findings identical to live now. ShipCheck is deliberately NOT listed on the Atlassian Marketplace: the installation link below installs this exact build, so judges test the code in this repo, not a frozen store listing.
+Known limits, stated plainly: the Jira dev-status read for pull requests returns 401 for Forge tokens on every site — proven, not guessed: the Forge product-REST reference says only /rest/api/3 paths are supported, and dev-status is not one; the GitHub org was connected 4 Dec 2026 and the 401 persisted; the same endpoint with the site-owner token answers 200 (diagnose-pr run 47196265113). So ShipCheck no longer calls dev-status at all: it reads PRs live from the GitHub API (src/github.js) and the Bitbucket API (src/bitbucket.js) instead, using the remote link already on the issue — a PR it cannot read is shown with review state UNVERIFIED and never deducted, never invented as 0. The video v7 clip is a recording of a real terminal session (4 Dec 2026, 41.73 s, exit 0) showing the live baseline (49, what-if 49 → 64, fixVersion roll-up Unreleased 49, Bitbucket PR #20 MERGED / #1 DECLINED); most closing panel stills are real browser captures from 4 Dec 2026 — score, gate and findings identical to live now — except the dashboard-panel still, which is a local render of the real production bundle fed with live MCP data (not direct browser pixels; disclosed here, not passed off as a screenshot). ShipCheck is deliberately NOT listed on the Atlassian Marketplace: the installation link below installs this exact build, so judges test the code in this repo, not a frozen store listing.
 ```
 
 ## Field 6 — How it meets the technology requirement
@@ -334,40 +334,44 @@ Development was AI-assisted (Muse). Kiro was not used to build ShipCheck.
 ## Field 10 — Video
 
 ```
-https://youtu.be/td1A1yY7U_E
+https://youtu.be/3HfhfdXQhaU
 ```
 
-Status 4 Dec 2026: the link above is video v6, Public on YouTube
-(3:28, https://youtu.be/td1A1yY7U_E). It is the submission video.
-Local file: shipcheck-demo-recut-v6.mp4, 3:28 (208.87 s), 1920x1080,
-15.0 MB, sha256 6b0deab57f557896baaa7fcd750fcc7dc9d16d2fbcfef7b478d3626043c9bca4.
-v6 opens with the problem + live SHIP-1 proof, then a ~59 s recorded
-live MCP clip (REAL terminal session, pty capture 4 Dec 2026, 41.73 s,
-exit 0 — FIVE tools: get-readiness 49 Not ready + gate SHIP-5 +
-`identity: user`, list-blockers full contract, list-missing-context,
-simulate-what-if 49 → 64 (+15, gate cleared, REAL call), new
-get-release-readiness roll-up Unreleased worstScore 49, Bitbucket live
-PR #20 MERGED / PR #1 DECLINED), then the NEW gate scenes: the live
-validator refusing the move to Done in Block mode (banner "Transition
-failed — ShipCheck: SHIP-13 still blocks this release", settings
-"Validator last ran … decision block") and the note mode letting the
-transition through with NO dialog (settings "… decision note") — the
+Status 5 Dec 2026: the link above is video v7, Public on YouTube
+(2:23, https://youtu.be/3HfhfdXQhaU). It is the submission video.
+Local file: shipcheck-demo-recut-v7.mp4, 2:23 (143.5 s), 1920x1080 30fps,
+5,699,351 bytes, sha256 887d064def2dd54219c0d8b8e417318a2de94945b4f089d5289c7b504000409c.
+v7 is a recut of v6: it opens with the problem + live SHIP-1 proof, then
+the ~59 s recorded live MCP clip (REAL terminal session, pty capture
+4 Dec 2026, 41.73 s, exit 0 — FIVE tools: get-readiness 49 Not ready +
+gate SHIP-5 + `identity: user`, list-blockers full contract,
+list-missing-context, simulate-what-if 49 → 64 (+15, gate cleared, REAL
+call), new get-release-readiness roll-up Unreleased worstScore 49,
+Bitbucket live PR #20 MERGED / PR #1 DECLINED), then the gate scenes:
+the live validator refusing the move to Done in Block mode (banner
+"Transition failed — ShipCheck: SHIP-13 still blocks this release",
+settings "Validator last ran … decision block") and the note mode letting
+the transition through with NO dialog (settings "… decision note") — the
 link shown is created from the EPIC side ("is blocked by"). Fixture
-segment (SHIP-12 86 / SHIP-27 34) moved after the live demo; new
-narration seg-mcp-v6 (58.44 s) + seg-gate-v6 (27.31 s) + seg-rovo-v6
-(15.36 s) + seg-how-v6 (29.47 s), same voice (Helio).
-Verified with ffprobe + 21 frames viewed + audio volumedetect (mean
-−28.2 dB, max −2.5 dB). Honest note: the v6 terminal frames are
-snapshots from a real recorded terminal session (not JSON renders) —
-text + layout verbatim from the pty screen buffer; color added by the
-renderer. The gate stills are real browser captures from 4 Dec 2026
-(Print → Save as PDF, converted to PNG) — banner, settings lines and
-Done status verbatim; in two frames the "SHIP-13" key is partly covered
-by Jira's own status dropdown (a quirk of the real capture, still
-readable, not edited). The note-mode scene shows NO dialog because
-there is none: the validator cannot ask for a reason mid-transition
-(the settings page says so verbatim). v5 (2:57,
-https://youtu.be/LVPi6N74Zko) stays Public as the previous version.
+segment (SHIP-12 86 / SHIP-27 34) moved after the live demo; end card
+carries the previous release's version and test count (stale — the live
+build is now v7.1.0, 267/267) and a v8 refresh with the current numbers
+and real Jira pixels is in preparation.
+Verified with ffprobe + 20 frames viewed, all non-blank. Honest note:
+the v7 terminal frames are snapshots from a real recorded terminal
+session (not JSON renders) — text + layout verbatim from the pty screen
+buffer; color added by the renderer. The gate stills are real browser
+captures from 4 Dec 2026 (Print → Save as PDF, converted to PNG) —
+banner, settings lines and Done status verbatim; in two frames the
+"SHIP-13" key is partly covered by Jira's own status dropdown (a quirk
+of the real capture, still readable, not edited). The note-mode scene
+shows NO dialog because there is none: the validator cannot ask for a
+reason mid-transition (the settings page says so verbatim). The
+dashboard-panel still (scene 17) is a LOCAL RENDER of the real
+production frontend bundle fed with live MCP data — pixel-verified
+non-blank, but NOT direct browser pixels; the outer Jira shell around
+it is reconstructed. v6 (3:28,
+https://youtu.be/td1A1yY7U_E) stays Public as the previous version.
 
 ## Field 11 — Links
 
@@ -377,12 +381,12 @@ https://youtu.be/LVPi6N74Zko) stays Public as the previous version.
   a full install can only be tested in a browser with a logged-in account):
   https://developer.atlassian.com/console/install/cc9d2c11-d724-4221-b7a9-6d7ff4a09686?signature=AYABeNeizvNcIAvIwTVD7tmsFXMAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucB8OwMalr%2F2HUuFX7rRsZ3dwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDLLbCjgr97r9t%2Fp3LgIBEIA7sG%2BiYgVLezvH%2F0BKZct5ilcPARXwH1oSdZMYMtahUGkLhUMM3j2AI8TQjRItvWplPC8tjODZnpSOSMsAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgH7IgIfmXL6tG7oSDGCDYCNAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQM%2BsUnXzQXKG3qNgUUAgEQgDsrGR7Pe3So%2ByTupI88qP2cLHlvnU6%2FCtgdQTVJDO4%2Fc%2FAx0RmMZ83sUtNdYmLULDBPnzf1p%2B6zGKJBgwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAZiEsZY1qHvkclMM%2FrhgF1MAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzgTvbO4Yjgq64MfdwCARCAO0hwGh%2F2jcdvHwc0KTu%2BCFPAg8Frd9Mh6gAHHreG6RQL1naiYQ6VZ3cOj5VTap5gJEeLAW0y0JdrXBn6AgAAAAAMAAAQAAAAAAAAAAAAAAAAADIWHLtr9%2F3borbF9dbRDev%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADILUcmtlrtsB3CrkivKU6Sbm%2B1I9ZjBp5yXDRbZXmyNi%2BLWrIo0VEeiogEwzdFTzobdG2y6XKRpT4sxlzkkfWhaJZ0%3D&product=jira
 - App ID: cc9d2c11-d724-4221-b7a9-6d7ff4a09686. Deployed to production
-  (deploy package HEAD 73d19684, 4 Dec 2026, deploy run 47353623515,
-  `forge lint` clean, deployed v6.3.0; tests 234/234, validator manifest 0 error) +
+  (deploy package HEAD 4791d85, 5 Dec 2026, deploy run 47395172627,
+  `forge lint` clean, deployed v7.1.0; tests 267/267, validator manifest 0 error) +
   installed on Jira and Confluence at
   aldyfitry67.atlassian.net (Jira installation ID
   0a05adf4-55bb-441c-b2f2-39a82475db77).
-  Code HEAD 73d19684 (deployed code, 4 Dec 2026; deploy run 47353623515 succeeded).
+  Code HEAD 4791d85 (deployed code, 5 Dec 2026; deploy run 47395172627 succeeded).
   App ID reconciliation (4 Dec 2026): this is the only app id in the repo.
   It matches manifest.yml (`app.id`,
   ari:cloud:ecosystem::app/cc9d2c11-d724-4221-b7a9-6d7ff4a09686), the
@@ -409,15 +413,15 @@ https://youtu.be/LVPi6N74Zko) stays Public as the previous version.
 | Official Devpost Codegeist 2026 rules (`/rules`) | Read. Video <5 min public YouTube ✓; installation link required ✓; description + technology-requirement explanation + testing instructions required ✓; category + bonus chosen in the form ✓; 1 Grand + 1 Bonus max ✓; Stage One pass/fail then 5 criteria @20% ✓; deadline 22 Dec 12:00 PT = 23 Dec 03:00 WIB ✓ |
 | Kategori | Apps for Software Teams ✓ |
 | Bonus | Best app with Atlassian MCP ✓ (the bonus slot is used for MCP; the Teamwork Graph integration stays in the app) |
-| GitHub repo | Public ✓ — root holds the full source: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓. Deployed build deploy package HEAD 73d19684, code HEAD 73d19684 |
+| GitHub repo | Public ✓ — root holds the full source: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓. Deployed build deploy package HEAD 4791d85, code HEAD 4791d85 |
 | License | LICENSE (MIT, HASAN ASGAP) in the repo root ✓ (1,068 bytes) |
-| YouTube video | Video v6 PUBLIC: https://youtu.be/td1A1yY7U_E (3:28, 4 Dec 2026) — the submission link. |
-| Video re-cut v6 | 3:28 (208.87 s), 1920x1080, 15.0 MB, sha256 6b0deab57f557896baaa7fcd750fcc7dc9d16d2fbcfef7b478d3626043c9bca4 ✓ — opens with the problem + live SHIP-1 proof; ~59 s MCP clip is a RECORDING of a real terminal session (pty, 4 Dec 2026, 41.73 s, exit 0): FIVE tools (get-readiness 49, list-blockers, list-missing-context, simulate-what-if 49 → 64 REAL call, get-release-readiness Unreleased 49) + Bitbucket live PR #20 MERGED / #1 DECLINED; NEW gate scenes (Block refusal with the exact error + settings last-run "decision block"; note mode, no dialog, settings "decision note"); fixture segment after the live demo; new narration seg-mcp-v6 (58.44 s) + seg-gate-v6 (27.31 s) + seg-rovo-v6 (15.36 s) + seg-how-v6 (29.47 s), same voice. Verified ffprobe + 21 frames viewed + audio volumedetect (mean −28.2 dB, max −2.5 dB) |
-| MCP live (SHIP-1) | 4 Dec 2026 post-deploy (round 15): 5/5 tools, isError false; get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", prsUnknown false, linkedPages 1, prsFromRemoteLinks 0; list-blockers full contract (SHIP-5, Backlog, Highest, real URL); what-if SHIP-5 49 → 64 (+15), gate cleared; NEW get-release-readiness roll-up: "Unreleased" worstScore 49 Not ready, epics ["SHIP-1"], filtered call for version "Unreleased" works. Evidence: docs/evidence/mcp-live-output-SHIP-1-round15.json + docs/evidence/mcp-whatif-SHIP-5-round15.json |
+| YouTube video | Video v7 PUBLIC: https://youtu.be/3HfhfdXQhaU (2:23, 4 Dec 2026) — the submission link. |
+| Video re-cut v7 | 2:23 (143.5 s), 1920x1080, 5.7 MB, sha256 887d064def2dd54219c0d8b8e417318a2de94945b4f089d5289c7b504000409c ✓ — recut of v6 (same live MCP clip + gate scenes; see Field 10). Dashboard-panel still is a local render of the real production bundle fed with live MCP data — pixel-verified non-blank, NOT direct browser pixels (disclosed in Field 10); end card carries the previous release's numbers (stale — live is v7.1.0, 267/267); v8 refresh planned. Verified ffprobe + 20 frames viewed, all non-blank ✓ |
+| MCP live (SHIP-1) | 5 Dec 2026 post-deploy (round 19, v7.1.0): 5/5 tools, isError false; get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", 4 findings (1 open blocker, due date passed 2026-11-20, 2 of 3 children open, no test evidence); list-blockers full contract (SHIP-5, Backlog, Highest, real URL); what-if SHIP-5 49 → 64 (+15), gate cleared; get-release-readiness roll-up: "Unreleased" worstScore 49 Not ready, epics ["SHIP-1"]. Evidence: docs/evidence/mcp-live-output-SHIP-1-round19.json + docs/evidence/mcp-whatif-SHIP-5-round19.json + docs/evidence/mcp-runbook-proof-round19.json (SBOX-33 95 → 87, −8 stale-runbook, SLA 1 hour) |
 | Manifest `app:` single | `grep -c '^app:'` = 1, YAML parse with duplicate-key detection passes, manifest validator 0 errors, `forge lint` green in CI ✓ |
 | Submit deadline | Confirmed from the official rules https://codegeist2026.devpost.com/rules (read 3 Dec 2026 13:38 UTC): Submission Period closes **Tuesday 22 Dec 2026 12:00 PT = 23 Dec 2026 03:00 WIB** ✓. Judging 5 Jan–3 Feb 2027; winners ~15 Feb 2027 |
 | Live visual evidence | 3 live Jira screenshots (PDF) 3 Dec 18:30 WIB ✓ — SHIP-1 panel (39 Not ready + NO-GO banner), SHIP-5 issue, SHIP board (Backlog 4, Done 1). Additional 3 Dec 18:48–18:49 WIB: SHIP-1 panel (39) + SHIP-5 page after click ✓. Live panel 3 Dec 22:46 WIB: score 49, TrendPanel 39 → 49, dependency graph + node clicks, ProjectSettings card, what-if pre-link 39-era — browser-verified 5/5 ✓. (Screenshots live in the project workspace, not in this repo.) |
 | Installation link | Field 11 link re-verified 3 Dec 2026 13:40 UTC: resolves to the Atlassian login page ("Log in to continue"), not a 404/dead link; signature still accepted ✓. Full install not yet re-tested in a browser session. |
-| App deploy | Production, deploy package HEAD 73d19684, 4 Dec 2026 (deploy run 47353623515, success — `forge lint` clean, deployed v6.3.0) ✓ + MCP live verified post-deploy in round 18 (5/5 tools, SHIP-1 49, what-if 49 → 64, identity "user", roll-up Unreleased 49) ✓. Unit tests 234/234 in CI (runs 47353230918 + 47353603333); fresh-clone test NOT run this round (the clone hit a security notice — substitute: deploy package verified 108 of 108 entries byte-identical to the files it was built from, 0 mismatch, `testzip` clean) ✓. PR #1 MERGED, read live via the GitHub API (never deducted) ✓. Evidence ronde 18: `docs/evidence/mcp-live-output-SHIP-1-round18.json`, `mcp-whatif-SHIP-5-round18.json` ✓. Round 18 fix: flush-on-read + five-minute sweeper (block audit ≤60 s when read, ~5 min backstop) + JQL exact counts as the only load source (TWG load path deleted) ✓ |
+| App deploy | Production, deploy package HEAD 4791d85, 5 Dec 2026 (deploy run 47395172627, success, 21/21 green — `forge lint` clean, deployed v7.1.0) ✓ + MCP live verified post-deploy in round 19 (5/5 tools, SHIP-1 49, what-if 49 → 64, identity "user", roll-up Unreleased 49) ✓. Unit tests 267/267 in CI (runs 47394946531 + 47395156317 — both green on unit tests; the only red step was the docs-numbers check, fixed by the docs update that moved the numbers to this version); fresh-clone test NOT run this round (substitute: deploy package verified 116 entries, 115 of 116 byte-identical to the files at main 4791d85, 0 mismatch on source/docs, `testzip` clean — the 1 exception is the nested copy of the deploy package itself) ✓. PR #1 MERGED, read live via the GitHub API (never deducted) ✓. Evidence ronde 19: `docs/evidence/mcp-live-output-SHIP-1-round19.json`, `mcp-whatif-SHIP-5-round19.json`, `mcp-runbook-proof-round19.json` (SBOX-33 95 → 87, −8) ✓. Round 19 fix: configurable runbook SLA (1 hour – 90 days) + LIVE −8 proof + Admin Setup Status card (6 checks) + TWG reviewer suggestions ✓ |
 | Manifest `rovo:mcp` | Present: key `shipcheck-mcp`, 5 tools (get-readiness, list-blockers, list-missing-context, simulate-what-if, get-release-readiness) ✓ + `rovo:skill` module (skills/shipcheck-readiness/) ✓ + `jira:workflowValidator` module (shipcheck-ship-gate, warn/note/block, fail-open) ✓ — the validator must be added to the Done transition by a project admin (Field 7 step 1c); it does not attach itself. Response shape verified LIVE via the MCP client 4 Dec 2026 ✓ |
 | Name/email | HASAN ASGAP / aldyfitry67@gmail.com in every field ✓. No FITHRIYAH / masaldie71@gmail.com in this draft ✓ |
