@@ -159,7 +159,7 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 > deducted), what-if 49 → 64 (+15) by resolving SHIP-5, TrendPanel
 > 39 → 49 "improving" (KVS Score History alive). MCP live 5/5 tools,
 > source "twg+jira", identity "user" — fresh run 4 Dec 2026 in
-> `docs/evidence/mcp-live-output-SHIP-1-round14.json` (list-blockers
+> `docs/evidence/mcp-live-output-SHIP-1-round15.json` (list-blockers
 > returns the full contract with a real SHIP-5 deep link; the note now
 > reads "1 PR(s) read live from the GitHub API."; the new
 > get-release-readiness rolls SHIP up to "Unreleased" worstScore 49).
@@ -348,7 +348,7 @@ when the read fails (`counts.prsUnknown`).
 - **Panel frontend + dependency-graph SVG:** `static/shipcheck/src/App.jsx` (panel, gauge, WhatIfPanel, TrendPanel) + `src/graph.js` (`DependencyGraph`); see it live on SHIP-1 in the demo site — https://aldyfitry67.atlassian.net/browse/SHIP-1 (panel) and the Release Dashboard (`jira:projectPage`) on the SHIP project.
 - **Teamwork Graph + Jira data layer:** `src/twg.js` (curated GraphQL, paging, retry) + `src/jira.js` (Jira/Confluence/dev-status reads; `collectReadiness` logs `readiness-computed`).
 - **Drift trigger:** `src/trigger.js` (+ `src/trigger.test.js`); the manifest `trigger` module subscribes to `avi:jira:updated:issue` + `avi:jira:commented:issue` + `avi:jira:assigned:issue` + `avi:jira:created/deleted:issuelink` — verification steps in `docs/JUDGES.md`.
-- **Live MCP evidence:** `docs/evidence/mcp-live-output-SHIP-1-round14.json` (5/5 tools, SHIP-1 49, identity "user", what-if 49 → 64, source "twg+jira", roll-up "Unreleased" worstScore 49, run 4 Dec 2026) + the real-assumption what-if run `docs/evidence/mcp-whatif-SHIP-5-round14.json` (resolve SHIP-5: 49 → 64, +15, gate cleared) + the fail-open simulation `docs/evidence/fail-open-simulation-round12.json` (labelled SIMULATION, 6/6 cases pass). Older files are the 49 state and the 39 pre-link state, kept for history. See `docs/evidence/README.md` for the era note.
+- **Live MCP evidence:** `docs/evidence/mcp-live-output-SHIP-1-round15.json` (5/5 tools, SHIP-1 49, identity "user", what-if 49 → 64, source "twg+jira", roll-up "Unreleased" worstScore 49, run 4 Dec 2026) + the real-assumption what-if run `docs/evidence/mcp-whatif-SHIP-5-round15.json` (resolve SHIP-5: 49 → 64, +15, gate cleared) + the fail-open simulation `docs/evidence/fail-open-simulation-round12.json` (labelled SIMULATION, 6/6 cases pass). Older files are the 49 state and the 39 pre-link state, kept for history. See `docs/evidence/README.md` for the era note.
 - **Judge instructions:** `docs/JUDGES.md` — install on a clean site, seed data, expected numbers, trigger + PR verification steps, and the §8 audit map (every file the judge should read).
 
 ## Known platform limits (read before judging the zeros)
