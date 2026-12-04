@@ -172,6 +172,8 @@ modules:
       handler: actions.getReleaseReadinessAction
     - key: driftTrigger
       handler: trigger.handler
+    - key: auditSweeper
+      handler: sweeper.handler
     - key: validateShipTransition
       handler: validator.validateShipTransition
   # Ship gate (fix round 8; attachment requirement found round 11): a
@@ -263,6 +265,23 @@ modules:
         - avi:jira:assigned:issue
         - avi:jira:created:issuelink
         - avi:jira:deleted:issuelink
+  # Minute audit sweeper (fix round 18): a refused (block) transition
+  # fires NO issue event, so before round 18 its audit comment only
+  # landed on the next touch of the issue — proven live 4 Dec 2026:
+  # 13m08s, while panel loads at 13:28 and 13:33 never flushed it.
+  # Round 18 added a flush on every readiness READ (src/jira.js) for
+  # the interactive case; this scheduled trigger is the backstop for
+  # when nobody reads the issue — every minute it flushes every
+  # registered pending audit (src/sweeper.js, registry in src/audit.js),
+  # so a block comment lands within ~1 min of the decision even with
+  # no further user action. Delivery is asynchronous by design (the
+  # comment must never be posted inside the validator's 25 s budget).
+  # A tick with an empty registry costs one KVS read and logs nothing.
+  # No new scopes: storage:app + write:jira-work are already held.
+    - key: shipcheck-audit-sweeper
+      function: auditSweeper
+      schedule:
+        cron: '* * * * *'
 resources:
   - key: main
     path: static/shipcheck/build

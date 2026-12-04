@@ -41,8 +41,10 @@ import { parsePrSignalsFromRemoteLinks } from './prs.js';
 import { fetchGithubPr, getGithubPat } from './github.js';
 import { fetchBitbucketPr } from './bitbucket.js';
 import { issueUrl } from './urls.js';
-import { assigneeLoadFromGraph, assigneeTeamsFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
+import { assigneeTeamsFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
 import { recordRisk } from './riskcache.js';
+import { flushPendingAudit } from './audit.js';
+import { kvs } from '@forge/kvs';
 import { groupEpicsByVersion } from './versions.js';
 import { GATE_PROPERTY_KEY } from './gatemode.js';
 import { blockerLinkIssue } from './links.js';
@@ -172,11 +174,55 @@ export async function fetchProjectProperty(projectKey, rc = newReadContext()) {
   return value;
 }
 
-async function jqlSearch(jql, fields, maxResults = 50, rc = newReadContext()) {
-  const path = `/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&fields=${encodeURIComponent(fields)}&maxResults=${maxResults}`;
+async function jqlSearch(jql, fields, maxResults = 50, rc = newReadContext(), nextPageToken = null) {
+  const params = new URLSearchParams({ jql, fields, maxResults: String(maxResults) });
+  if (nextPageToken) params.set('nextPageToken', nextPageToken);
+  const path = `/rest/api/3/search/jql?${params.toString()}`;
   const r = await jiraGet(path, rc);
   if (!r.ok) return { ok: false, issues: [], error: `JQL failed (${r.status})` };
-  return { ok: true, issues: Array.isArray(r.json?.issues) ? r.json.issues : [], total: r.json?.total ?? 0 };
+  // Fix round 18 — the enhanced-search endpoint returns NO `total`
+  // field (documented: { issues, isLast, nextPageToken } only; counts
+  // come from POST /search/approximate-count or from paging). An
+  // earlier `total: r.json?.total ?? 0` therefore always read 0 — the
+  // JQL assignee-load fallback silently counted every assignee as
+  // having ZERO open items, so the JQL path never deducted overload
+  // while the Teamwork Graph path did (live 4 Dec 2026: the same epic
+  // read 89 via the graph, 94 via JQL, alternating per panel load).
+  // Callers that need a count must page — see jqlCount. The `total`
+  // key is deliberately gone so nothing can read it again by mistake.
+  return {
+    ok: true,
+    issues: Array.isArray(r.json?.issues) ? r.json.issues : [],
+    nextPageToken: typeof r.json?.nextPageToken === 'string' ? r.json.nextPageToken : null,
+    isLast: r.json?.isLast === true,
+  };
+}
+
+// Exact issue count for one JQL: pages through /search/jql (fields=id,
+// 100 per page) until isLast / no nextPageToken and sums the page
+// lengths. The endpoint returns no total, so counting is the only exact
+// way (approximate-count is approximate by name — never a scoring
+// input). `searchFn` is injectable so tests can stub pages. Returns
+// { ok, count } | { ok:false, error } — and { capped:true } when the
+// page cap was hit (the count is then a lower bound; still correct for
+// the >8 overload comparison, and the caller notes the cap).
+export const JQL_COUNT_PAGE_SIZE = 100;
+export const JQL_COUNT_MAX_PAGES = 20;
+
+export async function jqlCount(jql, rc = newReadContext(), searchFn = jqlSearch) {
+  let count = 0;
+  let token = null;
+  for (let page = 0; page < JQL_COUNT_MAX_PAGES; page++) {
+    const r = await searchFn(jql, 'id', JQL_COUNT_PAGE_SIZE, rc, token);
+    if (!r.ok) return { ok: false, error: r.error || 'JQL failed' };
+    count += r.issues.length;
+    // Never infer "last page" from the result count — the API may
+    // return fewer items than requested. Only isLast / a missing
+    // nextPageToken ends the walk (documented response semantics).
+    if (r.isLast || !r.nextPageToken) return { ok: true, count };
+    token = r.nextPageToken;
+  }
+  return { ok: true, count, capped: true };
 }
 
 const ISSUE_FIELDS = 'summary,status,assignee,reporter,duedate,updated,issuetype,labels,components,priority,issuelinks';
@@ -420,24 +466,24 @@ async function fetchLinkedPages(issue, notes, rc) {
   });
 }
 
-// Pure: the assignees with no load entry yet (Teamwork Graph skipped
-// them — an incomplete read, or a failed one). Exported for tests.
-export function assigneesMissingLoad(assignees, load) {
-  const known = new Set((Array.isArray(load) ? load : []).map((l) => l?.accountId).filter(Boolean));
-  return (Array.isArray(assignees) ? assignees : []).filter((a) => a?.accountId && !known.has(a.accountId));
-}
-
-async function assigneeLoadFallback(assignees, notes, rc) {
-  // JQL fallback when Teamwork Graph gives nothing: count open items per assignee.
+export async function assigneeLoadFallback(assignees, notes, rc, countFn = jqlCount) {
+  // Fix round 18 — the SINGLE source of truth for assignee load (see
+  // collectReadiness): exact JQL counts (statusCategory != Done), paged
+  // to completion. The old implementation read `r.total` from
+  // /search/jql, which returns no total — every assignee silently
+  // scored 0 open items. `countFn` is injectable so tests can stub it.
   const load = [];
   for (const a of assignees) {
     if (!a.accountId) continue;
-    const r = await jqlSearch(`assignee = ${a.accountId} AND statusCategory != Done`, 'summary', 0, rc);
+    const r = await countFn(`assignee = ${a.accountId} AND statusCategory != Done`, rc);
     if (!r.ok) {
       notes.push(`Open-item count for ${a.displayName || a.accountId} could not be read.`);
       continue;
     }
-    load.push({ accountId: a.accountId, displayName: a.displayName || a.accountId, openCount: r.total || 0 });
+    if (r.capped) {
+      notes.push(`Open-item count for ${a.displayName || a.accountId} hit the page cap — ${r.count}+ open items counted.`);
+    }
+    load.push({ accountId: a.accountId, displayName: a.displayName || a.accountId, openCount: r.count || 0 });
   }
   return load;
 }
@@ -513,34 +559,33 @@ export async function collectReadiness(issueKey, context = {}) {
   for (const c of children) addAssignee(c.assignee);
   const assignees = [...assigneeMap.values()];
 
-  // Teamwork Graph first (people / workload / comments / goals), JQL fallback.
+  // Assignee load — SINGLE SOURCE OF TRUTH (fix round 18): exact JQL
+  // counts (statusCategory != Done), paged to completion. Teamwork
+  // Graph used to supply this count, and the JQL fallback covered the
+  // gaps — but the two sources disagreed by construction: the graph
+  // counts by status NAME (done/closed/resolved) while JQL counts by
+  // statusCategory, AND the fallback read `total` from /search/jql,
+  // which returns no total at all — so every JQL-path assignee scored
+  // 0 open items. Live 4 Dec 2026 the same epic read 89 via the
+  // graph (Hasan Asgap: 12 open, overloaded) and 94 via JQL (0 open),
+  // alternating 89/94/89/94 inside one panel load — because the panel
+  // calls getReadiness (graph) and getReviewerStatus (JQL, no
+  // cloudId) back to back. The history agreed: 79 = graph+SEV, 84 =
+  // JQL+SEV, exactly 5 apart. Round 17's gap-fill could not fix it:
+  // the fill itself wrote 0. So the graph no longer feeds the score —
+  // every path (panel, reviewer, trigger, Rovo, MCP, dashboard) now
+  // reads the same JQL count, and repeated computations in one load
+  // are identical by construction. Teamwork Graph still supplies
+  // teams, comments and goals below (display + context, never scored).
+  const assigneeLoad = await assigneeLoadFallback(assignees, notes, rc);
   let twgOk = false;
-  let assigneeLoad = [];
   let comments = [];
   let goals = [];
-  if (context.cloudId && assignees.length > 0) {
-    const fromGraph = await assigneeLoadFromGraph(assignees, notes);
-    assigneeLoad = fromGraph.load;
-    twgOk = fromGraph.load.length > 0;
-  }
   if (context.cloudId) {
     const ctx = await workItemContextFromGraph(workItemAri(context.cloudId, issueJson.id), notes);
     comments = ctx.comments;
     goals = ctx.goals;
     twgOk = twgOk || ctx.twgOk;
-  }
-  // Fix round 17 — score stability: Teamwork Graph may cover only
-  // some assignees (an incomplete assigned-work read is skipped, never
-  // scored from a truncated window — src/twg.js). Fill every gap with
-  // the exact JQL count, so one assignee's open count never flips
-  // between a truncated graph read and a complete JQL total (live
-  // 4 Dec 2026: the same epic read 89, then 94 — exactly one assignee
-  // crossing the >8 overload line). When the graph covered nobody,
-  // this is the old whole-list fallback.
-  const missing = assigneesMissingLoad(assignees, assigneeLoad);
-  if (missing.length > 0) {
-    const fallbackLoad = await assigneeLoadFallback(missing, notes, rc);
-    assigneeLoad = [...assigneeLoad, ...fallbackLoad];
   }
 
   // Who holds the open work (fix round 14, P1-8 — ReleaseReady parity):
@@ -620,6 +665,22 @@ export async function collectReadiness(issueKey, context = {}) {
     configCustomized: projectConfig.customized === true,
     configSource: projectConfig.source || 'defaults',
   });
+  // Fix round 18 — flush-on-read: a pending audit comment lands on the
+  // next READ of the issue (panel, reviewer status, Rovo, MCP), not
+  // only on the next CHANGE event. A refused (block) transition fires
+  // no issue event, so before this the comment hung until the next
+  // touch — proven live 4 Dec 2026: 13m08s, while panel loads at
+  // 13:28 and 13:33 never flushed it. The flush is best-effort and
+  // never affects the score or the response: flushPendingAudit never
+  // throws, it is a no-op when nothing is pending (one KVS read), and
+  // it is guarded anyway. It cannot run inside the validator's 25 s
+  // budget — the validator never calls collectReadiness (verified by
+  // grep: src/validator.js has no such call).
+  try {
+    await flushPendingAudit(key, { store: kvs });
+  } catch {
+    // A flush failure must never break a readiness read.
+  }
   return {
     ok: true,
     issueKey: key,

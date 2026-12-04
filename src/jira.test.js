@@ -1,8 +1,11 @@
-// Unit tests for the assignee-load gap-fill helper (fix round 17,
-// score stability) — run with `npm test` (node:test, no deps).
+// Unit tests for the exact JQL assignee-load count (fix round 18 —
+// the single source of truth for the "assignee overloaded" signal)
+// — run with `npm test` (node:test, no deps). The JQL call is stubbed
+// via the injectable searchFn / countFn; the live path pages
+// /rest/api/3/search/jql.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assigneesMissingLoad } from './jira.js';
+import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES } from './jira.js';
 
 const assignees = [
   { accountId: 'a1', displayName: 'Hasan' },
@@ -10,32 +13,107 @@ const assignees = [
   { accountId: 'a3', displayName: 'Third' },
 ];
 
-test('assigneesMissingLoad: returns only assignees with no load entry', () => {
-  const missing = assigneesMissingLoad(assignees, [
-    { accountId: 'a1', openCount: 12 },
-    { accountId: 'a3', openCount: 2 },
+// --- jqlCount ---
+
+const stubSearch = (pages) => async (jql, fields, maxResults, rc, nextPageToken) => {
+  assert.equal(fields, 'id');
+  assert.equal(maxResults, JQL_COUNT_PAGE_SIZE);
+  const idx = nextPageToken === null ? 0 : Number(nextPageToken);
+  const page = pages[idx];
+  if (page === undefined) return { ok: false, error: 'no such page' };
+  return page;
+};
+const page = (n, isLast, next) => ({
+  ok: true,
+  issues: Array.from({ length: n }, (_, i) => ({ id: `${i}` })),
+  isLast,
+  nextPageToken: next,
+});
+
+test('jqlCount: sums pages until isLast and stops there', async () => {
+  const r = await jqlCount('assignee = a1 AND statusCategory != Done', {}, stubSearch([
+    page(100, false, '1'),
+    page(12, true, null),
+  ]));
+  assert.deepEqual(r, { ok: true, count: 112 });
+});
+
+test('jqlCount: a missing nextPageToken ends the walk even when isLast is false', async () => {
+  const r = await jqlCount('assignee = a1 AND statusCategory != Done', {}, stubSearch([
+    page(3, false, null),
+  ]));
+  assert.deepEqual(r, { ok: true, count: 3 });
+});
+
+test('jqlCount: a short page is NOT treated as the last page — the walk follows isLast only', async () => {
+  // Regression guard for the old `total`-less heuristic: a page of
+  // 3 items with a nextPageToken must be followed, not mistaken for
+  // the end of the list.
+  const r = await jqlCount('assignee = a1 AND statusCategory != Done', {}, stubSearch([
+    page(3, false, '1'),
+    page(0, true, null),
+  ]));
+  assert.deepEqual(r, { ok: true, count: 3 });
+});
+
+test('jqlCount: a failed page fails the count (never a silent 0)', async () => {
+  const r = await jqlCount('assignee = a1 AND statusCategory != Done', {}, async () => ({ ok: false, error: 'JQL failed (400)' }));
+  assert.deepEqual(r, { ok: false, error: 'JQL failed (400)' });
+});
+
+test('jqlCount: the page cap reports a lower bound, never an exact-looking count', async () => {
+  const endless = async () => ({ ok: true, issues: [{ id: 'x' }], isLast: false, nextPageToken: '1' });
+  const r = await jqlCount('assignee = a1 AND statusCategory != Done', {}, endless);
+  assert.equal(r.ok, true);
+  assert.equal(r.count, JQL_COUNT_MAX_PAGES);
+  assert.equal(r.capped, true);
+});
+
+// --- assigneeLoadFallback (the only load path since round 18) ---
+
+const stubCount = (counts) => async (jql) => {
+  const id = jql.match(/assignee = (\S+)/)?.[1];
+  const c = counts[id];
+  if (c === undefined) return { ok: false, error: 'JQL failed (400)' };
+  return { ok: true, count: c.count, ...(c.capped ? { capped: true } : {}) };
+};
+
+test('assigneeLoadFallback: the live 4 Dec 2026 case — 12 open items counts 12, not 0', async () => {
+  // The old fallback read `r.total` from /search/jql, which returns no
+  // total — Hasan always scored 0 open items on the JQL path (94),
+  // while the graph path scored 12 (89). This is the exact flip.
+  const notes = [];
+  const load = await assigneeLoadFallback(assignees, notes, {}, stubCount({ a1: { count: 12 }, a2: { count: 0 }, a3: { count: 3 } }));
+  assert.deepEqual(load, [
+    { accountId: 'a1', displayName: 'Hasan', openCount: 12 },
+    { accountId: 'a2', displayName: 'Second', openCount: 0 },
+    { accountId: 'a3', displayName: 'Third', openCount: 3 },
   ]);
-  assert.deepEqual(missing, [{ accountId: 'a2', displayName: 'Second' }]);
+  assert.equal(notes.length, 0);
 });
 
-test('assigneesMissingLoad: an empty load means everyone is missing', () => {
-  assert.deepEqual(assigneesMissingLoad(assignees, []), assignees);
+test('assigneeLoadFallback: a failed count leaves that account out with exactly one note', async () => {
+  const notes = [];
+  const load = await assigneeLoadFallback(assignees, notes, {}, stubCount({ a1: { count: 12 }, a3: { count: 3 } }));
+  assert.deepEqual(load, [
+    { accountId: 'a1', displayName: 'Hasan', openCount: 12 },
+    { accountId: 'a3', displayName: 'Third', openCount: 3 },
+  ]);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /Second/);
 });
 
-test('assigneesMissingLoad: a full load means nobody is missing', () => {
-  assert.deepEqual(
-    assigneesMissingLoad(assignees, [
-      { accountId: 'a1', openCount: 1 },
-      { accountId: 'a2', openCount: 2 },
-      { accountId: 'a3', openCount: 3 },
-    ]),
-    [],
-  );
+test('assigneeLoadFallback: a capped count is kept (lower bound) with a note', async () => {
+  const notes = [];
+  const load = await assigneeLoadFallback([{ accountId: 'a1', displayName: 'Hasan' }], notes, {}, stubCount({ a1: { count: 2000, capped: true } }));
+  assert.deepEqual(load, [{ accountId: 'a1', displayName: 'Hasan', openCount: 2000 }]);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /page cap/i);
 });
 
-test('assigneesMissingLoad: assignees without an account id are ignored', () => {
-  assert.deepEqual(
-    assigneesMissingLoad([{ displayName: 'Nobody' }, ...assignees], [{ accountId: 'a1', openCount: 1 }]),
-    [assignees[1], assignees[2]],
-  );
+test('assigneeLoadFallback: assignees without an account id are skipped', async () => {
+  const notes = [];
+  const load = await assigneeLoadFallback([{ displayName: 'Nobody' }, ...assignees], notes, {}, stubCount({ a1: { count: 1 }, a2: { count: 2 }, a3: { count: 3 } }));
+  assert.equal(load.length, 3);
+  assert.equal(notes.length, 0);
 });
