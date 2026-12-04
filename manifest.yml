@@ -27,6 +27,7 @@ modules:
         - list-missing-context
         - simulate-what-if
         - get-release-readiness
+        - request-reviewer-approval
   action:
     - key: get-readiness
       name: Get release readiness
@@ -134,6 +135,41 @@ modules:
           type: string
           required: false
           description: One fixVersion name to score alone, for example "2.4". Leave empty for the whole project roll-up.
+    # The write-back tool (fix round 22): the ONLY action that writes to
+    # Jira. It records a pending second-person approval request in KVS and
+    # posts a comment on the epic naming the reviewer, the score and the
+    # open critical blockers. It NEVER approves anything by itself — the
+    # reviewer approves in the Jira panel, and the approval still expires
+    # on a new critical blocker or a score drop. Reviewer Mode must be
+    # enabled for the project first; the epic's assignee can never be the
+    # requested reviewer. No new scopes: write:jira-work + storage:app
+    # are already held (the comment is the same write scope as the audit
+    # comment in src/audit.js).
+    - key: request-reviewer-approval
+      name: Request reviewer approval
+      function: requestApprovalAction
+      actionVerb: POST
+      description: |
+        Asks a second person to review a Jira work item: records a pending
+        approval request and posts a comment naming the reviewer, the score
+        and the open blockers. The request NEVER approves anything by itself
+        — the reviewer approves in the panel.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, for example SHIP-12. Leave empty to use the work item open on screen.
+        reviewerAccountId:
+          title: Reviewer account id
+          type: string
+          required: false
+          description: The Atlassian account id of the reviewer to ask. Leave empty to ask the top person from the "Who to ask" shortlist (recent Teamwork Graph commenters first, then people holding open work). The epic's assignee can never be the reviewer.
+        reason:
+          title: Reason for the request
+          type: string
+          required: false
+          description: One short line shown in the comment, for example "Release 2.4 ships Friday — needs a second pair of eyes." At most 280 characters.
   rovo:mcp:
     - key: shipcheck-mcp
       name: ShipCheck MCP
@@ -143,8 +179,9 @@ modules:
         - list-missing-context
         - simulate-what-if
         - get-release-readiness
+        - request-reviewer-approval
   # Open-source skill for coding agents: pairs with the MCP server (the same
-  # five tools) so an external agent knows WHEN to call them and how to read
+  # six tools) so an external agent knows WHEN to call them and how to read
   # the gates. The skill ships in skills/shipcheck-readiness/.
   rovo:skill:
     - key: shipcheck-readiness-skill
@@ -157,6 +194,7 @@ modules:
           - list-missing-context
           - simulate-what-if
           - get-release-readiness
+          - request-reviewer-approval
   function:
     - key: resolver
       handler: index.handler
@@ -170,6 +208,8 @@ modules:
       handler: actions.simulateWhatIfAction
     - key: getReleaseReadiness
       handler: actions.getReleaseReadinessAction
+    - key: requestApprovalAction
+      handler: actions.requestReviewerApprovalAction
     - key: driftTrigger
       handler: trigger.handler
     - key: auditSweeper

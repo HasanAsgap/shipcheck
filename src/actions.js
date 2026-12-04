@@ -12,8 +12,10 @@
 
 // Rovo puts the person chatting in payload.context.accountId, the site in
 // payload.context.cloudId, and the open work item in context.jira.issueKey.
-import { collectReadiness, collectProjectReadiness } from './jira.js';
+import { collectReadiness, collectProjectReadiness, fetchIssueAssignee } from './jira.js';
 import { simulateWhatIf } from './scoring.js';
+import { getReviewerEnabled } from './reviewer.js';
+import { requestApproval, pickSuggestedReviewer } from './approvalRequest.js';
 
 const keyOf = (payload) =>
   String(payload?.issueKey || payload?.context?.jira?.issueKey || '').trim().toUpperCase();
@@ -42,6 +44,19 @@ export function compactReadiness(r) {
     // to the app identity (see the note in r.readiness.notes).
     identity: r.identity || 'unknown',
     topFindings: top,
+    // Structured findings (fix round 22, §8 #6 from round 20): the same
+    // findings as topFindings, but machine-readable — id, severity, title,
+    // detail, deep link and the next action — so an MCP client can quote
+    // a finding, sort by severity, or follow the link without parsing
+    // "severity: title" strings. Additive only; topFindings stays.
+    findings: (r.readiness.findings || []).map((f) => ({
+      id: f.id || '',
+      severity: f.severity || '',
+      title: f.title || '',
+      detail: f.detail || '',
+      url: f.url || null,
+      action: f.action || '',
+    })),
     counts: r.readiness.counts,
     notes: r.readiness.notes,
     // Self-verifying diagnostics (fix round 19c — the live -8 proof):
@@ -75,6 +90,114 @@ export async function getReadinessAction(payload) {
     return compactReadiness(r);
   } catch (e) {
     return { error: `ShipCheck could not score this item: ${String(e?.message || e).slice(0, 160)}` };
+  }
+}
+
+// Pure: the open critical-blocker keys for one readiness result — the
+// keys of the 'critical-blocker' gate's blockers. This is the engine's
+// own verdict (the gate lists exactly the open Highest/Critical
+// blockers), so it cannot disagree with the gate. Exported for tests.
+export function criticalBlockerKeys(r) {
+  const keys = [];
+  for (const g of r?.readiness?.gates || []) {
+    if (g?.id !== 'critical-blocker') continue;
+    for (const b of g?.blockers || []) {
+      if (b?.key) keys.push(String(b.key).trim().toUpperCase());
+    }
+  }
+  return [...new Set(keys)];
+}
+
+// Write-back MCP tool (fix round 22): ask a second person to review a
+// work item before it can ship. Records a pending approval request in
+// KVS and posts a comment on the epic naming the reviewer, the score and
+// the open critical blockers. Guards, in order:
+//   1. Reviewer Mode must be enabled for the project (else a clear
+//      error telling the admin where to enable it).
+//   2. The epic's assignee can never be the requested reviewer
+//      (second-person rule — same as the panel's recordReviewerApproval).
+//   3. No reviewer given → ask the top of the "Who to ask" shortlist
+//      (recent Teamwork Graph commenters first), excluding the assignee
+//      and the caller; nobody left → a clear error, never a guess.
+//   4. The request NEVER approves anything by itself — the reviewer
+//      approves in the Jira panel, and the approval still expires on a
+//      new critical blocker or a score drop. On a single-user site the
+//      requester and the reviewer are the same person; the response says
+//      so plainly instead of pretending otherwise.
+// Errors never throw — they return { error } like every other action.
+export async function requestReviewerApprovalAction(payload) {
+  try {
+    const key = keyOf(payload);
+    if (!key) return { error: 'Which work item? Give me a key such as SHIP-12.' };
+    const ctx = contextOf(payload);
+    const r = await collectReadiness(key, ctx);
+    if (!r.ok) return { error: r.error };
+    const projectKey = key.split('-')[0] || '';
+    if (!(await getReviewerEnabled(projectKey))) {
+      return {
+        error: `Second-person approval is not enabled for ${projectKey}. A project admin enables it on the ship gate settings page — until then the request cannot be recorded.`,
+      };
+    }
+    const assignee = await fetchIssueAssignee(key, undefined).catch(() => null);
+    const callerId = ctx.accountId || '';
+    const suggestions = Array.isArray(r.reviewerSuggestions) ? r.reviewerSuggestions : [];
+    const people = Array.isArray(r.people) ? r.people : [];
+    const displayNameOf = (accountId) =>
+      suggestions.find((s) => s.accountId === accountId)?.displayName ||
+      people.find((p) => p.accountId === accountId)?.displayName ||
+      null;
+    let reviewerAccountId = String(payload?.reviewerAccountId || '').trim();
+    let reviewerName = null;
+    if (reviewerAccountId) {
+      if (assignee && assignee.accountId === reviewerAccountId) {
+        return {
+          error: `The assignee (${assignee.displayName || reviewerAccountId}) cannot approve their own release — pick a second person.`,
+        };
+      }
+      reviewerName = displayNameOf(reviewerAccountId);
+    } else {
+      const pick = pickSuggestedReviewer({
+        suggestions,
+        excludeAccountIds: [assignee?.accountId, callerId].filter(Boolean),
+      });
+      if (!pick) {
+        return {
+          error: `No one to ask for ${key} — the only people holding open work here are the assignee and you. Invite a teammate to the project first, or pass reviewerAccountId explicitly.`,
+        };
+      }
+      reviewerAccountId = pick.accountId;
+      reviewerName = pick.displayName;
+    }
+    const requestedByName = displayNameOf(callerId) || callerId || 'the agent';
+    const res = await requestApproval({
+      issueKey: key,
+      reviewerAccountId,
+      reviewerName: reviewerName || reviewerAccountId,
+      requestedByAccountId: callerId,
+      requestedByName,
+      reason: payload?.reason,
+      score: r.readiness.score,
+      band: r.readiness.band,
+      criticalBlockers: criticalBlockerKeys(r),
+    });
+    if (!res.ok) return { error: (res.errors || ['Could not record the approval request.']).join('; ') };
+    return {
+      issueKey: key,
+      status: res.status,
+      requestedReviewer: { accountId: reviewerAccountId, name: reviewerName || reviewerAccountId },
+      requestedBy: requestedByName,
+      score: r.readiness.score,
+      band: r.readiness.band,
+      criticalBlockers: res.request.criticalBlockers,
+      commentId: res.request.commentId,
+      requestedAt: res.request.requestedAt,
+      selfRequest: res.selfRequest,
+      note: res.selfRequest
+        ? 'On this single-user site the requester and the reviewer are the same person — the request still never approves anything by itself; the approval must be recorded in the Jira panel.'
+        : 'The request never approves anything by itself — the reviewer approves in the Jira panel, and the approval expires if a new critical blocker appears or the score drops.',
+    };
+  } catch (e) {
+    return { error: `ShipCheck could not request approval: ${String(e?.message || e).slice(0, 160)}` };
   }
 }
 

@@ -782,6 +782,16 @@ function ReviewerPanel({ issueKey, projectKey, context }) {
   const approval = status.approval;
   const validity = status.validity || {};
   const suggestions = status.reviewerSuggestions || [];
+  // Fix round 22: the pending approval request (recorded by the MCP
+  // `request-reviewer-approval` tool) — shown next to the Approve
+  // button so the requester sees "awaiting their approval" and the
+  // reviewer sees they were asked. The request never approves anything
+  // by itself; approving here resolves it (src/index.js).
+  const approvalRequest = status.approvalRequest && status.approvalRequest.status === 'pending' ? status.approvalRequest : null;
+  const fmtRequestWhen = (v) => {
+    const d = v != null ? new Date(v) : null;
+    return d && !Number.isNaN(d.getTime()) ? d.toLocaleString() : null;
+  };
   const approve = async () => {
     setApproving(true);
     setMessage('');
@@ -847,6 +857,9 @@ function ReviewerPanel({ issueKey, projectKey, context }) {
       ) : (
         <p className="subtitle">No second-person approval recorded for this release.</p>
       )}
+      {approvalRequest ? (
+        <p className="subtitle">Approval requested from {approvalRequest.reviewerName}{fmtRequestWhen(approvalRequest.requestedAt) ? ` at ${fmtRequestWhen(approvalRequest.requestedAt)}` : ''} — awaiting their approval. The request never approves anything by itself.</p>
+      ) : null}
       {openCritical.length > 0 ? (
         <p className="muted">Open critical blockers: {openCritical.join(', ')}.</p>
       ) : (
@@ -890,6 +903,8 @@ function GovTimeline({ issueKey, projectKey }) {
   const kindLabel = (k) => ({
     'validator-decision': 'Validator decision',
     approval: 'Approval',
+    'approval-requested': 'Approval requested',
+    'approval-request-resolved': 'Approval request resolved',
     'mode-change': 'Gate mode changed',
     'reason-change': 'Override reason updated',
     'reviewer-toggle': 'Reviewer toggled',
