@@ -322,11 +322,12 @@ function GateSettings({ projectKey }) {
   const [source, setSource] = useState('');
   const [status, setStatus] = useState('');
   const [mirror, setMirror] = useState('');
+  const [lastRun, setLastRun] = useState(null);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     let cancelled = false;
     invoke('getGateMode', { projectKey })
-      .then((res) => { if (!cancelled && res?.ok) { setMode(res.mode); setDraft(res.mode); setSource(res.source || ''); } })
+      .then((res) => { if (!cancelled && res?.ok) { setMode(res.mode); setDraft(res.mode); setSource(res.source || ''); if (res?.lastRun) setLastRun(res.lastRun); } })
       .catch(() => { if (!cancelled) setStatus('Could not load the ship gate settings.'); });
     return () => { cancelled = true; };
   }, [projectKey]);
@@ -362,6 +363,11 @@ function GateSettings({ projectKey }) {
         What happens when an epic moves to Done while a Highest/Critical blocker is still open.
         {' '}{sourceNote}
       </p>
+      {lastRun ? (
+        <p className="muted">Validator last ran {new Date(lastRun.updatedAt).toLocaleString()} on {lastRun.issueKey} — decision {lastRun.decision} (mode {lastRun.mode}).</p>
+      ) : (
+        <p className="muted"><strong>The validator has never run on this project yet.</strong> Declaring it in the manifest only registers it — a project admin must add “ShipCheck ship gate” to the transition to Done (Project settings &gt; Workflows &gt; edit the workflow &gt; select the Done transition &gt; Validators &gt; add it &gt; Publish). Until then the gate cannot block anything, whatever mode is set here.</p>
+      )}
       <div className="settings-grid">
         <label className="settings-row">
           <span><strong>Off</strong> — the gate never fires. Epics move to Done freely.</span>
@@ -381,7 +387,7 @@ function GateSettings({ projectKey }) {
         {status ? <span className="muted">{status}</span> : null}
       </div>
       {mirror ? <p className="muted">{mirror}</p> : null}
-      <p className="muted">The gate always fails open: if the risk data cannot be read, the ship goes through and the failure is logged — a broken check never freezes a release. Only a project admin can change this setting.</p>
+      <p className="muted">The gate only runs when the validator is added to a workflow transition (see above) — without that step it never runs and nothing is logged. Once it runs, it always fails open: if the risk data cannot be read, the ship goes through and the failure is logged — a broken check never freezes a release. Only a project admin can change this setting.</p>
     </div>
   );
 }

@@ -6,6 +6,19 @@
 // round-7 judge asked for ("no real enforcement") — and it is real: the
 // validator returns result:false and Jira refuses the transition.
 //
+// ATTACHMENT REQUIRED (fix round 11 — the 4 Dec 2026 live test):
+// declaring the module in the manifest only REGISTERS the validator in
+// Jira. A project admin must still ADD it to a workflow transition
+// (Project settings > Workflows > edit the workflow > select the
+// transition to Done > Validators > add "ShipCheck ship gate" >
+// Publish) before Jira ever invokes it. Before round 11 nobody had
+// done that on the demo site, so a block-mode transition sailed to Done
+// with zero `ship-gate-decision` log lines — the function was never
+// called, and the gate could not block anything. Until the validator is
+// attached, no mode setting matters. Every invocation records a
+// last-run marker in KVS (see recordGateRun) so the settings page can
+// show whether the gate has ever run on a project.
+//
 // HOW IT KNOWS (two sources, one live read):
 //   1. The add-only risk cache (src/riskcache.js — the worst risk any
 //      viewer has seen). Every readiness computation records the open
@@ -50,13 +63,25 @@ const api = forgeApi.default;
 const route = forgeApi.route;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
 import { readRiskCache, recordRisk, isRiskEntryFresh } from './riskcache.js';
-import { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode, getGateMode } from './gatemode.js';
+import { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode, getGateMode, recordGateRun } from './gatemode.js';
 import { isDone } from './scoring.js';
 
 // Re-exported so existing imports keep working (src/validator.test.js).
 export { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode };
 
 const log = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...data }));
+
+// Best-effort proof-of-life (fix round 11): record that Jira invoked the
+// validator, so the settings page can show whether the gate is attached
+// to any workflow transition at all. Never throws and never changes the
+// decision — a storage failure is swallowed here.
+async function noteGateRun(projectKey, info) {
+  try {
+    await recordGateRun(projectKey, info);
+  } catch {
+    // Ignore — the decision stands on its own.
+  }
+}
 
 // Pure: the gate decision. `confirmedBlockers` is the list of cached
 // critical-blocker keys the live check confirmed are still linked AND
@@ -189,15 +214,17 @@ async function readIssueLinks(issueKey) {
 // and is logged, so a broken gate can never freeze a release.
 export async function validateShipTransition(event) {
   const issueKey = String(event?.issue?.key || event?.issueKey || event?.key || '').trim().toUpperCase();
+  let mode = DEFAULT_GATE_MODE;
   try {
     if (!issueKey) {
       log('ship-gate-fail-open', { reason: 'no-issue-key' });
       return { result: true };
     }
     const projectKey = issueKey.split('-')[0] || '';
-    const mode = await readGateMode(projectKey);
+    mode = await readGateMode(projectKey);
     if (mode === 'off') {
       log('ship-gate-decision', { issueKey, mode, decision: 'off' });
+      await noteGateRun(projectKey, { issueKey, mode, decision: 'off' });
       return { result: true };
     }
     const riskEntry = await readRiskCache(issueKey);
@@ -241,9 +268,11 @@ export async function validateShipTransition(event) {
       ...(decision.reason ? { reason: decision.reason } : {}),
       ...(discovered.length > 0 ? { discovered: discovered.map((b) => b.key) } : {}),
     });
+    await noteGateRun(projectKey, { issueKey, mode, decision: decision.decision });
     return { result: decision.result, ...(decision.errorMessage ? { errorMessage: decision.errorMessage } : {}) };
   } catch (e) {
     log('ship-gate-fail-open', { issueKey, error: String(e?.message || e).slice(0, 160) });
+    await noteGateRun(issueKey ? issueKey.split('-')[0] : '', { issueKey, mode, decision: 'fail-open' });
     return { result: true };
   }
 }
