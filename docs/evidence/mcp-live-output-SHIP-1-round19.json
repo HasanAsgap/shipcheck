@@ -1,0 +1,185 @@
+{
+  "run_at": "2026-12-04T18:21:03.801Z",
+  "issueKey": "SHIP-1",
+  "deploy_run": "47395172627",
+  "version": "v7.1.0",
+  "calls": {
+    "get-readiness": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"issueKey\":\"SHIP-1\",\"summary\":\"Payment provider sandbox migration\",\"status\":\"Backlog\",\"score\":49,\"band\":\"Not ready\",\"gates\":[{\"id\":\"critical-blocker\",\"title\":\"1 critical blocker open\",\"detail\":\"SHIP-5: Payment provider sandbox down\",\"url\":\"https://aldyfitry67.atlassian.net/browse/SHIP-5\",\"blockers\":[{\"key\":\"SHIP-5\",\"summary\":\"Payment provider sandbox down\",\"url\":\"https://aldyfitry67.atlassian.net/browse/SHIP-5\"}]}],\"source\":\"twg+jira\",\"identity\":\"user\",\"topFindings\":[\"blocker: 1 open blocker\",\"blocker: Due date passed (2026-11-20)\",\"high: 2 of 3 child issues still open\",\"medium: No test evidence linked\"],\"counts\":{\"children\":3,\"openChildren\":2,\"openBlockers\":1,\"openPullRequests\":0,\"prsFromRemoteLinks\":0,\"prsUnknown\":false,\"linkedPages\":1},\"notes\":[\"1 PR(s) read live from the GitHub API.\",\"No runbook page linked — runbook freshness unknown.\"],\"diagnostics\":{\"configSource\":\"defaults\",\"configCustomized\":false,\"runbookSlaHours\":2160,\"pages\":[{\"title\":\"Wiki Page\",\"lastUpdatedKnown\":false,\"fetchStatus\":\"skipped\"}]},\"people\":[]}"
+        }
+      ],
+      "structuredContent": {
+        "issueKey": "SHIP-1",
+        "summary": "Payment provider sandbox migration",
+        "status": "Backlog",
+        "score": 49,
+        "band": "Not ready",
+        "gates": [
+          {
+            "id": "critical-blocker",
+            "title": "1 critical blocker open",
+            "detail": "SHIP-5: Payment provider sandbox down",
+            "url": "https://aldyfitry67.atlassian.net/browse/SHIP-5",
+            "blockers": [
+              {
+                "key": "SHIP-5",
+                "summary": "Payment provider sandbox down",
+                "url": "https://aldyfitry67.atlassian.net/browse/SHIP-5"
+              }
+            ]
+          }
+        ],
+        "source": "twg+jira",
+        "identity": "user",
+        "topFindings": [
+          "blocker: 1 open blocker",
+          "blocker: Due date passed (2026-11-20)",
+          "high: 2 of 3 child issues still open",
+          "medium: No test evidence linked"
+        ],
+        "counts": {
+          "children": 3,
+          "openChildren": 2,
+          "openBlockers": 1,
+          "openPullRequests": 0,
+          "prsFromRemoteLinks": 0,
+          "prsUnknown": false,
+          "linkedPages": 1
+        },
+        "notes": [
+          "1 PR(s) read live from the GitHub API.",
+          "No runbook page linked — runbook freshness unknown."
+        ],
+        "diagnostics": {
+          "configSource": "defaults",
+          "configCustomized": false,
+          "runbookSlaHours": 2160,
+          "pages": [
+            {
+              "title": "Wiki Page",
+              "lastUpdatedKnown": false,
+              "fetchStatus": "skipped"
+            }
+          ]
+        },
+        "people": []
+      },
+      "isError": false
+    },
+    "list-blockers": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"issueKey\":\"SHIP-1\",\"score\":49,\"band\":\"Not ready\",\"openBlockerCount\":1,\"blockers\":[{\"key\":\"SHIP-5\",\"summary\":\"Payment provider sandbox down\",\"status\":\"Backlog\",\"priority\":\"Highest\",\"url\":\"https://aldyfitry67.atlassian.net/browse/SHIP-5\"}],\"identity\":\"user\",\"notes\":[\"1 PR(s) read live from the GitHub API.\",\"No runbook page linked — runbook freshness unknown.\"]}"
+        }
+      ],
+      "structuredContent": {
+        "issueKey": "SHIP-1",
+        "score": 49,
+        "band": "Not ready",
+        "openBlockerCount": 1,
+        "blockers": [
+          {
+            "key": "SHIP-5",
+            "summary": "Payment provider sandbox down",
+            "status": "Backlog",
+            "priority": "Highest",
+            "url": "https://aldyfitry67.atlassian.net/browse/SHIP-5"
+          }
+        ],
+        "identity": "user",
+        "notes": [
+          "1 PR(s) read live from the GitHub API.",
+          "No runbook page linked — runbook freshness unknown."
+        ]
+      },
+      "isError": false
+    },
+    "list-missing-context": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"issueKey\":\"SHIP-1\",\"score\":49,\"band\":\"Not ready\",\"missing\":[{\"severity\":\"blocker\",\"title\":\"Due date passed (2026-11-20)\",\"detail\":\"Was due 15 day(s) ago and is still open.\",\"action\":\"Re-plan the date or cut scope to meet it.\",\"url\":\"https://aldyfitry67.atlassian.net/browse/SHIP-1\"},{\"severity\":\"high\",\"title\":\"2 of 3 child issues still open\",\"detail\":\"SHIP-2, SHIP-3\",\"action\":\"Close, defer or split the remaining child issues.\",\"url\":\"https://aldyfitry67.atlassian.net/browse/SHIP-2\"},{\"severity\":\"medium\",\"title\":\"No test evidence linked\",\"detail\":\"No child issue or page mentions testing/QA.\",\"action\":\"Add a test plan or link the test results.\",\"url\":\"https://aldyfitry67.atlassian.net/browse/SHIP-1\"}],\"linkedGoals\":[],\"identity\":\"user\",\"notes\":[\"1 PR(s) read live from the GitHub API.\",\"No runbook page linked — runbook freshness unknown.\"]}"
+        }
+      ],
+      "structuredContent": {
+        "issueKey": "SHIP-1",
+        "score": 49,
+        "band": "Not ready",
+        "missing": [
+          {
+            "severity": "blocker",
+            "title": "Due date passed (2026-11-20)",
+            "detail": "Was due 15 day(s) ago and is still open.",
+            "action": "Re-plan the date or cut scope to meet it.",
+            "url": "https://aldyfitry67.atlassian.net/browse/SHIP-1"
+          },
+          {
+            "severity": "high",
+            "title": "2 of 3 child issues still open",
+            "detail": "SHIP-2, SHIP-3",
+            "action": "Close, defer or split the remaining child issues.",
+            "url": "https://aldyfitry67.atlassian.net/browse/SHIP-2"
+          },
+          {
+            "severity": "medium",
+            "title": "No test evidence linked",
+            "detail": "No child issue or page mentions testing/QA.",
+            "action": "Add a test plan or link the test results.",
+            "url": "https://aldyfitry67.atlassian.net/browse/SHIP-1"
+          }
+        ],
+        "linkedGoals": [],
+        "identity": "user",
+        "notes": [
+          "1 PR(s) read live from the GitHub API.",
+          "No runbook page linked — runbook freshness unknown."
+        ]
+      },
+      "isError": false
+    },
+    "get-release-readiness": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"projectKey\":\"SHIP\",\"versions\":[{\"name\":\"Unreleased\",\"worstScore\":49,\"band\":\"Not ready\",\"openBlockers\":1,\"openChildren\":2,\"epics\":[\"SHIP-1\"]}],\"epics\":[{\"key\":\"SHIP-1\",\"summary\":\"Payment provider sandbox migration\",\"score\":49,\"band\":\"Not ready\",\"openBlockers\":1,\"openChildren\":2,\"versions\":[]}],\"identity\":\"user\",\"cached\":false,\"notes\":[\"A version is only as ready as its worst epic (worst score, worst band). Epics with no fixVersion land in \\\"Unreleased\\\".\"]}"
+        }
+      ],
+      "structuredContent": {
+        "projectKey": "SHIP",
+        "versions": [
+          {
+            "name": "Unreleased",
+            "worstScore": 49,
+            "band": "Not ready",
+            "openBlockers": 1,
+            "openChildren": 2,
+            "epics": [
+              "SHIP-1"
+            ]
+          }
+        ],
+        "epics": [
+          {
+            "key": "SHIP-1",
+            "summary": "Payment provider sandbox migration",
+            "score": 49,
+            "band": "Not ready",
+            "openBlockers": 1,
+            "openChildren": 2,
+            "versions": []
+          }
+        ],
+        "identity": "user",
+        "cached": false,
+        "notes": [
+          "A version is only as ready as its worst epic (worst score, worst band). Epics with no fixVersion land in \"Unreleased\"."
+        ]
+      },
+      "isError": false
+    }
+  }
+}
