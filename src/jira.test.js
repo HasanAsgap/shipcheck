@@ -5,7 +5,7 @@
 // /rest/api/3/search/jql.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES } from './jira.js';
+import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES, jiraPut, putReviewerProperty } from './jira.js';
 
 const assignees = [
   { accountId: 'a1', displayName: 'Hasan' },
@@ -185,4 +185,76 @@ test('fetchLinkedPages: an ok response without version records no-version', asyn
   });
   assert.equal(pages[0].lastUpdated, null);
   assert.equal(pages[0].pageFetch, 'no-version');
+});
+
+// --- jiraPut: asUser-first with asApp fallback on throw (fix round 24) ---
+// The Reviewer mirror PUT threw "Authentication Required" from asUser
+// in the settings resolver (5 Dec 2026) while the asUser GETs in the
+// SAME invocation worked — the user token cannot write from that
+// context. The fallback only triggers on a THROW (no usable user
+// token); an HTTP error from asUser is a real answer, never retried
+// as the app (round-8 rule).
+
+const okRes = (status = 200) => ({ ok: true, status });
+const errRes = (status) => ({ ok: false, status });
+const putPath = '/rest/api/3/project/SHIP/properties/shipcheck-reviewer';
+const putBody = { enabled: true, updatedAt: 1 };
+
+test('jiraPut: asUser success writes as the user, no fallback', async () => {
+  const calls = [];
+  const r = await jiraPut(putPath, putBody, {
+    asUser: async () => { calls.push('user'); return okRes(200); },
+    asApp: async () => { calls.push('app'); return okRes(200); },
+  });
+  assert.deepEqual(r, { ok: true, status: 200, identity: 'user' });
+  assert.deepEqual(calls, ['user']);
+});
+
+test('jiraPut: asUser throwing "Authentication Required" falls back to asApp', async () => {
+  const calls = [];
+  const r = await jiraPut(putPath, putBody, {
+    asUser: async () => { calls.push('user'); throw new Error('Authentication Required'); },
+    asApp: async () => { calls.push('app'); return okRes(200); },
+  });
+  assert.deepEqual(r, { ok: true, status: 200, identity: 'app' });
+  assert.deepEqual(calls, ['user', 'app']);
+});
+
+test('jiraPut: an HTTP error from asUser is a real answer — no fallback', async () => {
+  const calls = [];
+  const r = await jiraPut(putPath, putBody, {
+    asUser: async () => { calls.push('user'); return errRes(403); },
+    asApp: async () => { calls.push('app'); return okRes(200); },
+  });
+  assert.deepEqual(r, { ok: false, status: 403, identity: 'user' });
+  assert.deepEqual(calls, ['user']);
+});
+
+test('jiraPut: both identities throwing reports the app error', async () => {
+  const r = await jiraPut(putPath, putBody, {
+    asUser: async () => { throw new Error('Authentication Required'); },
+    asApp: async () => { throw new Error('app down'); },
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.status, 0);
+  assert.equal(r.identity, 'app');
+  assert.match(r.error, /app down/);
+});
+
+test('putReviewerProperty: surfaces which identity wrote the mirror', async () => {
+  const r = await putReviewerProperty('SHIP', putBody, {
+    asUser: async () => { throw new Error('Authentication Required'); },
+    asApp: async () => okRes(200),
+  });
+  assert.deepEqual(r, { ok: true, via: 'app' });
+});
+
+test('putReviewerProperty: a bad project key never reaches the network', async () => {
+  let called = false;
+  const r = await putReviewerProperty('SHIP-1', putBody, {
+    asUser: async () => { called = true; return okRes(200); },
+    asApp: async () => { called = true; return okRes(200); },
+  });
+  assert.equal(r.ok, false);
+  assert.equal(called, false);
 });

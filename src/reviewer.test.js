@@ -317,7 +317,7 @@ test('saveReviewerEnabled mirrors to the property and reports the mirror', async
   const saved = await saveReviewerEnabled('SHIP', true, s, { putProperty });
   assert.equal(saved.ok, true);
   assert.equal(saved.enabled, true);
-  assert.deepEqual(saved.mirror, { ok: true });
+  assert.deepEqual(saved.mirror, { ok: true, via: 'user' });
   assert.equal(mirrored.length, 1);
   assert.equal(mirrored[0][0], 'SHIP');
   assert.equal(mirrored[0][1].enabled, true);
@@ -335,6 +335,11 @@ test('saveReviewerEnabled mirrors to the property and reports the mirror', async
   const saved3 = await saveReviewerEnabled('SHIP', true, s, { putProperty: throwing });
   assert.equal(saved3.ok, true);
   assert.match(saved3.mirror.error, /no user context/);
+  // A mirror that reports via:'app' (fix round 24 fallback) passes it through.
+  const viaApp = async () => ({ ok: true, via: 'app' });
+  const saved5 = await saveReviewerEnabled('SHIP', true, s, { putProperty: viaApp });
+  assert.equal(saved5.ok, true);
+  assert.deepEqual(saved5.mirror, { ok: true, via: 'app' });
   // No putProperty at all → mirror null, KVS-only (pre-round-23 behavior).
   const saved4 = await saveReviewerEnabled('SHIP', false, s);
   assert.equal(saved4.ok, true);
