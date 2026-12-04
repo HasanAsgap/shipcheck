@@ -4,7 +4,7 @@
 // live instead (docs/evidence/).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compactReadiness, blockersResponse, missingResponse, releaseReadinessResponse } from './actions.js';
+import { compactReadiness, blockersResponse, missingResponse, releaseReadinessResponse, criticalBlockerKeys } from './actions.js';
 
 const SITE = 'https://aldyfitry67.atlassian.net';
 const fakeR = {
@@ -195,4 +195,24 @@ test('releaseReadinessResponse aggregates identity and keeps failed rows honest'
   assert.equal(r.epics[2].score, null);
   assert.match(r.epics[2].error, /404/);
   assert.equal(releaseReadinessResponse({ projectKey: 'SHIP', epics: [], rollup: [] }, null).identity, 'unknown');
+});
+
+test('compactReadiness carries structured findings (fix round 22, §8 #6)', () => {
+  const r = compactReadiness(fakeR);
+  assert.deepEqual(r.findings, [
+    { id: 'open-blockers', severity: 'blocker', title: '1 open blocker', detail: 'SHIP-5: Payment provider sandbox down', url: `${SITE}/browse/SHIP-5`, action: 'Resolve or re-scope SHIP-5 before shipping.' },
+    { id: 'due-overdue', severity: 'blocker', title: 'Due date passed (2026-11-20)', detail: 'Was due 14 day(s) ago and is still open.', url: `${SITE}/browse/SHIP-1`, action: 'Re-plan the date or cut scope to meet it.' },
+    { id: 'no-test-evidence', severity: 'medium', title: 'No test evidence linked', detail: 'No child issue or page mentions testing/QA.', url: `${SITE}/browse/SHIP-1`, action: 'Add a test plan or link the test results.' },
+  ]);
+  // topFindings (the string form) stays untouched.
+  assert.deepEqual(r.topFindings, ['blocker: 1 open blocker', 'blocker: Due date passed (2026-11-20)', 'medium: No test evidence linked']);
+});
+
+test('criticalBlockerKeys reads only the critical-blocker gate, deduped', () => {
+  assert.deepEqual(criticalBlockerKeys(fakeR), ['SHIP-5']);
+  const noGate = { readiness: { gates: [{ id: 'other-gate', blockers: [{ key: 'SHIP-9' }] }] } };
+  assert.deepEqual(criticalBlockerKeys(noGate), []);
+  const dupes = { readiness: { gates: [{ id: 'critical-blocker', blockers: [{ key: 'ship-5' }, { key: 'SHIP-5' }, { key: 'SHIP-6' }] }] } };
+  assert.deepEqual(criticalBlockerKeys(dupes), ['SHIP-5', 'SHIP-6']);
+  assert.deepEqual(criticalBlockerKeys({}), []);
 });

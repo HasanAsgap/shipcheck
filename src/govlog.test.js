@@ -32,7 +32,7 @@ test('gov keys namespace per issue / project', () => {
   assert.equal(issueGovKey('ship-1'), 'gov-events:issue:SHIP-1');
   assert.equal(projectGovKey('ship'), 'gov-events:project:SHIP');
   assert.notEqual(issueGovKey('SHIP'), projectGovKey('SHIP'));
-  assert.deepEqual(GOV_EVENT_KINDS, ['validator-decision', 'approval', 'mode-change', 'reason-change', 'reviewer-toggle']);
+  assert.deepEqual(GOV_EVENT_KINDS, ['validator-decision', 'approval', 'mode-change', 'reason-change', 'reviewer-toggle', 'approval-requested', 'approval-request-resolved']);
 });
 
 test('normalizeGovEvent stamps now, keeps detail, drops nothing meaningful', () => {

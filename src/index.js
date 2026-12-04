@@ -42,6 +42,7 @@ import { getProjectConfig, saveProjectConfig, validateConfig } from './config.js
 import { getGithubPatStatus, saveGithubPat, clearGithubPat, validatePat } from './github.js';
 import { getGateMode, saveGateMode, getGateLastRun, getOverrideReason, saveOverrideReason, GATE_MODES } from './gatemode.js';
 import { getReviewerEnabled, saveReviewerEnabled, getApproval, saveApproval, buildApproval, isApprovalValid } from './reviewer.js';
+import { getApprovalRequest, resolveApprovalRequest } from './approvalRequest.js';
 import { checkSetupStatus } from './setup.js';
 import { getGovEvents } from './govlog.js';
 import { isDone } from './scoring.js';
@@ -282,6 +283,7 @@ export const handler = makeResolver({
         assignee,
         validity: { valid: false, reason: 'unverified' },
         reviewerSuggestions: [],
+        approvalRequest: await getApprovalRequest(issueKey),
         error: r.error,
       };
     }
@@ -292,6 +294,12 @@ export const handler = makeResolver({
       effectiveCriticalKeys: criticalBlockers,
       currentScore: r.readiness.score,
     });
+    // Fix round 22: the pending approval request (if any) rides along so
+    // the panel can show "Approval requested from X — awaiting their
+    // approval" next to the Approve button. The request never approves
+    // anything by itself; it is resolved to 'approved' by
+    // recordReviewerApproval below.
+    const approvalRequest = await getApprovalRequest(issueKey);
     // Fix round 19: the caller cannot approve their own release, so they
     // are filtered out of the shortlist here (collectReadiness does not
     // know who called). The count + sources are logged so the Teamwork
@@ -322,6 +330,7 @@ export const handler = makeResolver({
       // a missing feature from a single-user demo site.
       source: r.source,
       reviewerSuggestions,
+      approvalRequest,
     };
   },
   saveReviewerEnabled: async ({ payload }) => {
@@ -362,6 +371,18 @@ export const handler = makeResolver({
       criticalBlockers: openCriticalBlockerKeys(r),
     });
     if (!built.ok) return { ok: false, errors: built.errors };
-    return saveApproval(issueKey, built.approval);
+    const saved = await saveApproval(issueKey, built.approval);
+    // Fix round 22: approving in the panel resolves the pending approval
+    // request (if any) — the requester's "awaiting their approval" line
+    // disappears. Best-effort and never breaking: a resolve failure must
+    // not undo an approval that was already stored.
+    if (saved.ok) {
+      try {
+        await resolveApprovalRequest(issueKey, 'approved');
+      } catch {
+        // The approval stands; the request row stays pending (harmless).
+      }
+    }
+    return saved;
   },
 });

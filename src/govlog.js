@@ -16,7 +16,7 @@
 import { kvs } from '@forge/kvs';
 
 export const GOVLOG_MAX_EVENTS = 20;
-export const GOV_EVENT_KINDS = ['validator-decision', 'approval', 'mode-change', 'reason-change', 'reviewer-toggle'];
+export const GOV_EVENT_KINDS = ['validator-decision', 'approval', 'mode-change', 'reason-change', 'reviewer-toggle', 'approval-requested', 'approval-request-resolved'];
 
 export const issueGovKey = (issueKey) =>
   `gov-events:issue:${String(issueKey || '').trim().toUpperCase()}`;
