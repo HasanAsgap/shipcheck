@@ -121,8 +121,8 @@ export async function getReviewerEnabled(projectKey, store = kvs, opts = {}) {
 // admin gate lives in the resolver (src/index.js), not here. `mirror`
 // reports the cross-install mirror write to the Jira project property
 // (`shipcheck-reviewer`, fix round 23): null when no putProperty was
-// passed (KVS-only, the pre-round-23 behavior), { ok: true } when the
-// mirror landed, { ok: false, error } when it did not. A mirror
+// passed (KVS-only, the pre-round-23 behavior), { ok: true, via } when
+// the mirror landed (via is 'user' | 'app', fix round 24), { ok: false, error } when it did not. A mirror
 // failure does NOT fail the save — the panel still works off KVS —
 // but it IS reported, so the settings page can warn that MCP/Rovo may
 // still see the old value until the admin saves again.
@@ -143,7 +143,11 @@ export async function saveReviewerEnabled(projectKey, enabled, store = kvs, opts
     if (putProperty) {
       try {
         const m = await putProperty(key, value);
-        mirror = m && m.ok ? { ok: true } : { ok: false, error: String(m?.error || 'unknown error').slice(0, 120) };
+        // Fix round 24: report which identity wrote the mirror
+        // ('user' | 'app') — the write path falls back to the app when
+        // the user token cannot write; a putProperty that does not
+        // report a via predates the fallback and is assumed 'user'.
+        mirror = m && m.ok ? { ok: true, via: m.via || 'user' } : { ok: false, error: String(m?.error || 'unknown error').slice(0, 120) };
       } catch (e) {
         mirror = { ok: false, error: String(e?.message || e).slice(0, 120) };
       }
