@@ -8,13 +8,13 @@ for the panel or MCP (Rovo chat needs a paid plan).
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** deploy package HEAD 58b0a2a1,
-  deploy run 47323377861 (4 Dec 2026, `forge lint` clean, deployed
-  v5.4.0) —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47323377861 — unit
-  tests 161/161 in CI (runs 47323886438 + 47323546466). Fresh-clone test
+- **Deployed build:** deploy package HEAD 66d1453f,
+  deploy run 47328157681 (4 Dec 2026, `forge lint` clean, deployed
+  v6.0.0) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/47328157681 — unit
+  tests 185/185 in CI (runs 47328380186 + 47328128558). Fresh-clone test
   NOT run in round 12 (the clone hit a security notice; substitute: the
-  deploy package was verified 91 of 91 files byte-identical to main HEAD
+  deploy package was verified 95 of 95 files byte-identical to main HEAD
   blobs via the GitHub tree API).
 - **App ID:** cc9d2c11-d724-4221-b7a9-6d7ff4a09686 — the only app id in this
   repo. It is the id in manifest.yml (`app.id`), in the installation link
@@ -652,3 +652,13 @@ exception cannot be induced without breaking the site). What is NOT
 yet live-tested: the note-mode transition on a real site (the mode,
 decision, and audit trail are unit-tested; the browser re-test for
 note mode is still open for the parent).
+
+### Round 14 — deployed v5.4.0 (4 Dec 2026, deploy run 47323377861)
+
+- **P0-4(a) gate override reason (Shipcast "Reason" parity, no new scope):** settings field → KVS `gate-override-reason:<PROJECT>`; the validator attaches the stored reason to every `note` decision in the Forge log + last-run marker. Scope stays 13. 5 new tests (`src/gatemode.test.js`).
+- **P1-6 two new engine checks (ShipGuard parity):** open SEV-1/2 incidents that collide with the epic (component/label match; no comparator → any open incident counts; Done never counts) deduct −10 each, capped −20, SEV-1 = blocker; runbook pages linked from the epic that are stale >90 days deduct −8 (no linked runbook = "unknown" note, not a deduction). 9 new tests (`src/scoring.test.js`). Incident deduction is proven by unit tests only — no live SEV-1/2 incident exists on any project.
+- **P1-8 TWG people context (ReleaseReady parity):** panel "Who holds the open work" + MCP `people` (displayName, openCount, teamNames). Proven live on SBOX-1/SBOX-12 (`people: Hasan Asgap, openCount 12, teamNames: []` — no team membership found for this user, shown as "team unknown", not an error). 5 new tests (`src/twg.test.js` + `src/actions.test.js`).
+- **P0-5 seeder live on a clean sandbox project (SBOX):** SBOX-1 "Checkout revamp" scores **89 Ready**; SBOX-12 "Billing migration" scores **37 Not ready** (blocker SBOX-25 Highest, overdue, 6/12 children open, no decision page, no test evidence, overload). The SBOX-12 link (`SBOX-12 is blocked by SBOX-25`) is proven by the score itself (52 without the link, 37 with it). Lesson: the Jira REST link path is case-sensitive — `POST /rest/api/3/issueLink` (capital L), not `issuelink` (404). The seeder is idempotent (re-run reuses existing issues, 0 duplicates). SHIP untouched (SHIP-1 still 49).
+- **P0-4(b) scope analysis:** adding `write:jira-work` (auto audit comment + second-person Reviewer mode) is the remaining Design gap vs Shipcast — decision: parent/AL before 10 Dec (round 15). Without it, the honest Known limit is "auto audit comment + second-person approval not implemented — needs write:jira-work, deliberately not requested".
+- **Video v7 shot-list:** opens with the reversed-link Block refusal (30 s), then note-mode + override reason, MCP live 5 tools post-v5.4.0, SBOX onboarding, people section, end card with re-runnable numbers (161/161, v5.4.0, public repo).
+- **Numbers this round:** tests **161/161** (142 + 19 new), `npm run validate` PASSED, deployed **v5.4.0** (main HEAD 58b0a2a1, deploy run 47323377861, 21/21 green), MCP live 5/5 post-deploy (SHIP-1 49, what-if 49 → 64, roll-up Unreleased 49). Evidence: `docs/evidence/*-round14.json` (4 files).
