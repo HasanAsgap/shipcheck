@@ -179,6 +179,60 @@ test('no runbook page linked is a note, not a deduction', () => {
   assert.ok(r.notes.some((n) => /runbook freshness unknown/i.test(n)));
 });
 
+// --- Configurable runbook-freshness SLA in hours (fix round 19) ----
+
+test('a 1-hour SLA deducts 8 for a runbook 2 hours old', () => {
+  const r = computeReadiness(clearInput({
+    pages: [page(), page('Runbook: checkout deploy', '2026-11-25T22:00:00.000Z')],
+  }), { ...WEIGHTS, staleRunbookHours: 1 });
+  assert.equal(r.score, 92);
+  assert.equal(r.findings.length, 1);
+  assert.equal(r.findings[0].id, 'stale-runbook');
+  assert.match(r.findings[0].title, /2 hours ago/);
+  assert.match(r.findings[0].title, /SLA 1 hours/);
+});
+
+test('a 1-hour SLA deducts nothing for a runbook 30 minutes old', () => {
+  const r = computeReadiness(clearInput({
+    pages: [page(), page('Runbook: checkout deploy', '2026-11-25T23:30:00.000Z')],
+  }), { ...WEIGHTS, staleRunbookHours: 1 });
+  assert.equal(r.score, 100);
+  assert.equal(r.findings.length, 0);
+});
+
+test('a 1-day SLA deducts 8 for a runbook 2 days old, title in days', () => {
+  const r = computeReadiness(clearInput({
+    pages: [page(), page('Runbook: checkout deploy', '2026-11-24T00:00:00.000Z')],
+  }), { ...WEIGHTS, staleRunbookHours: 24 });
+  assert.equal(r.score, 92);
+  assert.equal(r.findings.length, 1);
+  assert.match(r.findings[0].title, /2 days ago/);
+  assert.match(r.findings[0].title, /SLA 1 day\)/);
+});
+
+test('a stored config without staleRunbookHours falls back to staleRunbookDays', () => {
+  const legacy = { ...WEIGHTS };
+  delete legacy.staleRunbookHours;
+  legacy.staleRunbookDays = 1;
+  const stale = computeReadiness(clearInput({
+    pages: [page(), page('Runbook: checkout deploy', '2026-11-24T00:00:00.000Z')],
+  }), legacy);
+  assert.equal(stale.score, 92);
+  const fresh = computeReadiness(clearInput({
+    pages: [page(), page('Runbook: checkout deploy', '2026-11-25T12:00:00.000Z')],
+  }), legacy);
+  assert.equal(fresh.score, 100);
+});
+
+test('an invalid SLA (0 / negative) falls back to the day cap, never to never-stale', () => {
+  for (const bad of [0, -5, Number.NaN]) {
+    const r = computeReadiness(clearInput({
+      pages: [page(), page('Runbook: checkout deploy', '2026-11-24T00:00:00.000Z')],
+    }), { ...WEIGHTS, staleRunbookHours: bad, staleRunbookDays: 1 });
+    assert.equal(r.score, 92, `staleRunbookHours=${bad} must fall back to the 1-day cap`);
+  }
+});
+
 test('open blockers drag the score down, capped at 45', () => {
   const blockers = [1, 2, 3, 4].map((i) => ({
     key: `SHIP-9${i}`,

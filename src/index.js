@@ -5,6 +5,9 @@
 //   getProjectReadiness — scores for every epic in a project
 //   getScoreHistory     — score trend snapshots for one issue key
 //   getProjectConfig / saveProjectConfig — per-project scoring config (G4)
+//   getGateMode / saveGateMode / getOverrideReason / saveOverrideReason — ship-gate mode (rounds 9/12/14)
+//   getReviewerStatus / saveReviewerEnabled / recordReviewerApproval — second-person approval (round 15)
+//   getSetupStatus — admin setup status card: validator, KVS, PAT, MCP, seeder (round 19)
 // Rovo agent actions live in src/actions.js (NOT here) — see its header for
 // why. The same five actions are exposed as MCP tools via rovo:mcp.
 //
@@ -38,6 +41,7 @@ import { getProjectConfig, saveProjectConfig, validateConfig } from './config.js
 import { getGithubPatStatus, saveGithubPat, clearGithubPat, validatePat } from './github.js';
 import { getGateMode, saveGateMode, getGateLastRun, getOverrideReason, saveOverrideReason, GATE_MODES } from './gatemode.js';
 import { getReviewerEnabled, saveReviewerEnabled, getApproval, saveApproval, buildApproval, isApprovalValid } from './reviewer.js';
+import { checkSetupStatus } from './setup.js';
 import { isDone } from './scoring.js';
 
 // Does the VIEWING user hold `permission` (optionally scoped to a
@@ -72,6 +76,12 @@ async function fetchCaller() {
     return null;
   }
 }
+
+// Structured Forge log line: { shipcheck: <event>, ...data } — the same
+// shape as src/jira.js / src/validator.js, so one log query finds every
+// event (e.g. `twg-reviewer-suggestions` proves the Teamwork Graph
+// payoff live, fix round 19).
+const log = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...data }));
 
 // The open Highest/Critical blocker keys of a readiness read — the
 // full set (unlike readiness.gates, which shows at most 3). The
@@ -185,6 +195,17 @@ export const handler = makeResolver({
     }
     return saveGateMode(projectKey, payload?.mode || '');
   },
+  // Admin Setup Status (fix round 19): one call that proves the install
+  // works — validator ever run, gate mode, KVS probe, GitHub PAT, the MCP
+  // code path, and the seeder link — so a jury member verifies everything
+  // in under 3 minutes without hunting in Jira admin workflow menus.
+  // Read-only (a KVS probe marker is written and deleted); anyone who
+  // can open the settings page can read it.
+  getSetupStatus: async ({ payload }) => {
+    const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
+    if (!projectKey) return { ok: false, error: 'Which project? Give me a key such as SHIP.' };
+    return checkSetupStatus(projectKey, { fetchGateProperty: (pk) => fetchGateProperty(pk) });
+  },
   // Ship-gate override reason (fix round 14, P0-4a): the standing reason
   // for shipping with blockers, stored in KVS (no new scope). Readable by
   // anyone who can open the settings page; saving needs a project admin,
@@ -219,7 +240,10 @@ export const handler = makeResolver({
     const approval = issueKey ? await getApproval(issueKey) : null;
     if (!issueKey) return { ok: true, projectKey, enabled, approval };
     const assignee = await fetchIssueAssignee(issueKey);
-    const r = await collectReadiness(issueKey, {});
+    // Fix round 19: forward the panel context (cloudId) so collectReadiness
+    // reads Teamwork Graph comments and builds reviewer suggestions — the
+    // old call passed {} and the suggestions were Jira-assignees only.
+    const r = await collectReadiness(issueKey, payload?.context || {});
     if (!r.ok) {
       return {
         ok: true,
@@ -229,6 +253,7 @@ export const handler = makeResolver({
         approval,
         assignee,
         validity: { valid: false, reason: 'unverified' },
+        reviewerSuggestions: [],
         error: r.error,
       };
     }
@@ -238,6 +263,18 @@ export const handler = makeResolver({
       assigneeAccountId: assignee?.accountId || null,
       effectiveCriticalKeys: criticalBlockers,
       currentScore: r.readiness.score,
+    });
+    // Fix round 19: the caller cannot approve their own release, so they
+    // are filtered out of the shortlist here (collectReadiness does not
+    // know who called). The count + sources are logged so the Teamwork
+    // Graph payoff is verifiable in the Forge logs, not a claim.
+    const caller = await fetchCaller();
+    const reviewerSuggestions = (r.reviewerSuggestions || []).filter((s) => !caller || s.accountId !== caller.accountId);
+    log('twg-reviewer-suggestions', {
+      key: issueKey,
+      count: reviewerSuggestions.length,
+      twg: reviewerSuggestions.filter((s) => s.source === 'teamwork-graph-comment').length,
+      jira: reviewerSuggestions.filter((s) => s.source === 'jira-assignee').length,
     });
     return {
       ok: true,
@@ -250,6 +287,7 @@ export const handler = makeResolver({
       score: r.readiness.score,
       band: r.readiness.band,
       criticalBlockers,
+      reviewerSuggestions,
     };
   },
   saveReviewerEnabled: async ({ payload }) => {

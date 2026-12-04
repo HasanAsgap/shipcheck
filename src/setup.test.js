@@ -1,0 +1,109 @@
+// Unit tests for the Admin Setup Status card (fix round 19) — run with
+// `npm test` (node:test, no deps). Every live dependency is stubbed;
+// the real KVS / gate / MCP paths are exercised only after deploy.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { checkSetupStatus, probeKvs, setupProbeKey, SEED_WORKFLOW_URL, MCP_TOOL_COUNT } from './setup.js';
+
+const mapStore = (initial = {}) => {
+  const m = new Map(Object.entries(initial));
+  return {
+    get: async (k) => m.get(k),
+    set: async (k, v) => { m.set(k, v); },
+    delete: async (k) => { m.delete(k); },
+    has: (k) => m.has(k),
+    _map: m,
+  };
+};
+
+const healthyDeps = (overrides = {}) => ({
+  store: mapStore(),
+  getGateModeFn: async () => ({ mode: 'warn', source: 'kvs' }),
+  getGateLastRunFn: async () => ({ at: '2026-12-04T15:00:00.000Z', issueKey: 'SHIP-1', result: true }),
+  getGithubPatStatusFn: async () => ({ configured: false }),
+  getReleaseReadinessFn: async () => ({
+    projectKey: 'SHIP',
+    epics: [{ key: 'SHIP-1', score: 49, band: 'Not ready' }],
+    rollup: [],
+  }),
+  ...overrides,
+});
+
+test('probeKvs: writes, reads back and deletes the marker', async () => {
+  const store = mapStore();
+  const r = await probeKvs('SHIP', store);
+  assert.equal(r.ok, true);
+  assert.equal(store.has(setupProbeKey('SHIP')), false);
+});
+
+test('probeKvs: a delete failure is reported, not hidden', async () => {
+  const store = mapStore();
+  store.delete = async () => { throw new Error('kvs down'); };
+  const r = await probeKvs('SHIP', store);
+  assert.equal(r.ok, true);
+  assert.equal(r.leftover, true);
+  assert.match(r.error, /could not be deleted/i);
+});
+
+test('probeKvs: a failing store reports ok:false', async () => {
+  const store = { get: async () => { throw new Error('kvs down'); }, set: async () => { throw new Error('kvs down'); }, delete: async () => {} };
+  const r = await probeKvs('SHIP', store);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /KVS probe failed/);
+});
+
+test('checkSetupStatus: a healthy demo site reports all checks green', async () => {
+  const r = await checkSetupStatus('SHIP', healthyDeps());
+  assert.equal(r.ok, true);
+  assert.equal(r.allOk, true);
+  assert.equal(r.validator.installed, true);
+  assert.equal(r.validator.mode, 'warn');
+  assert.equal(r.kvs.ok, true);
+  assert.equal(r.githubPat.configured, false);
+  assert.equal(r.mcp.ok, true);
+  assert.equal(r.mcp.tools, MCP_TOOL_COUNT);
+  assert.equal(r.mcp.epics, 1);
+  assert.equal(r.checks.length, 6);
+  assert.ok(r.checks.every((c) => c.ok));
+  assert.match(r.seeder.workflowUrl, /seed-demo\.yml/);
+  assert.equal(r.seeder.workflowUrl, SEED_WORKFLOW_URL);
+});
+
+test('checkSetupStatus: a clean site (validator never ran) fails only that check', async () => {
+  const r = await checkSetupStatus('CLEAN', healthyDeps({ getGateLastRunFn: async () => null }));
+  assert.equal(r.ok, true);
+  assert.equal(r.allOk, false);
+  assert.equal(r.validator.installed, false);
+  const v = r.checks.find((c) => c.id === 'validator');
+  assert.equal(v.ok, false);
+  assert.match(v.detail, /Never run/);
+  assert.ok(r.checks.filter((c) => c.id !== 'validator').every((c) => c.ok));
+});
+
+test('checkSetupStatus: an MCP error is reported, not thrown', async () => {
+  const r = await checkSetupStatus('SHIP', healthyDeps({
+    getReleaseReadinessFn: async () => ({ error: 'Could not list epics in SHIP: JQL failed (400)' }),
+  }));
+  assert.equal(r.ok, true);
+  assert.equal(r.allOk, false);
+  assert.equal(r.mcp.ok, false);
+  assert.match(r.mcp.detail, /JQL failed/);
+  const m = r.checks.find((c) => c.id === 'mcp');
+  assert.equal(m.ok, false);
+});
+
+test('checkSetupStatus: a clean site with zero epics still answers MCP ok', async () => {
+  const r = await checkSetupStatus('CLEAN', healthyDeps({
+    getGateLastRunFn: async () => null,
+    getReleaseReadinessFn: async () => ({ projectKey: 'CLEAN', epics: [], rollup: [] }),
+  }));
+  assert.equal(r.mcp.ok, true);
+  assert.equal(r.mcp.epics, 0);
+  assert.match(r.mcp.detail, /no epics yet/);
+});
+
+test('checkSetupStatus: no project key is an error, never a throw', async () => {
+  const r = await checkSetupStatus('', healthyDeps());
+  assert.equal(r.ok, false);
+  assert.match(r.error, /Which project/);
+});

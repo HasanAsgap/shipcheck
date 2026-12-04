@@ -38,7 +38,7 @@
 // "No history yet" after many live checks).
 
 import { kvs } from '@forge/kvs';
-import { WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS } from './scoring.js';
+import { WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS, RUNBOOK_SLA_HOURS_MIN, RUNBOOK_SLA_HOURS_MAX, RUNBOOK_SLA_HOURS_DEFAULT } from './scoring.js';
 
 // Jira project property that carries the same config JSON. Read with
 // read:jira-work from any install; written by a project admin via REST
@@ -63,11 +63,14 @@ const BAND_RANGES = {
   atRiskAt: [0, 99],
 };
 
+// The runbook-freshness SLA bounds live in src/scoring.js (the frontend
+// imports them from there — this module imports @forge/kvs, backend-only).
+
 export const projectConfigKey = (projectKey) =>
   `project-config:${String(projectKey || '').trim().toUpperCase()}`;
 
 export function defaultConfig() {
-  return { weights: { ...WEIGHTS }, bands: { ...DEFAULT_BANDS }, customized: false };
+  return { weights: { ...WEIGHTS }, bands: { ...DEFAULT_BANDS }, runbookSlaHours: RUNBOOK_SLA_HOURS_DEFAULT, customized: false };
 }
 
 function clampNumber(value, [min, max], fallback) {
@@ -107,10 +110,18 @@ export function validateConfig(raw) {
     );
     config.bands = { ...DEFAULT_BANDS };
   }
+  if (raw.runbookSlaHours !== undefined) {
+    const clamped = clampNumber(raw.runbookSlaHours, [RUNBOOK_SLA_HOURS_MIN, RUNBOOK_SLA_HOURS_MAX], RUNBOOK_SLA_HOURS_DEFAULT);
+    if (clamped !== Number(raw.runbookSlaHours)) {
+      errors.push(`runbookSlaHours clamped to ${clamped} (was ${raw.runbookSlaHours})`);
+    }
+    config.runbookSlaHours = clamped;
+  }
   config.customized =
     TUNABLE_WEIGHTS.some((k) => config.weights[k] !== WEIGHTS[k]) ||
     config.bands.readyAt !== DEFAULT_BANDS.readyAt ||
-    config.bands.atRiskAt !== DEFAULT_BANDS.atRiskAt;
+    config.bands.atRiskAt !== DEFAULT_BANDS.atRiskAt ||
+    config.runbookSlaHours !== RUNBOOK_SLA_HOURS_DEFAULT;
   return { config, errors };
 }
 
@@ -155,7 +166,7 @@ export async function saveProjectConfig(projectKey, raw, store = kvs) {
       ok: true,
       config,
       errors,
-      propertyBody: { weights: config.weights, bands: config.bands },
+      propertyBody: { weights: config.weights, bands: config.bands, runbookSlaHours: config.runbookSlaHours },
       mirror:
         `Saved for the panel and dashboard. Rovo/MCP read the Jira project property instead (Forge storage is separate per install): ` +
         `a project admin mirrors these weights once with PUT /rest/api/3/project/${String(projectKey || '').trim().toUpperCase()}/properties/${PROJECT_CONFIG_PROPERTY_KEY} and the JSON in propertyBody.`,
