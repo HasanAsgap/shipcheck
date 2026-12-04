@@ -5,7 +5,12 @@ the demo site (aldyfitry67.atlassian.net). They are committed here because
 a claim without a file is not evidence: the strongest MCP-proof bar in
 this lane (SpendCheck's "29 Nov proof") has no file in its repo at all.
 
-## Current run — era-49 (5 Dec 2026, round 21, post-deploy run 47408973670)
+## Current run — era-49 (5 Dec 2026, round 22, post-deploy run 47427210872)
+
+- `mcp-live-output-SHIP-1-round22.json` — post-deploy v7.4.0, all six tools on live SHIP-1 (49 Not ready, source "twg+jira", identity "user", 4 topFindings, gate critical-blocker SHIP-5, structured findings 4 entries with first id open-blockers; the request-reviewer-approval guard refused with the exact "not enabled" error — Reviewer off for SHIP, no comment posted). Raw response body, captured 5 Dec ~04:21 WIB, minutes after deploy run 47427210872; provenance: the `findings` field exists only since v7.4.0, and the scores match the deployed build.
+- `mcp-whatif-SHIP-5-round22.json` — the REAL what-if from the same session: resolve SHIP-5 → 49 → 64 (+15), gate cleared, identity "user".
+
+## Previous run — era-49 (5 Dec 2026, round 21, post-deploy run 47408973670)
 
 - `mcp-live-output-SHIP-1-round21.json` — post-deploy v7.3.0, get-readiness on live SHIP-1 (49 Not ready, source "twg+jira", identity "user", 4 topFindings, gate critical-blocker SHIP-5). Raw response body, captured 5 Dec 02:35 WIB, minutes after deploy run 47408973670; provenance: the `teamsOk` field exists only since v7.3.0, and the scores match the deployed build.
 - `mcp-live-output-SBOX-1-round21.json` — post-deploy v7.3.0, SBOX-1 89 Ready; `people`: Hasan Asgap, 12 open, teamNames [], `teamsOk: true`.
