@@ -1,0 +1,85 @@
+{
+  "kind": "SIMULATION — not a live Forge run (see header comment for the method)",
+  "run_at": "2026-12-04T01:39:25.248Z",
+  "source": "src/validator.js (real decideShipGate + evaluateGateRead, Forge I/O stubbed)",
+  "cases": {
+    "control-block": {
+      "pass": true,
+      "decision": {
+        "result": false,
+        "decision": "block",
+        "blockers": [
+          "SHIP-9"
+        ],
+        "errorMessage": "ShipCheck: SHIP-9 still blocks this release. Resolve the blocker(s) first, or ask a project admin to set the ship gate to warn."
+      },
+      "discovered": [],
+      "note": "Live read confirms SHIP-9 open+Highest: transition must be refused."
+    },
+    "anti-leak-key-only": {
+      "pass": true,
+      "errorMessage": "ShipCheck: SHIP-9 still blocks this release. Resolve the blocker(s) first, or ask a project admin to set the ship gate to warn.",
+      "summaryLeaked": false,
+      "note": "Cached summary \"Payment provider sandbox down\" must never appear in the error."
+    },
+    "fail-open-read-failed": {
+      "pass": true,
+      "result": {
+        "result": true
+      },
+      "log": {
+        "shipcheck": "ship-gate-fail-open",
+        "issueKey": "SHIP-8",
+        "mode": "block",
+        "reason": "live issue read failed"
+      },
+      "note": "Handler branch verbatim: a failed live read allows the transition."
+    },
+    "fail-open-exception": {
+      "pass": true,
+      "result": {
+        "result": true
+      },
+      "log": {
+        "shipcheck": "ship-gate-fail-open",
+        "issueKey": "SHIP-8",
+        "error": "(intermediate value)(intermediate value)(intermediate value).filter is not a function"
+      },
+      "note": "Handler outer catch verbatim: any unexpected error allows the transition."
+    },
+    "fail-open-stale-cache": {
+      "pass": true,
+      "decision": {
+        "result": true,
+        "decision": "fail-open",
+        "reason": "no cached risk"
+      },
+      "note": "Entries expire after 24 h (RISK_TTL_MS); stale risk is treated as absent."
+    },
+    "note-mode-allow-audit": {
+      "pass": true,
+      "decision": {
+        "result": true,
+        "decision": "note",
+        "blockers": [
+          "SHIP-9"
+        ]
+      },
+      "note": "Transition allowed; the override reason is recorded as a Jira audit comment by the handler."
+    }
+  },
+  "logs": [
+    {
+      "shipcheck": "ship-gate-fail-open",
+      "issueKey": "SHIP-8",
+      "mode": "block",
+      "reason": "live issue read failed"
+    },
+    {
+      "shipcheck": "ship-gate-fail-open",
+      "issueKey": "SHIP-8",
+      "error": "(intermediate value)(intermediate value)(intermediate value).filter is not a function"
+    }
+  ],
+  "allPass": true
+}

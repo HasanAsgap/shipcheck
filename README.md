@@ -87,7 +87,7 @@ Forge resolver (src/index.js + src/actions.js)
         │   the viewer is allowed to see.
         │
         ├─► src/validator.js + src/riskcache.js — the ship-gate
-        │   workflowValidator: per-project warn/block mode (project
+        │   workflowValidator: per-project warn/note/block mode (project
         │   property `shipcheck-ship-gate`, default warn); block mode
         │   refuses the Done transition while a Highest/Critical
         │   blocker is open. Enforces an add-only risk cache (a
@@ -103,9 +103,9 @@ Forge resolver (src/index.js + src/actions.js)
         ▼
 src/scoring.js — computeReadiness(input) → { score, band, gates, findings, breakdown }
 
-Rovo agent "ShipCheck" (rovo:agent + 4 GET actions) and MCP (rovo:mcp)
-expose the same four tools: get-readiness, list-blockers,
-list-missing-context, simulate-what-if.
+Rovo agent "ShipCheck" (rovo:agent + 5 GET actions) and MCP (rovo:mcp)
+expose the same five tools: get-readiness, list-blockers,
+list-missing-context, simulate-what-if, get-release-readiness.
 ```
 
 Why Teamwork Graph is the core, not a bolt-on: assignee overload and recent
@@ -121,7 +121,7 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 | `src/index.js` | Forge resolvers (Custom UI: getReadiness, getProjectReadiness, getScoreHistory) |
 | `src/actions.js` | 4 Rovo/MCP action handlers (no `@forge/resolver` default import; `makeResolver`) |
 | `src/history.js` + `src/history.test.js` | KVS score snapshots (dedup, last 20) + 7 tests |
-| `skills/shipcheck-readiness/SKILL.md` | `rovo:skill` module for coding agents (4 tools, gates, grounding rules) |
+| `skills/shipcheck-readiness/SKILL.md` | `rovo:skill` module for coding agents (5 tools, gates, grounding rules) |
 | `src/jira.js` | Jira/Confluence data layer (asUser-first reads, parallel dashboard, 60 s cache) |
 | `src/validator.js` + `src/riskcache.js` + `src/validator.test.js` + `src/riskcache.test.js` | Ship-gate workflowValidator + add-only risk cache + 20 tests |
 | `src/twg.js` | Teamwork Graph client (curated queries, paging, retry) |
@@ -142,26 +142,28 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 ```bash
 export XDG_CONFIG_HOME=/tmp/forge-config   # VM workaround, see below
 npm install
-npm test          # 120 unit tests, scoring engine + URL helpers + KVS history + PR-read guardrail + drift trigger + ship-gate validator + risk cache + live SHIP-1 baseline + GitHub-API + Bitbucket-API PR read
-npm run validate  # manifest structure + cross-references
+npm test          # 136 unit tests, scoring engine + URL helpers + KVS history + PR-read guardrail + drift trigger + ship-gate validator + risk cache + live SHIP-1 baseline + GitHub-API + Bitbucket-API PR read + MCP release roll-up + KVS key isolation + note gate mode
+npm run validate  # manifest structure + cross-references + forge lint rules (function key ≤23, action description ≤255, skill documents every tool)
 cd static/shipcheck && npm install && npm run build   # frontend → static/shipcheck/build
 ```
 
-## Install / test on a real site — DEPLOYED, deploy package HEAD bcccf500 (4 Dec 2026)
+## Install / test on a real site — DEPLOYED, deploy package HEAD 7136ffdd (4 Dec 2026)
 
 > **Status 4 Dec 2026:** deployed to production (deploy package HEAD
-> bcccf500, deploy run 47235688446, 21/21 steps green) and installed on
+> 7136ffdd, deploy run 47244663357, `forge lint` clean, deployed v5.2.0) and installed on
 > Jira + Confluence at https://aldyfitry67.atlassian.net. Installation
 > link exists (see docs/DEVPOST-FINAL.md Field 11) and was re-verified
 > live 3 Dec 2026 (resolves to the Atlassian login page, not a 404).
 > Live baseline: SHIP-1 scores 49 Not ready (decision page linked,
 > linkedPages 1; PR #1 MERGED, read live from the GitHub API, never
 > deducted), what-if 49 → 64 (+15) by resolving SHIP-5, TrendPanel
-> 39 → 49 "improving" (KVS Score History alive). MCP live 4/4 tools,
+> 39 → 49 "improving" (KVS Score History alive). MCP live 5/5 tools,
 > source "twg+jira", identity "user" — fresh run 4 Dec 2026 in
-> `docs/evidence/mcp-live-output-SHIP-1-round11.json` (list-blockers
+> `docs/evidence/mcp-live-output-SHIP-1-round12.json` (list-blockers
 > returns the full contract with a real SHIP-5 deep link; the note now
-> reads "1 PR(s) read live from the GitHub API."). Unit tests 123/123,
+> reads "1 PR(s) read live from the GitHub API."; the new
+> get-release-readiness rolls SHIP up to "Unreleased" worstScore 49).
+> Unit tests 136/136,
 > manifest validator 0 errors, `forge lint` green in CI. Demo video
 > v5 (~2:57) is Public on YouTube: https://youtu.be/LVPi6N74Zko
 > (see Field 10 in docs/DEVPOST-FINAL.md). Fix round 11: the validator
@@ -338,13 +340,13 @@ when the read fails (`counts.prsUnknown`).
 
 ## Verified evidence (for the judge — everything below is a link, not a claim)
 
-- **Deployed build:** deploy package HEAD bcccf500, deploy run 47235688446 (GitHub Actions, 4 Dec 2026, 21/21 steps green) — https://github.com/HasanAsgap/shipcheck/actions/runs/47235688446. Unit tests 123/123 in CI: run 47235459737 (code HEAD 509e1890) and run 47235664212 (deploy package HEAD bcccf500). Fresh-clone test NOT run this round (the clone hit a security notice — see the round-11 report); substitute: the deploy package was verified 76/76 files byte-identical to main HEAD blobs via the GitHub tree API.
-- **Unit tests:** 123/123 pass — `src/scoring.test.js` (30, incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR deductions incl. GitHub-API), `src/github.test.js` (6), `src/bitbucket.test.js` (5), `src/trigger.test.js` (5), `src/urls.test.js` (7), `src/config.test.js` (11), `src/graph.test.js` (4), `src/history.test.js` (7), `src/prs.test.js` (3), `src/actions.test.js` (4), `src/validator.test.js` (16), `src/riskcache.test.js` (8), `src/gatemode.test.js` (12, incl. the 3 last-run-marker cases added in round 11), `src/versions.test.js` (5). CI runs them on every push/PR: `.github/workflows/test.yml`.
+- **Deployed build:** deploy package HEAD 7136ffdd, deploy run 47244663357 (GitHub Actions, 4 Dec 2026, `forge lint` clean, deployed v5.2.0) — https://github.com/HasanAsgap/shipcheck/actions/runs/47244663357. Unit tests 136/136 in CI: run 47244662629 (push main 7136ffdd) and run 47244407195 (PR #38, zip). Fresh-clone test NOT run this round (the clone hit a security notice — see the round-12 report); substitute: the deploy package was verified 79/79 files byte-identical to main HEAD blobs via the GitHub tree API.
+- **Unit tests:** 136/136 pass — `src/scoring.test.js` (30, incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR deductions incl. GitHub-API), `src/github.test.js` (6), `src/bitbucket.test.js` (5), `src/trigger.test.js` (5), `src/urls.test.js` (7), `src/config.test.js` (11), `src/graph.test.js` (4), `src/history.test.js` (7), `src/prs.test.js` (3), `src/actions.test.js` (8, incl. the 5 release-readiness cases added in round 12), `src/validator.test.js` (22, incl. anti-leak + note mode + `evaluateGateRead` cases), `src/riskcache.test.js` (8), `src/gatemode.test.js` (12, incl. the 4 gate modes + last-run-marker cases), `src/versions.test.js` (5), `src/storage.test.js` (3, NEW in round 12 — KVS key isolation). CI runs them on every push/PR: `.github/workflows/test.yml`.
 - **PolicyConfig (per-project weights + bands, KVS):** `src/config.js` (+ `src/config.test.js`, 7 tests); the settings UI is the "Project scoring settings" card on the Release Dashboard (`static/shipcheck/src/App.jsx`).
 - **Panel frontend + dependency-graph SVG:** `static/shipcheck/src/App.jsx` (panel, gauge, WhatIfPanel, TrendPanel) + `src/graph.js` (`DependencyGraph`); see it live on SHIP-1 in the demo site — https://aldyfitry67.atlassian.net/browse/SHIP-1 (panel) and the Release Dashboard (`jira:projectPage`) on the SHIP project.
 - **Teamwork Graph + Jira data layer:** `src/twg.js` (curated GraphQL, paging, retry) + `src/jira.js` (Jira/Confluence/dev-status reads; `collectReadiness` logs `readiness-computed`).
 - **Drift trigger:** `src/trigger.js` (+ `src/trigger.test.js`); the manifest `trigger` module subscribes to `avi:jira:updated:issue` + `avi:jira:commented:issue` + `avi:jira:assigned:issue` + `avi:jira:created/deleted:issuelink` — verification steps in `docs/JUDGES.md`.
-- **Live MCP evidence:** `docs/evidence/mcp-live-output-SHIP-1-round11.json` (4/4 tools, SHIP-1 49, identity "user", what-if 49 → 64, source "twg+jira", run 4 Dec 2026) + the real-assumption what-if run `docs/evidence/mcp-whatif-SHIP-5-round11.json` (resolve SHIP-5: 49 → 64, +15, gate cleared). Older files are the 49 state and the 39 pre-link state, kept for history. See `docs/evidence/README.md` for the era note.
+- **Live MCP evidence:** `docs/evidence/mcp-live-output-SHIP-1-round12.json` (5/5 tools, SHIP-1 49, identity "user", what-if 49 → 64, source "twg+jira", roll-up "Unreleased" worstScore 49, run 4 Dec 2026) + the real-assumption what-if run `docs/evidence/mcp-whatif-SHIP-5-round12.json` (resolve SHIP-5: 49 → 64, +15, gate cleared) + the fail-open simulation `docs/evidence/fail-open-simulation-round12.json` (labelled SIMULATION, 6/6 cases pass). Older files are the 49 state and the 39 pre-link state, kept for history. See `docs/evidence/README.md` for the era note.
 - **Judge instructions:** `docs/JUDGES.md` — install on a clean site, seed data, expected numbers, trigger + PR verification steps, and the §8 audit map (every file the judge should read).
 
 ## Known platform limits (read before judging the zeros)
@@ -425,7 +427,7 @@ when the read fails (`counts.prsUnknown`).
 
 | Criterion (20% each) | Where ShipCheck answers it |
 |---|---|
-| Technological Implementation | Pure, unit-tested scoring engine (`src/scoring.js`, 120 unit tests across the suite incl. KVS history + PR-read guardrail + per-project config + dependency graph + remote-link PR parsing + GitHub-API + Bitbucket-API PR read + ship-gate validator + add-only risk cache + live SHIP-1 baseline: 49 / what-if 49 → 64 / PR deductions) with hard gates + what-if simulation (MCP tool + interactive panel preview, both using the project's configured weights); Forge Custom UI + Rovo agent + `rovo:mcp` (4 tools) + `rovo:skill` module + `jira:workflowValidator` ship gate (warn by default, block mode on request, fail-open); KVS score history with TrendPanel (needs the `storage:app` scope — admin re-consent once after deploy); drift trigger `avi:jira:updated:issue` + `avi:jira:commented:issue` + `avi:jira:assigned:issue` + `avi:jira:created/deleted:issuelink` re-scores on every issue change, comment, assignment or link change; Teamwork Graph curated reads with a Jira-only fallback that never throws; PRs are read live from the GitHub API (optional read-only PAT on the dashboard, 5,000/hour) because dev-status rejects Forge tokens — unreadable PRs fall back to remote-link parsing (review state unverified, never deducted); reads run as the viewer (`asUser` first) and report `identity: "user"`, settings changes need a project admin, PAT changes need a site admin |
+| Technological Implementation | Pure, unit-tested scoring engine (`src/scoring.js`, 136 unit tests across the suite incl. KVS history + PR-read guardrail + per-project config + dependency graph + remote-link PR parsing + GitHub-API + Bitbucket-API PR read + ship-gate validator + add-only risk cache + live SHIP-1 baseline: 49 / what-if 49 → 64 / PR deductions) with hard gates + what-if simulation (MCP tool + interactive panel preview, both using the project's configured weights); Forge Custom UI + Rovo agent + `rovo:mcp` (5 tools) + `rovo:skill` module + `jira:workflowValidator` ship gate (warn by default, note/block mode on request, fail-open); KVS score history with TrendPanel (needs the `storage:app` scope — admin re-consent once after deploy); drift trigger `avi:jira:updated:issue` + `avi:jira:commented:issue` + `avi:jira:assigned:issue` + `avi:jira:created/deleted:issuelink` re-scores on every issue change, comment, assignment or link change; Teamwork Graph curated reads with a Jira-only fallback that never throws; PRs are read live from the GitHub API (optional read-only PAT on the dashboard, 5,000/hour) because dev-status rejects Forge tokens — unreadable PRs fall back to remote-link parsing (review state unverified, never deducted); reads run as the viewer (`asUser` first) and report `identity: "user"`, settings changes need a project admin, PAT changes need a site admin |
 | Design | One question per surface: issue panel answers "ship or not" in seconds (gauge + NO-GO gate banner + checklist with a next action per finding); dependency-graph SVG (epic ↔ blockers ↔ children, clickable nodes); project dashboard ranks epics lowest-first + per-project scoring settings; every finding names its evidence and a next action; interactive what-if preview and score trend in the panel |
 | Potential Impact | Every release go/no-go meeting runs on this question; the score replaces gut feel with auditable evidence, and the what-if shows exactly which fix moves the number |
 | Innovation / Idea | Gates, not vibes — the score is evidence, the gate is the decision; the same deterministic engine is the panel, the Rovo agent, and the MCP server, so an external agent asks the same question and gets the same answer; per-project PolicyConfig (weights + bands in KVS, tuned on the dashboard) instead of hardcoded weights; a drift trigger keeps the trend alive without anyone opening the panel |
@@ -449,17 +451,17 @@ were moved here when they shipped:
    weights/bands, so it matches the server score.
 3. **Rovo skill module** — ✅ SHIPPED 3 Dec 2026: `rovo:skill`
    module in `manifest.yml` + `skills/shipcheck-readiness/SKILL.md` for
-   coding agents (4 tools, gates, grounding rules).
-4. **Rovo MCP tool** — ✅ SHIPPED 3 Dec 2026: the same four
+   coding agents (5 tools, gates, grounding rules).
+4. **Rovo MCP tool** — ✅ SHIPPED 3 Dec 2026: the same five
    tools exposed over MCP (`rovo:mcp`, key `shipcheck-mcp`), verified live
-   4/4 on SHIP-1 (live baseline 49, what-if 49 → 64; the pre-link run
+   5/5 on SHIP-1 (round 12; 4/4 in the v5 era — live baseline 49, what-if 49 → 64; the pre-link run
    at score 39 is in `docs/evidence/` for history — see "Live MCP
    response examples" above). Reads run as the viewer (`asUser` first)
    and report `identity: "user"`; `list-blockers` returns the full
    contract (key, summary, status, priority, real deep link).
 9. **Ship-gate validator (G6, acting gate)** — ✅ SHIPPED 4 Dec 2026:
    `jira:workflowValidator` module (`src/validator.js` +
-   `src/riskcache.js`, 20 tests): per-project warn/block mode via the
+   `src/riskcache.js`, 20 tests): per-project warn/note/block mode via the
    `shipcheck-ship-gate` project property (default warn); block mode
    refuses the Done transition while a Highest/Critical blocker is
    open. Enforces an add-only risk cache (a blocker leaves the cache
@@ -469,7 +471,7 @@ were moved here when they shipped:
    `docs/JUDGES.md` §9.
 10. **Ship-gate settings page** — ✅ SHIPPED 4 Dec 2026:
     `jira:projectSettingsPage` module (Project settings > ShipCheck):
-    off / warn / block radio + Save, no curl needed. Writes to Forge
+    off / warn / note / block radio + Save, no curl needed. Writes to Forge
     KVS (`src/gatemode.js` — no new scope, storage:app already held);
     saving needs a project admin (`ADMINISTER_PROJECTS`, checked
     server-side). Read order: settings page (KVS) first, then the Jira
@@ -536,7 +538,7 @@ were moved here when they shipped:
 3. **Marketplace listing** — publish as a free app after the contest, with
    the Rovo agent and MCP server as the headline features.
 4. **Acting gates (G6)** — the ship-gate workflowValidator SHIPPED
-   (see item 9 above: warn/block mode, add-only risk cache, fail-open).
+   (see item 9 above: warn/note/block mode, add-only risk cache, fail-open).
    Still deferred: Rovo actions `create-follow-up-subtasks` +
    `post-verdict-comment` (user-triggered, permission check first),
    then a "Generate rollback runbook stub" panel button that creates +

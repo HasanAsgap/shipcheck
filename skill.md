@@ -91,14 +91,18 @@ current one.)
   }
   ```
 
-### list-missing-context
-"What context is still missing before this can ship?" Returns
-unapproved/failing pull requests, stale or missing Confluence pages, no
-test evidence, overloaded assignees, and due-date risk — each with a
-next action and, where available, a link. Also lists linked goals from
-Teamwork Graph.
+### get-release-readiness
+"How ready is this release?" Returns the release roll-up for one Jira
+project: every fixVersion with its worst epic score and band (a release
+is only as ready as its least-ready epic), plus the scored epics. Pass a
+version name to score one release alone; an unknown version errors and
+lists the known names. Epics with no fixVersion land in "Unreleased".
 
-- Input: `{ "issueKey": "SHIP-27" }`
+- Input: `{ "projectKey": "SHIP" }` or `{ "projectKey": "SHIP", "version": "Unreleased" }`
+- Example output (verified live 4 Dec 2026): `{ "projectKey": "SHIP",
+  "versions": [{ "name": "Unreleased", "worstScore": 49, "band":
+  "Not ready", "openBlockers": 1, "openChildren": 2, "epics":
+  ["SHIP-1"] }], "identity": "user" }`
 
 ## How the score works (summary — full model in src/scoring.js)
 

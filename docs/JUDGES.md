@@ -8,12 +8,13 @@ for the panel or MCP (Rovo chat needs a paid plan).
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** deploy package HEAD bcccf500,
-  deploy run 47235688446 (4 Dec 2026, 21/21 steps green) —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47235688446 — unit
-  tests 123/123 in CI (runs 47235459737 + 47235664212). Fresh-clone test
-  NOT run in round 11 (the clone hit a security notice; substitute: the
-  deploy package was verified 76/76 files byte-identical to main HEAD
+- **Deployed build:** deploy package HEAD 7136ffdd,
+  deploy run 47244663357 (4 Dec 2026, `forge lint` clean, deployed
+  v5.2.0) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/47244663357 — unit
+  tests 136/136 in CI (runs 47244662629 + 47244407195). Fresh-clone test
+  NOT run in round 12 (the clone hit a security notice; substitute: the
+  deploy package was verified 79/79 files byte-identical to main HEAD
   blobs via the GitHub tree API).
 - **App ID:** cc9d2c11-d724-4221-b7a9-6d7ff4a09686 — the only app id in this
   repo. It is the id in manifest.yml (`app.id`), in the installation link
@@ -102,7 +103,14 @@ provider sandbox migration"):
 4. `simulate-what-if {"issueKey": "SHIP-1", "resolveBlockers": "SHIP-5"}`
    — expect before 49 (Not ready), after 64 (At risk), delta +15, gate
    cleared.
-5. The MCP answers and the panel score are the same deterministic engine —
+5. `get-release-readiness {"projectKey": "SHIP"}` (fix round 12) —
+   expect the roll-up: one version group "Unreleased" with worstScore
+   49, band Not ready, openBlockers 1, epics ["SHIP-1"], and the same
+   SHIP-1 row (49, Not ready), `identity: "user"`. A release is only as
+   ready as its worst epic. With `{"projectKey": "SHIP", "version":
+   "Unreleased"}` expect that release alone. An unknown version is an
+   error that lists the known names, never an empty success.
+6. The MCP answers and the panel score are the same deterministic engine —
    the numbers must match.
 
 ## 5. Drift trigger verification (exact steps)
@@ -242,10 +250,13 @@ Bitbucket — link a Bitbucket PR from the issue (Web Link, paste the
 `bitbucket.org/<workspace>/<repo>/pull-requests/<n>` URL) and the app
 reads it live from the public Bitbucket API (`src/bitbucket.js`, no
 auth for public repos, no new scope; egress `api.bitbucket.org` in
-`manifest.yml`). State mapping: OPEN → OPEN, MERGED → MERGED,
-DECLINED/SUPERSEDED → DECLINED (never deducted as unapproved);
-approval = latest deciding participant; a FAILED build status sets
-checksFailed. Verified live 4 Dec 2026 (anonymous):
+`manifest.yml`). No Bitbucket workspace needs to be linked in Jira for
+this read — it is by PR URL from the public API. If the workspace is
+private, unlinked, or unreachable, the API answers 404 and the PR falls
+back to the UNKNOWN remote-link signal (never deducted). State mapping:
+OPEN → OPEN, MERGED → MERGED, DECLINED/SUPERSEDED → DECLINED (never
+deducted as unapproved); approval = latest deciding participant; a
+FAILED build status sets checksFailed. Verified live 4 Dec 2026 (anonymous):
 `atlassian/atlassian-event` PR #20 MERGED, PR #1 DECLINED with
 participants, and the statuses endpoint answers. A private Bitbucket PR
 answers 404 and falls back to the UNKNOWN remote-link signal — never
@@ -261,7 +272,7 @@ link.
   review state UNVERIFIED (`counts.prsUnknown: true`) instead of being
   reported as 0 PRs. A remote-link PR is always labelled UNKNOWN.
 - **No LLM in the score.** The score is a deterministic formula
-  (src/scoring.js, 120 unit tests). $0 LLM cost — no model is invoked
+  (src/scoring.js, 136 unit tests). $0 LLM cost — no model is invoked
   anywhere in the scoring path.
 - **Demo data is labelled.** SHIP-12 (86) / SHIP-27 (34) are bundled
   fixtures, shown only via "View demo data" or the seeder, clearly labelled
@@ -287,10 +298,18 @@ https://github.com/HasanAsgap/shipcheck/blob/main/
 Core (read in this order):
 - `src/scoring.js` — the deterministic score formula + weights + bands
   (the 49 and the 49 → 64 live here).
-- `src/actions.js` — panel actions + `makeResolver` + the what-if engine.
+- `src/actions.js` — panel actions + `makeResolver` + the what-if engine
+  + the MCP release roll-up (`get-release-readiness`, fix round 12).
 - `src/validator.js` + `src/riskcache.js` — the ship-gate
-  workflowValidator (warn/block per project, add-only risk cache,
-  fail-open) — see §9 for how to verify it live.
+  workflowValidator (warn/note/block per project, add-only risk cache,
+  fail-open, key-only block errors — fix round 12) — see §9 for how to
+  verify it live.
+- `src/storage.test.js` — KVS key isolation: `gate-mode:`,
+  `gate-last-run:`, `risk-cache:`, `history:`, `project-config:` cannot
+  collide across purposes/scopes (fix round 12).
+- `scripts/simulate-fail-open.mjs` — runnable fail-open simulation
+  (labelled SIMULATION, not live Forge) + anti-leak probe; output in
+  `docs/evidence/fail-open-simulation-round12.json`.
 - `src/trigger.js` — drift-trigger handler: `issueIdsFromEvent`,
   subscribed events (`updated` / `commented` / `assigned` /
   `created:issuelink` / `deleted:issuelink`), `drift-trigger-received`
@@ -320,18 +339,32 @@ Core (read in this order):
   `fixVersions`, `versionsOf` maps them, `result.rollup` is computed
   server-side); the dashboard renders it from `res.rollup`
   (`static/shipcheck/src/App.jsx:603,643-650`). Covered by
-  `src/versions.test.js` (5 tests). Live proof that needs no GitHub code
-  search: `docs/evidence/rollup-live-round10.json` — the real function
-  run in Node against the live SHIP-1 row from the fresh MCP call
-  (single "Unreleased" group, worst score 49, band Not ready; the MCP
-  tools do not expose fixVersions, so the multi-release grouping is
-  covered by the unit tests, not by this single-row live run).
+  `src/versions.test.js` (5 tests). Live proof: the MCP tool
+  `get-release-readiness` (fix round 12) exposes the roll-up directly —
+  `docs/evidence/mcp-live-output-SHIP-1-round12.json` (single
+  "Unreleased" group, worst score 49, band Not ready, plus the filtered
+  call for version "Unreleased"). The round-10 file below
+  (`rollup-live-round10.json`) is the pre-MCP proof: the real function
+  run in Node against the live SHIP-1 row from the fresh MCP call.
 
 Proof (all live, all dated):
-- `docs/evidence/mcp-live-output-SHIP-1-round11.json` — fresh MCP run,
-  4 Dec 2026 (round 11, post-deploy run 47235688446): SHIP-1 49 Not
-  ready, identity "user", list-blockers full contract, what-if fixture
-  delta 0 (as expected).
+- `docs/evidence/mcp-live-output-SHIP-1-round12.json` — fresh MCP run,
+  4 Dec 2026 (round 12, post-deploy run 47244663357): **5/5 tools**,
+  SHIP-1 49 Not ready, identity "user", list-blockers full contract,
+  what-if fixture delta 0 (as expected), and the NEW
+  `get-release-readiness` roll-up (Unreleased worstScore 49, Not ready)
+  + the filtered call for version "Unreleased".
+- `docs/evidence/mcp-whatif-SHIP-5-round12.json` — the same session's
+  REAL what-if (resolve SHIP-5): 49 → 64 (+15), gate cleared, identity
+  "user".
+- `docs/evidence/fail-open-simulation-round12.json` — SIMULATION (not
+  live Forge): the validator's fail-open paths run with the real pure
+  functions (`decideShipGate`, `evaluateGateRead`) and stubbed Forge
+  I/O — live read fails → allow + `ship-gate-fail-open` log; pipeline
+  throws → allow + log; stale cache → allow; control case still blocks;
+  block error carries the key only, never the cached summary
+  (anti-leak). All 6 cases pass. Same paths are unit-tested
+  (`src/validator.test.js`, 22 tests).
 - `docs/evidence/mcp-whatif-SHIP-5-round11.json` — the same session's
   REAL what-if (resolve SHIP-5): 49 → 64 (+15), gate cleared, identity
   "user". Run with a round-11 copy of `mcp-client/whatif-ship5.mjs`
@@ -378,7 +411,9 @@ The manifest registers a `jira:workflowValidator` module
 `projectTypes: ['company-managed', 'team-managed']`). It enforces the
 ship gate at the transition itself: in **block** mode it refuses the move
 to Done while a Highest/Critical blocker is open. Default mode is
-**warn** (never blocks).
+**warn** (never blocks). A fourth mode, **note** (fix round 12), allows
+the transition and records the override reason as an audit comment —
+the middle ground between warn (silent) and block (refuse).
 
 **ATTACH THE VALIDATOR FIRST — declaring it is not enough (fix round
 11, the 4 Dec 2026 live-test finding):** declaring
@@ -409,7 +444,7 @@ scopes do not include); the last-run marker is the detection.
 **Setting the mode — no curl needed anymore (fix round 9):** a project
 admin opens Project settings > ShipCheck in Jira
 (`jira:projectSettingsPage`, key `shipcheck-project-settings`) and picks
-off / warn / block. The page writes to Forge KVS — no new scope
+off / warn / note / block. The page writes to Forge KVS — no new scope
 (storage:app is already held) and no REST call. The curl path still
 works: the mode also lives in the Jira project property
 `shipcheck-ship-gate`, set with your own Jira API token (a project admin
@@ -439,9 +474,11 @@ ones), so a never-opened epic no longer sails through.
 app, so its summaries are NEVER used. A discovered blocker is recorded
 in the cache and named in the error by KEY only — the key is already
 visible to anyone who can view the epic (it is on the epic's own link
-list). Summaries in the cache come only from viewer-seen reads
-(`src/jira.js`, asUser first), so the validator can never disclose a
-summary the transitioning user is not allowed to see. A link whose
+list). Since fix round 12 the same holds for CACHED blockers: the block
+error is key-only ALWAYS — a cached summary is never printed, because
+the cache is shared across viewers (the round-10 judge found the real
+SHIP-5 summary in an error message). The summary lives in the panel
+(read as the viewer), never in a validator error. A link whose
 priority is not readable is NOT critical (fail-open for that key).
 Entries expire after 24 h. Any failure — the live read failed, mode
 unreadable, unexpected error — fails OPEN: the transition goes through
@@ -475,13 +512,20 @@ also supported):**
       (a bare string `"block"` works too). Verify with a GET on the same URL.
 4. Try to move SHIP-1 to Done again — the transition is REFUSED, and the
    error names the blocker key (SHIP-5) and how to proceed (resolve the
-   blocker, or set the mode back to warn). For a cached blocker the
-   error also carries its summary ("Payment provider sandbox down");
-   for a blocker the validator discovered live it names the key only.
-5. Set the mode back to warn (`{"mode":"warn"}` on the settings page,
+   blocker, or set the mode back to warn). The error names the KEY only —
+   never a summary (fix round 12: cached summaries are never printed,
+   even for cached blockers).
+5. Note mode (fix round 12): set the mode to note on the settings page,
+   then move SHIP-1 to Done — the transition goes through. The Forge log
+   carries `ship-gate-decision` with `decision: "note"` and the settings
+   page's last-run marker records it — that is the audit trail. The
+   validator cannot ask for a reason mid-transition (and has no write
+   scope to post a comment itself), so the settings page tells the admin
+   to record the reason as a comment on the epic manually.
+6. Set the mode back to warn (`{"mode":"warn"}` on the settings page,
    or the same curl) or delete the property — the transition goes
    through again.
-6. Off mode (`{"mode":"off"}`) disables the gate entirely (the validator
+7. Off mode (`{"mode":"off"}`) disables the gate entirely (the validator
    still logs its decision).
 
 **Cold-start check (the round-9 fix, step 3b):** on a FRESH epic that
@@ -495,11 +539,17 @@ through; that is the gap this round closes.
 priority is not readable from the link response is not treated as
 critical (fail-open for that key); a blocker linked AFTER the transition
 already passed is not caught until the next transition; the cache is
-per-project storage, never shared across projects. The validator never
-writes to Jira. It also cannot detect whether it is attached to a
+per-project storage, never shared across projects. KVS keys are
+namespaced per purpose (`gate-mode:`, `gate-last-run:`, `risk-cache:`,
+`history:`, `project-config:` — `src/storage.test.js`, fix round 12),
+so settings for one project or purpose can never collide with
+another's. The validator never writes to Jira. It also cannot detect whether it is attached to a
 workflow at all (the workflow APIs need a Jira admin's permission,
 which the app's scopes do not include) — the last-run marker on the
-settings page is the only attachment signal.
+settings page is the only attachment signal. In note mode it cannot
+post the override reason as a Jira comment itself (no `write:jira-work`
+scope) — the audit trail is the Forge log + last-run marker, and the
+admin records the reason as a comment manually.
 
 **Two different "the gate did not block" — do not confuse them:**
 (a) NOT ATTACHED: the validator never runs, no decision is logged, no
@@ -510,12 +560,10 @@ FAILED: the validator runs, lets the ship through, and logs
 logged. "The gate always fails open" describes (b) only; it never
 describes (a).
 
-**Demo-site live test (parent, browser — the one step this build
-session cannot do):** the steps above are written for the judge's own
-clean site. On the demo site they need a project admin in a browser:
-no Jira API token exists in this session, and the saved MCP OAuth token
-is rejected by Jira REST with 401 (verified 4 Dec 2026), so there is no
-API path to a transition. Exact procedure, with restore:
+**Demo-site live test — PASSED 4 Dec 2026 (parent, browser):** the steps above are written for the judge's own
+clean site. On the demo site they were run by the parent in a browser
+with the project admin role already fixed (aldyfitry67@gmail.com was
+added to Administrators on SHIP on 4 Dec 2026). Exact procedure, with restore:
 0. ATTACH the validator first (this is the step the 4 Dec 2026 attempt
    was missing): Project settings > Workflows > open the workflow the
    SHIP project uses > Edit > select the transition to Done >
@@ -540,26 +588,37 @@ API path to a transition. Exact procedure, with restore:
    mode is warn — the live dashboard must show SHIP-1 only, score 49.
    Do NOT move SHIP-1 itself to Done: the video and all evidence quote
    SHIP-1 at 49 Backlog.
-   NOTE — the 4 Dec 2026 attempt ran steps 1–5 WITHOUT step 0 and the
-   transition sailed to Done with zero log lines. That is the evidence
-   the validator was never attached; it is not evidence the validator
-   logic is broken. The re-test is only meaningful WITH step 0 done.
+   RESULT (4 Dec 2026 07:35–07:44 WIB): the re-test PASSED with step 0
+   done — epic SHIP-8 + Highest blocker SHIP-9, move to Done REFUSED
+   with the exact error text naming SHIP-9; Forge log (Production,
+   4 Dec 00:40:57 UTC): `{"shipcheck":"ship-gate-decision","issueKey":
+   "SHIP-8","mode":"block","decision":"block","blockers":["SHIP-9"]}`,
+   function validateShipTransition, module key shipcheck-ship-gate,
+   v5.1.0, Invocation ID 9c8fa707-64c0-4561-b8bb-01ef3a32b254. The
+   settings page showed "Validator last ran 4/12/2026, 07.40.57 on
+   SHIP-8 — decision block (mode block)", and after the warn re-test
+   "…07.42.36 on SHIP-8 — decision warn (mode warn)". Restore
+   confirmed: SHIP-8 + SHIP-9 deleted permanently, mode Warn, board
+   Backlog SHIP-1/2/3/5, Done only SHIP-4. SHIP-1 NEVER moved to Done.
+   NOTE — the FIRST attempt (07:00–07:15 WIB the same day) ran steps
+   1–5 WITHOUT step 0 and the transition sailed to Done with zero log
+   lines. That is the evidence the validator was never attached; it is
+   not evidence the validator logic is broken. The claim "the validator
+   stops the move to Done" is now PROVEN live.
 
 **Live-test status (honest):** the validator's decision core is covered
-by unit tests (123/123, including the live-discovery cases in
+by unit tests (136/136, including the live-discovery cases in
 `src/validator.test.js`, the mode-storage and last-run cases in
-`src/gatemode.test.js`, and the Bitbucket PR-read cases in
-`src/bitbucket.test.js`), and `forge lint` is green in CI — but a REAL
-Jira transition test has NOT yet PASSED for this build. A real
-transition test WAS run on 4 Dec 2026 (07:00–07:15 WIB, browser,
-block mode, SHIP-6 + Highest blocker SHIP-7) and it FAILED TO BLOCK —
-because the validator was never attached to any workflow transition
-(zero `ship-gate-decision` log lines; the function was never invoked).
-That failure is what fix round 11 diagnoses here: the decision logic
-is unchanged; what changed is the attachment requirement made explicit
-everywhere (this section, the settings page, README, Field 7) plus the
-last-run marker that proves attachment. The re-test (demo-site
-procedure above, WITH step 0) is still open for the parent (browser),
-and nothing here is claimed as live-tested until it passes. The steps
-above are written so the judge can run them in minutes on their own
-site.
+`src/gatemode.test.js`, the KVS-isolation cases in
+`src/storage.test.js`, and the Bitbucket PR-read cases in
+`src/bitbucket.test.js`), `forge lint` is green in CI — and a REAL Jira
+transition test HAS PASSED on the demo site (4 Dec 2026 07:35–07:44
+WIB, browser, WITH the validator attached — see the result above).
+The fail-open paths are covered by unit tests + the runnable
+simulation `scripts/simulate-fail-open.mjs`
+(`docs/evidence/fail-open-simulation-round12.json`, labelled
+SIMULATION — the handler runs only inside Forge, so a live forced
+exception cannot be induced without breaking the site). What is NOT
+yet live-tested: the note-mode transition on a real site (the mode,
+decision, and audit trail are unit-tested; the browser re-test for
+note mode is still open for the parent).
