@@ -39,6 +39,7 @@
 
 import { kvs } from '@forge/kvs';
 import { WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS, RUNBOOK_SLA_HOURS_MIN, RUNBOOK_SLA_HOURS_MAX, RUNBOOK_SLA_HOURS_DEFAULT } from './scoring.js';
+import { unwrapEntityProperty } from './props.js';
 
 // Jira project property that carries the same config JSON. Read with
 // read:jira-work from any install; written by a project admin via REST
@@ -134,7 +135,12 @@ export async function getProjectConfig(projectKey, deps = {}) {
     try {
       const fromProperty = await fetchProperty(projectKey);
       if (fromProperty && typeof fromProperty === 'object') {
-        const { config } = validateConfig(fromProperty);
+        // Fix round 19 (P0): a fetchProperty that returns the raw Jira
+        // {key, value} wrapper is unwrapped here too (the fetch layer
+        // already unwraps; this is defense in depth for any other
+        // fetchProperty implementation). Without it, validateConfig saw
+        // only unknown keys and the mirrored property changed nothing.
+        const { config } = validateConfig(unwrapEntityProperty(fromProperty));
         return { ...config, source: 'project-property' };
       }
     } catch {

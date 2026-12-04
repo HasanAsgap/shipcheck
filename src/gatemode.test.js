@@ -80,6 +80,16 @@ test('getGateMode reports the source it read from', async () => {
     await getGateMode('SHIP', { store: s, fetchProperty: async () => 'off' }),
     { mode: 'off', source: 'property' },
   );
+  // Fix round 19 (P0): the raw Jira {key, value} wrapper is unwrapped —
+  // without it the mirrored property read `warn` forever.
+  assert.deepEqual(
+    await getGateMode('SHIP', { store: s, fetchProperty: async () => ({ key: 'shipcheck-ship-gate', value: { mode: 'block' } }) }),
+    { mode: 'block', source: 'property' },
+  );
+  assert.deepEqual(
+    await getGateMode('SHIP', { store: s, fetchProperty: async () => ({ key: 'shipcheck-ship-gate', value: 'note' }) }),
+    { mode: 'note', source: 'property' },
+  );
   await s.set(gateModeKey('SHIP'), { mode: 'block', updatedAt: Date.now() });
   assert.deepEqual(
     await getGateMode('SHIP', { store: s, fetchProperty: async () => 'warn' }),

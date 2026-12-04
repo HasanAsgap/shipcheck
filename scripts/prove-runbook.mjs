@@ -169,7 +169,10 @@ async function check() {
   const ageHours = ageMs / 3600000;
   console.log(`Temp epic: ${epic}`);
   console.log(`Runbook page: "${PAGE_TITLE}" (id ${page.id}), last updated ${lastUpdated}, age ${ageHours.toFixed(2)}h (SLA ${SLA_HOURS}h).`);
-  const prop = await call('GET', `/rest/api/3/project/${PROJECT_KEY}/properties/${PROPERTY_KEY}`);
+  // Fix round 19 (P0): GET project property returns the {key, value}
+  // WRAPPER — the stored config is under `.value`, not top-level.
+  const propRaw = await call('GET', `/rest/api/3/project/${PROJECT_KEY}/properties/${PROPERTY_KEY}`);
+  const prop = propRaw && typeof propRaw === 'object' && typeof propRaw.key === 'string' && 'value' in propRaw ? propRaw.value : propRaw;
   console.log(`Project property ${PROPERTY_KEY}: runbookSlaHours=${prop?.runbookSlaHours} (weights/bands present: ${!!prop?.weights && !!prop?.bands}).`);
   if (ageHours <= SLA_HOURS) {
     console.log(`Page is NOT yet older than the SLA (${ageHours.toFixed(2)}h <= ${SLA_HOURS}h) — the -8 will not fire yet. Wait ${((SLA_HOURS - ageHours) * 60).toFixed(0)} more minutes, then re-run check.`);

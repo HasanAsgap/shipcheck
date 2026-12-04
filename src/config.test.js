@@ -69,6 +69,17 @@ test('every tunable weight has a range', () => {
   for (const k of TUNABLE_WEIGHTS) assert.ok(k in WEIGHTS, k);
 });
 
+test('getProjectConfig: a Jira {key, value} wrapper is unwrapped (fix round 19, P0)', async () => {
+  const c = await getProjectConfig('SHIP', {
+    store: mapStore(),
+    fetchProperty: async () => ({ key: 'shipcheck-config', value: { weights: { blockerEach: 5 }, runbookSlaHours: 1 } }),
+  });
+  assert.equal(c.weights.blockerEach, 5);
+  assert.equal(c.runbookSlaHours, 1);
+  assert.equal(c.source, 'project-property');
+  assert.equal(c.customized, true);
+});
+
 test('getProjectConfig: the project property wins over KVS (fix round 8)', async () => {
   const store = mapStore({ 'project-config:SHIP': { weights: { blockerEach: 3 }, bands: {} } });
   const c = await getProjectConfig('SHIP', {

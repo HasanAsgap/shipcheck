@@ -43,6 +43,7 @@ import { fetchBitbucketPr } from './bitbucket.js';
 import { issueUrl } from './urls.js';
 import { assigneeTeamsFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
 import { suggestReviewers } from './reviewer.js';
+import { unwrapEntityProperty } from './props.js';
 import { recordRisk } from './riskcache.js';
 import { flushPendingAudit } from './audit.js';
 import { kvs } from '@forge/kvs';
@@ -161,7 +162,10 @@ export async function fetchGateProperty(projectKey, rc = newReadContext()) {
   const key = String(projectKey || '').trim().toUpperCase();
   if (!key) return null;
   const r = await jiraGet(`/rest/api/3/project/${encodeURIComponent(key)}/properties/${GATE_PROPERTY_KEY}`, rc);
-  return r.ok ? (r.json ?? null) : null;
+  // Fix round 19 (P0): GET returns the {key, value} WRAPPER — the value
+  // is under `.value`, not top-level. Returning the wrapper made
+  // parseGateMode see no `.mode` and fall back to `warn` forever.
+  return r.ok ? unwrapEntityProperty(r.json ?? null) : null;
 }
 
 export async function fetchProjectProperty(projectKey, rc = newReadContext()) {
@@ -170,7 +174,11 @@ export async function fetchProjectProperty(projectKey, rc = newReadContext()) {
   const cached = propCache.get(key);
   if (cached && Date.now() - cached.at < 60_000) return cached.value;
   const r = await jiraGet(`/rest/api/3/project/${encodeURIComponent(key)}/properties/${PROJECT_CONFIG_PROPERTY_KEY}`, rc);
-  const value = r.ok && r.json && typeof r.json === 'object' ? r.json : null;
+  // Fix round 19 (P0): GET returns the {key, value} WRAPPER — see
+  // fetchGateProperty above. Returning the wrapper made validateConfig
+  // see only unknown keys and fall back to defaults, so a mirrored
+  // property (weights / SLA) changed nothing.
+  const value = r.ok ? unwrapEntityProperty(r.json ?? null) : null;
   propCache.set(key, { at: Date.now(), value });
   return value;
 }

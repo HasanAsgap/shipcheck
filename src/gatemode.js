@@ -24,6 +24,7 @@
 // to the next source, and the validator fails open (see validator.js).
 
 import { kvs } from '@forge/kvs';
+import { unwrapEntityProperty } from './props.js';
 
 export const GATE_PROPERTY_KEY = 'shipcheck-ship-gate';
 export const GATE_MODES = ['off', 'warn', 'note', 'block'];
@@ -64,7 +65,11 @@ export async function getGateMode(projectKey, deps = {}) {
   if (fetchProperty) {
     try {
       const fromProperty = await fetchProperty(key);
-      if (fromProperty != null) return { mode: parseGateMode(fromProperty), source: 'property' };
+      // Fix round 19 (P0): unwrap the Jira {key, value} wrapper here too
+      // (the fetch layer already unwraps; defense in depth). Without it,
+      // parseGateMode saw no `.mode` on the wrapper and fell back to
+      // `warn`, so a mirrored gate-mode property changed nothing.
+      if (fromProperty != null) return { mode: parseGateMode(unwrapEntityProperty(fromProperty)), source: 'property' };
     } catch {
       // Fall through to defaults.
     }
