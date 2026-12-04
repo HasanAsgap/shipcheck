@@ -100,6 +100,36 @@ test('compactReadiness carries the people list (fix round 14, P1-8)', () => {
   assert.deepEqual(compactReadiness(fakeR).people, []);
 });
 
+test('compactReadiness diagnostics expose the applied config + page freshness (fix round 19c)', () => {
+  const withDiag = {
+    ...fakeR,
+    config: { projectKey: 'SBOX', weights: {}, bands: {}, runbookSlaHours: 1, customized: true, source: 'project-property' },
+    input: {
+      ...fakeR.input,
+      pages: [
+        { id: '2129924', title: 'Runbook: checkout rollback (ShipCheck proof)', url: `${SITE}/x`, lastUpdated: '2026-12-04T16:41:51.334Z' },
+        { id: '999', title: 'Decision log', url: `${SITE}/y`, lastUpdated: null },
+      ],
+    },
+  };
+  assert.deepEqual(compactReadiness(withDiag).diagnostics, {
+    configSource: 'project-property',
+    configCustomized: true,
+    runbookSlaHours: 1,
+    pages: [
+      { title: 'Runbook: checkout rollback (ShipCheck proof)', lastUpdatedKnown: true },
+      { title: 'Decision log', lastUpdatedKnown: false },
+    ],
+  });
+  // Missing config/input degrade to unknown/null/[] — never throw.
+  assert.deepEqual(compactReadiness(fakeR).diagnostics, {
+    configSource: 'unknown',
+    configCustomized: false,
+    runbookSlaHours: null,
+    pages: [],
+  });
+});
+
 // --- get-release-readiness (fix round 12: MCP fixVersions parity) --------
 
 const fakeProject = {
