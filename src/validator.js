@@ -67,10 +67,13 @@
 //           last-run marker. (Fix round 15) the audit trail ALSO lands
 //           on the epic itself: an auto audit comment is posted for
 //           'note' decisions (write:jira-work, src/audit.js) —
-//           best-effort, never gating, deduped by signature. A project
-//           admin can still pair it with a transition screen carrying a
-//           "Ship note" field so the reason is captured on the issue
-//           itself at transition time.
+//           best-effort, never gating, deduped by signature. (Fix
+//           round 16) the comment is posted ASYNCHRONOUSLY, after the
+//           verdict is returned — the synchronous round-15 post timed
+//           out every comment-owing transition at Forge's 25 s limit.
+//           A project admin can still pair it with a transition screen
+//           carrying a "Ship note" field so the reason is captured on
+//           the issue itself at transition time.
 //   block — the transition is refused while a confirmed critical blocker
 //           is open. The error names the blocker key and tells the user
 //           how to proceed (resolve it, or ask a project admin to set the
@@ -78,7 +81,8 @@
 //           (Fix round 15) with Reviewer enabled, a valid second-person
 //           approval lets the transition through instead (decision
 //           'reviewer-approved') — see src/reviewer.js. The refusal is
-//           also recorded as an auto audit comment on the epic.
+//           also recorded as an auto audit comment on the epic
+//           (asynchronous since round 16, same as 'note').
 // The mode is set on the ShipCheck project settings page
 // (jira:projectSettingsPage, stored in Forge KVS) or with one REST call
 // on the project property (see docs/JUDGES.md §9). No write scope.
@@ -91,15 +95,34 @@
 // is not an approval — so a failed approval check keeps the block
 // instead of letting the ship through. The block itself still stands
 // on live data; only the override needs verification.
+//
+// VERDICT FIRST (fix round 16 — the 25 s timeout, 4 Dec 2026 19:11):
+// round 15 awaited the audit comment POST before returning the verdict,
+// and every transition that owed a comment died at Forge's 25.00 s
+// limit — 7/7 on SHIP, 2/2 Note on SBOX — while the allow path (no
+// comment) kept working. The `ship-gate-decision` line WAS logged but
+// NO `ship-audit-comment-*` line ever appeared, although the comment
+// itself DID land: the function died inside the awaited post. So this
+// handler now (1) runs the three independent reads concurrently, (2)
+// returns the verdict WITHOUT awaiting the comment, (3) fires ONE
+// fire-and-forget post attempt, and (4) saves a small pending record
+// (audit-pending:<ISSUE>) BEFORE returning, which the drift trigger
+// (src/trigger.js) flushes on the next event for the issue — the
+// trigger runs outside the validator's 25 s budget. A failed post is
+// only ever logged; it never changes a verdict. Per-phase elapsed
+// times are logged in `ship-gate-timing` so a slow phase can be
+// measured in production instead of guessed (the VM has no Jira
+// token, so live latency cannot be measured from here).
 
 import * as forgeApi from '@forge/api';
 const api = forgeApi.default;
 const route = forgeApi.route;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
+import { kvs } from '@forge/kvs';
 import { readRiskCache, recordRisk, isRiskEntryFresh } from './riskcache.js';
 import { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode, getGateMode, getOverrideReason, recordGateRun } from './gatemode.js';
 import { getReviewerEnabled, getApproval, applyReviewer } from './reviewer.js';
-import { buildAuditComment, auditSignature, postAuditComment } from './audit.js';
+import { auditSignature, buildPendingAudit, savePendingAudit, clearPendingAudit, flushPendingAudit } from './audit.js';
 import { isDone } from './scoring.js';
 import { blockerLinkIssue, blockerLinks } from './links.js';
 
@@ -112,9 +135,9 @@ const log = (event, data) => console.log(JSON.stringify({ shipcheck: event, ...d
 // validator, so the settings page can show whether the gate is attached
 // to any workflow transition at all. Never throws and never changes the
 // decision — a storage failure is swallowed here.
-async function noteGateRun(projectKey, info) {
+async function noteGateRun(projectKey, info, store = kvs) {
   try {
-    await recordGateRun(projectKey, info);
+    await recordGateRun(projectKey, info, store);
   } catch {
     // Ignore — the decision stands on its own.
   }
@@ -224,9 +247,9 @@ async function readGateProperty(projectKey) {
   }
 }
 
-async function readGateMode(projectKey) {
+async function readGateMode(projectKey, store = kvs) {
   try {
-    const { mode } = await getGateMode(projectKey, { fetchProperty: readGateProperty });
+    const { mode } = await getGateMode(projectKey, { fetchProperty: readGateProperty, store });
     return mode;
   } catch {
     return DEFAULT_GATE_MODE;
@@ -282,42 +305,79 @@ export function evaluateGateRead({ mode, riskEntry, issueJson }) {
 // fields, so the project key is derived from the issue key prefix.
 // Never throws: any unexpected error fails OPEN (the ship goes through)
 // and is logged, so a broken gate can never freeze a release.
-export async function validateShipTransition(event) {
+//
+// VERDICT FIRST (fix round 16): the verdict is returned WITHOUT
+// awaiting the audit comment post. The post is fired once as a
+// fire-and-forget attempt and ALSO recorded as a pending record for
+// the drift trigger — see the header. `deps` carries injectable I/O
+// (store, postFn, log, now, and the read helpers) so the handler is
+// unit-testable without the Forge runtime; Forge itself calls it with
+// one argument and all defaults apply.
+export async function validateShipTransition(event, deps = {}) {
+  const store = deps.store || kvs;
+  const postFn = typeof deps.postFn === 'function' ? deps.postFn : null;
+  const logFn = typeof deps.log === 'function' ? deps.log : log;
+  const nowFn = typeof deps.now === 'function' ? deps.now : Date.now;
+  const readMode = typeof deps.readGateMode === 'function' ? deps.readGateMode : readGateMode;
+  const readRisk = typeof deps.readRiskCache === 'function' ? deps.readRiskCache : readRiskCache;
+  const readIssue = typeof deps.readIssueLinks === 'function' ? deps.readIssueLinks : readIssueLinks;
+  const recordRiskFn = typeof deps.recordRisk === 'function' ? deps.recordRisk : recordRisk;
+  const getReviewerEnabledFn = typeof deps.getReviewerEnabled === 'function' ? deps.getReviewerEnabled : getReviewerEnabled;
+  const getApprovalFn = typeof deps.getApproval === 'function' ? deps.getApproval : getApproval;
+  const getOverrideReasonFn = typeof deps.getOverrideReason === 'function' ? deps.getOverrideReason : getOverrideReason;
+  const flushFn = typeof deps.flushPendingAudit === 'function' ? deps.flushPendingAudit : flushPendingAudit;
+
+  const t0 = nowFn();
+  const timing = {};
+  const mark = (phase) => { timing[phase] = nowFn() - t0; };
   const issueKey = String(event?.issue?.key || event?.issueKey || event?.key || '').trim().toUpperCase();
   let mode = DEFAULT_GATE_MODE;
   try {
     if (!issueKey) {
-      log('ship-gate-fail-open', { reason: 'no-issue-key' });
+      logFn('ship-gate-fail-open', { reason: 'no-issue-key', timingMs: { totalMs: nowFn() - t0 } });
       return { result: true };
     }
     const projectKey = issueKey.split('-')[0] || '';
-    mode = await readGateMode(projectKey);
+    // Fix round 16: the three independent reads run CONCURRENTLY.
+    // Before, they ran one after another — up to 11 sequential network
+    // hops stood between Jira and the verdict, and the awaited audit
+    // post on top pushed every comment-owing transition past the 25 s
+    // limit (proven live 4 Dec 2026 19:11).
+    const [modeValue, riskEntry, issueJson] = await Promise.all([
+      readMode(projectKey, store),
+      readRisk(issueKey, store),
+      readIssue(issueKey),
+    ]);
+    mode = modeValue;
+    mark('readsMs');
     if (mode === 'off') {
-      log('ship-gate-decision', { issueKey, mode, decision: 'off' });
-      await noteGateRun(projectKey, { issueKey, mode, decision: 'off' });
+      logFn('ship-gate-decision', { issueKey, mode, decision: 'off', timingMs: { ...timing, totalMs: nowFn() - t0 } });
+      await Promise.all([
+        noteGateRun(projectKey, { issueKey, mode, decision: 'off' }, store),
+        clearPendingAudit(issueKey, store),
+      ]);
       return { result: true };
     }
-    const riskEntry = await readRiskCache(issueKey);
-    // One live read: confirm the cached keys AND discover blockers the
-    // engine has never seen (cold start). Without this read there is
-    // nothing to enforce on a never-opened epic — so a failed read fails
-    // open, it never blocks on stale data alone.
-    const issueJson = await readIssueLinks(issueKey);
     if (issueJson === null) {
-      log('ship-gate-fail-open', { issueKey, mode, reason: 'live issue read failed' });
+      logFn('ship-gate-fail-open', { issueKey, mode, reason: 'live issue read failed', timingMs: { totalMs: nowFn() - t0 } });
+      // The ship goes through — a stale "block" comment from an
+      // earlier refusal must not land after it. Best-effort.
+      await clearPendingAudit(issueKey, store);
       return { result: true };
     }
     let { decision, discovered, effective } = evaluateGateRead({ mode, riskEntry, issueJson });
+    mark('decisionMs');
     // Record discovered risk (key only — no summary, see the header) so
     // the next transition is enforced even if the live read later fails.
     // Best-effort: a cache failure never changes the decision.
     if (discovered.length > 0) {
       try {
-        await recordRisk(
+        await recordRiskFn(
           issueKey,
           effective.filter((b) => discovered.includes(String(b.key).trim().toUpperCase())),
           null,
           null,
+          store,
         );
       } catch {
         // Ignore — the decision below uses the live data, not the cache.
@@ -329,15 +389,24 @@ export async function validateShipTransition(event) {
     // approval — the block stands. That is a deliberate, narrow
     // carve-out from fail-open (see the header): the override is an
     // ALLOW, and an unverifiable ALLOW must not bypass the gate.
-    // Every other failure still fails open.
+    // Every other failure still fails open. The two KVS reads are
+    // independent, so they run concurrently (fix round 16) — with
+    // allSettled, not all, so a failed approval read still leaves the
+    // enabled flag known: the block stands either way, but the refusal
+    // message can still point at the second reviewer when Reviewer is
+    // on (the round-15 behaviour).
     let reviewerEnabled = false;
     let reviewerApproval = null;
     let approvalCheck = null;
     if (decision.decision === 'block') {
       try {
-        reviewerEnabled = await getReviewerEnabled(projectKey);
+        const [enabledRes, approvalRes] = await Promise.allSettled([
+          getReviewerEnabledFn(projectKey, store),
+          getApprovalFn(issueKey, store),
+        ]);
+        reviewerEnabled = enabledRes.status === 'fulfilled' ? enabledRes.value : false;
+        const approval = approvalRes.status === 'fulfilled' ? approvalRes.value : null;
         if (reviewerEnabled) {
-          const approval = await getApproval(issueKey);
           const assigneeAccountId = issueJson?.fields?.assignee?.accountId || null;
           const currentScore = typeof riskEntry?.score === 'number' ? riskEntry.score : null;
           const applied = applyReviewer({
@@ -364,13 +433,39 @@ export async function validateShipTransition(event) {
     let overrideReason = null;
     if (decision.decision === 'note') {
       try {
-        const stored = await getOverrideReason(projectKey);
+        const stored = await getOverrideReasonFn(projectKey, store);
         if (stored?.reason) overrideReason = stored.reason;
       } catch {
         // Ignore — the decision stands without a reason.
       }
     }
-    log('ship-gate-decision', {
+    mark('checksMs');
+    // Fix round 16: the pending audit record is built BEFORE the
+    // verdict returns, so the drift trigger can post the comment later
+    // even if this invocation is frozen right after returning. A
+    // decision that owes no comment yields null — and any older pending
+    // record for this issue is cleared below, so a stale "block"
+    // comment can never land after the ship sailed through.
+    const signature = auditSignature({
+      issueKey,
+      mode,
+      decision: decision.decision,
+      blockers: decision.blockers || [],
+      approval: reviewerApproval,
+    });
+    const pendingRecord = buildPendingAudit({
+      issueKey,
+      mode,
+      decision: decision.decision,
+      score: typeof riskEntry?.score === 'number' ? riskEntry.score : null,
+      band: typeof riskEntry?.band === 'string' ? riskEntry.band : null,
+      blockers: decision.blockers || [],
+      overrideReason,
+      approval: reviewerApproval,
+      signature,
+      createdAt: nowFn(),
+    });
+    logFn('ship-gate-decision', {
       issueKey,
       mode,
       decision: decision.decision,
@@ -380,53 +475,33 @@ export async function validateShipTransition(event) {
       ...(discovered.length > 0 ? { discovered } : {}),
       ...(approvalCheck ? { approval: approvalCheck.reason } : {}),
       ...(reviewerApproval ? { reviewer: reviewerApproval.reviewerName || reviewerApproval.reviewerAccountId } : {}),
+      auditPending: pendingRecord !== null,
     });
-    await noteGateRun(projectKey, {
+    // Marker + pending record are independent KVS writes — concurrent.
+    // The verdict below does not wait for the comment post anymore.
+    const persist = [
+      noteGateRun(projectKey, {
+        issueKey,
+        mode,
+        decision: decision.decision,
+        ...(overrideReason ? { reason: overrideReason } : {}),
+        ...(reviewerApproval ? { reviewer: reviewerApproval.reviewerName || reviewerApproval.reviewerAccountId } : {}),
+      }, store),
+    ];
+    if (pendingRecord) persist.push(savePendingAudit(pendingRecord, store));
+    else persist.push(clearPendingAudit(issueKey, store));
+    await Promise.all(persist);
+    mark('persistMs');
+    // Per-phase elapsed times (cumulative ms from handler start) — the
+    // production measurement for the timeout: if the verdict path ever
+    // creeps toward 25 s again, this line says which phase did it.
+    logFn('ship-gate-timing', {
       issueKey,
       mode,
       decision: decision.decision,
-      ...(overrideReason ? { reason: overrideReason } : {}),
-      ...(reviewerApproval ? { reviewer: reviewerApproval.reviewerName || reviewerApproval.reviewerAccountId } : {}),
+      timingMs: { ...timing, totalMs: nowFn() - t0 },
     });
-    // Fix round 15: auto audit comment on the epic itself — best-effort,
-    // never gating, deduped by signature (src/audit.js). Only the
-    // decisions that matter get one: 'note' (shipped with blockers),
-    // 'block' (refused), 'reviewer-approved' (shipped on a second
-    // person's approval). A failed post is logged and changes nothing.
-    if (decision.decision === 'note' || decision.decision === 'block' || decision.decision === 'reviewer-approved') {
-      try {
-        const adf = buildAuditComment({
-          issueKey,
-          mode,
-          decision: decision.decision,
-          score: typeof riskEntry?.score === 'number' ? riskEntry.score : null,
-          band: typeof riskEntry?.band === 'string' ? riskEntry.band : null,
-          blockers: decision.blockers || [],
-          ...(overrideReason ? { overrideReason } : {}),
-          ...(reviewerApproval ? { approval: reviewerApproval } : {}),
-        });
-        const signature = auditSignature({
-          issueKey,
-          mode,
-          decision: decision.decision,
-          blockers: decision.blockers || [],
-          approval: reviewerApproval,
-        });
-        const posted = await postAuditComment(issueKey, adf, { signature });
-        log(
-          posted.ok ? (posted.skipped ? 'ship-audit-comment-skipped' : 'ship-audit-comment-posted') : 'ship-audit-comment-failed',
-          {
-            issueKey,
-            decision: decision.decision,
-            ...(posted.id ? { commentId: posted.id } : {}),
-            ...(posted.error ? { error: posted.error } : {}),
-          },
-        );
-      } catch {
-        log('ship-audit-comment-failed', { issueKey, decision: decision.decision, error: 'unexpected' });
-      }
-    }
-    return {
+    const verdict = {
       result: decision.result,
       ...(decision.errorMessage
         ? {
@@ -437,9 +512,20 @@ export async function validateShipTransition(event) {
           }
         : {}),
     };
+    // Fix round 16 — verdict FIRST, comment after. The audit post is
+    // fired WITHOUT awaiting it: it must never delay the verdict or
+    // change it, and a failed post is only logged (by flushPendingAudit).
+    // If the Forge runtime freezes this attempt, the pending record
+    // saved above is flushed by the drift trigger (src/trigger.js) on
+    // the next event for the issue. The dedupe signature keeps the two
+    // attempts from ever double-posting.
+    if (pendingRecord) {
+      void flushFn(issueKey, { record: pendingRecord, store, ...(postFn ? { postFn } : {}), log: logFn, now: nowFn }).catch(() => {});
+    }
+    return verdict;
   } catch (e) {
-    log('ship-gate-fail-open', { issueKey, error: String(e?.message || e).slice(0, 160) });
-    await noteGateRun(issueKey ? issueKey.split('-')[0] : '', { issueKey, mode, decision: 'fail-open' });
+    logFn('ship-gate-fail-open', { issueKey, error: String(e?.message || e).slice(0, 160), timingMs: { totalMs: nowFn() - t0 } });
+    await noteGateRun(issueKey ? issueKey.split('-')[0] : '', { issueKey, mode, decision: 'fail-open' }, store);
     return { result: true };
   }
 }

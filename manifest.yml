@@ -216,8 +216,11 @@ modules:
   # Drift trigger (G7, fix round 4; comment event added round 5;
   # issuelink + assigned events added round 6): re-scores an issue when it
   # changes in Jira, so the score history grows without anyone opening the
-  # panel. Read-only (no Jira writes); the snapshot needs the storage:app
-  # scope (G1).
+  # panel. The snapshot needs the storage:app scope (G1). Since fix
+  # round 16 the trigger ALSO flushes pending audit comments
+  # (src/audit.js): the validator returns its verdict before posting, so
+  # the comment lands here, outside the validator's 25 s budget
+  # (write:jira-work, audit trail only, deduped by signature).
   # Event semantics (Atlassian Forge events reference, verified 4 Dec 2026):
   # - avi:jira:updated:issue fires when any FIELD on an issue is modified.
   #   It does NOT fire for comments (on Jira Cloud, comments were removed
