@@ -8,13 +8,13 @@ for the panel or MCP (Rovo chat needs a paid plan).
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** deploy package HEAD 7136ffdd,
-  deploy run 47244663357 (4 Dec 2026, `forge lint` clean, deployed
-  v5.2.0) —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47244663357 — unit
-  tests 136/136 in CI (runs 47244662629 + 47244407195). Fresh-clone test
+- **Deployed build:** deploy package HEAD 58b0a2a1,
+  deploy run 47323377861 (4 Dec 2026, `forge lint` clean, deployed
+  v5.4.0) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/47323377861 — unit
+  tests 161/161 in CI (runs 47323886438 + 47323546466). Fresh-clone test
   NOT run in round 12 (the clone hit a security notice; substitute: the
-  deploy package was verified 79/79 files byte-identical to main HEAD
+  deploy package was verified 91 of 91 files byte-identical to main HEAD
   blobs via the GitHub tree API).
 - **App ID:** cc9d2c11-d724-4221-b7a9-6d7ff4a09686 — the only app id in this
   repo. It is the id in manifest.yml (`app.id`), in the installation link
@@ -272,7 +272,7 @@ link.
   review state UNVERIFIED (`counts.prsUnknown: true`) instead of being
   reported as 0 PRs. A remote-link PR is always labelled UNKNOWN.
 - **No LLM in the score.** The score is a deterministic formula
-  (src/scoring.js, 136 unit tests). $0 LLM cost — no model is invoked
+  (src/scoring.js, 161 unit tests). $0 LLM cost — no model is invoked
   anywhere in the scoring path.
 - **Demo data is labelled.** SHIP-12 (86) / SHIP-27 (34) are bundled
   fixtures, shown only via "View demo data" or the seeder, clearly labelled

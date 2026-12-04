@@ -5,7 +5,14 @@ the demo site (aldyfitry67.atlassian.net). They are committed here because
 a claim without a file is not evidence: the strongest MCP-proof bar in
 this lane (SpendCheck's "29 Nov proof") has no file in its repo at all.
 
-## Current run — era-49 (4 Dec 2026, round 12, post-deploy run 47244663357)
+## Current run — era-49 (4 Dec 2026, round 14, post-deploy run 47323377861)
+
+- `mcp-live-output-SHIP-1-round14.json` — post-deploy v5.4.0, all five tools on live SHIP-1 (get-readiness 49 Not ready, what-if 49 → 64, identity "user").
+- `mcp-whatif-SHIP-5-round14.json` — the REAL what-if from the same session: resolve SHIP-5 → 49 → 64 (+15), gate cleared.
+- `mcp-live-output-SBOX-1-round14.json` — SBOX demo site, epic SBOX-1 ("Checkout revamp").
+- `mcp-live-output-SBOX-12-round14.json` — SBOX demo site, epic SBOX-12 ("Billing migration") blocked by SBOX-25.
+
+Previous run (round 12) files:
 
 - `mcp-live-output-SHIP-1-round12.json` — structured output of all five
   tools on live SHIP-1: get-readiness 49 Not ready (source "twg+jira",
