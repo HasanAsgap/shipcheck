@@ -36,7 +36,7 @@ import { makeResolver } from '@forge/resolver';
 import * as forgeApi from '@forge/api';
 const api = forgeApi.default;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
-import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchGateProperty, fetchIssueAssignee } from './jira.js';
+import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchGateProperty, fetchReviewerProperty, putReviewerProperty, fetchIssueAssignee } from './jira.js';
 import { getHistory } from './history.js';
 import { getProjectConfig, saveProjectConfig, validateConfig } from './config.js';
 import { getGithubPatStatus, saveGithubPat, clearGithubPat, validatePat } from './github.js';
@@ -186,8 +186,10 @@ export const handler = makeResolver({
     // the settings page shows it without a second call.
     const overrideReason = await getOverrideReason(projectKey);
     // Fix round 15: the Reviewer toggle rides along too, so the settings
-    // page shows it without a second call.
-    const reviewerEnabled = await getReviewerEnabled(projectKey);
+    // page shows it without a second call. Fix round 23: read it
+    // property-aware — the flag lives in KVS + the project property, and
+    // the panel must show the value that is actually in effect.
+    const reviewerEnabled = await getReviewerEnabled(projectKey, undefined, { fetchProperty: (pk) => fetchReviewerProperty(pk) });
     return { ok: true, projectKey, mode, source, modes: GATE_MODES, lastRun, overrideReason, reviewer: { enabled: reviewerEnabled } };
   },
   saveGateMode: async ({ payload }) => {
@@ -265,7 +267,9 @@ export const handler = makeResolver({
     const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
     const issueKey = String(payload?.issueKey || '').trim().toUpperCase();
     if (!projectKey) return { ok: false, errors: ['Which project? Give me a key such as SHIP.'] };
-    const enabled = await getReviewerEnabled(projectKey);
+    // Fix round 23: read the flag property-aware (KVS + project
+    // property), so the panel shows the value that is actually in effect.
+    const enabled = await getReviewerEnabled(projectKey, undefined, { fetchProperty: (pk) => fetchReviewerProperty(pk) });
     const approval = issueKey ? await getApproval(issueKey) : null;
     if (!issueKey) return { ok: true, projectKey, enabled, approval };
     const assignee = await fetchIssueAssignee(issueKey);
@@ -339,7 +343,11 @@ export const handler = makeResolver({
     if (!(await hasPermission('ADMINISTER_PROJECTS', projectKey))) {
       return { ok: false, errors: [`Only a project admin can change the reviewer setting for ${projectKey}.`] };
     }
-    return saveReviewerEnabled(projectKey, payload?.enabled === true);
+    // Fix round 23: mirror the flag to the Jira project property
+    // (`shipcheck-reviewer`) on every save — the single source readable
+    // from every install. The result carries `mirror` so the settings
+    // page can warn when the mirror did not land.
+    return saveReviewerEnabled(projectKey, payload?.enabled === true, undefined, { putProperty: (pk, value) => putReviewerProperty(pk, value) });
   },
   recordReviewerApproval: async ({ payload }) => {
     const issueKey = String(payload?.issueKey || '').trim().toUpperCase();

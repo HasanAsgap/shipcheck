@@ -496,7 +496,14 @@ function GateSettings({ projectKey, onSaved }) {
       if (res?.ok) {
         setReviewerEnabled(res.enabled);
         setReviewerDraft(res.enabled);
-        setReviewerStatus(res.enabled ? 'Saved — block mode now needs a second-person approval to ship with critical blockers open.' : 'Saved — Reviewer is off; block mode refuses the transition until the blockers are resolved.');
+        // Fix round 23: the flag is mirrored to the Jira project
+        // property on every save so MCP/Rovo reads it too. A mirror
+        // failure does not fail the save, but the panel must say so —
+        // otherwise MCP keeps seeing the old value with no visible cause.
+        const mirrorNote = res?.mirror && res.mirror.ok === false
+          ? ` Warning: the cross-install copy did not save (${res.mirror.error || 'unknown error'}) — MCP/Rovo may still see Reviewer as off until you save again.`
+          : '';
+        setReviewerStatus((res.enabled ? 'Saved — block mode now needs a second-person approval to ship with critical blockers open.' : 'Saved — Reviewer is off; block mode refuses the transition until the blockers are resolved.') + mirrorNote);
         if (onSaved) onSaved();
       } else {
         setReviewerStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);

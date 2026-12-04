@@ -216,3 +216,16 @@ test('criticalBlockerKeys reads only the critical-blocker gate, deduped', () => 
   assert.deepEqual(criticalBlockerKeys(dupes), ['SHIP-5', 'SHIP-6']);
   assert.deepEqual(criticalBlockerKeys({}), []);
 });
+
+test('compactReadiness carries the Reviewer flag + gate mode as MCP sees them (fix round 23)', () => {
+  const withFlag = {
+    ...fakeR,
+    reviewer: { enabled: true, source: 'property' },
+    gateMode: { mode: 'note', source: 'kvs' },
+  };
+  assert.deepEqual(compactReadiness(withFlag).reviewer, { enabled: true, source: 'property' });
+  assert.deepEqual(compactReadiness(withFlag).gateMode, { mode: 'note', source: 'kvs' });
+  // Absent on older readiness objects → honest defaults, never throw.
+  assert.deepEqual(compactReadiness(fakeR).reviewer, { enabled: false, source: 'unknown' });
+  assert.deepEqual(compactReadiness(fakeR).gateMode, { mode: 'warn', source: 'unknown' });
+});

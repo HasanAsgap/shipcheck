@@ -25,6 +25,22 @@
 //     the override only; the gate itself still fails open on every other
 //     failure, see src/validator.js).
 //
+//   * The flag lives in TWO places (fix round 23 — the MCP defect):
+//     Forge KVS `gate-reviewer:<PROJECT>` (written by the settings
+//     page) AND the Jira project property `shipcheck-reviewer`
+//     (mirrored on every save). KVS is scoped per installation and the
+//     app is installed in two products (Jira + Confluence — see
+//     .github/workflows/deploy.yml), so the MCP server — which invokes
+//     the app's actions in a different install context than the Jira
+//     install where the settings page writes — read the flag as OFF
+//     while the panel showed ON (proven live 5 Dec 2026: the guard
+//     refused SBOX-35 twice though Reviewer was ON for SBOX). The
+//     project property is the single source readable from every
+//     install (the round-8 pattern for config, round-9 for the gate
+//     mode); read order is KVS first, then the property, then off.
+//     The mirror write rides on write:jira-work, already held for
+//     audit comments — no new scope, no re-consent.
+//
 // The approval is a SHIP-decision record, not a permission: it never
 // grants anyone access to anything, and it never shows data to another
 // user (the approver's name is shown on the panel + in the audit
@@ -37,42 +53,102 @@
 
 import { kvs } from '@forge/kvs';
 import { recordGovEvent } from './govlog.js';
+import { unwrapEntityProperty } from './props.js';
 
 export const gateReviewerKey = (projectKey) =>
   `gate-reviewer:${String(projectKey || '').trim().toUpperCase()}`;
 
+// The Jira project property that mirrors the Reviewer flag (fix round
+// 23 — see the header). Same value shape as the KVS record
+// ({ enabled, updatedAt }); read by fetchReviewerProperty (src/jira.js).
+export const REVIEWER_PROPERTY_KEY = 'shipcheck-reviewer';
+
 export const gateApprovalKey = (issueKey) =>
   `gate-approval:${String(issueKey || '').trim().toUpperCase()}`;
 
-// Read whether Reviewer is enabled for a project. Default false.
-// Never throws — a broken store reads as disabled.
-export async function getReviewerEnabled(projectKey, store = kvs) {
+// Pure: normalize a stored Reviewer flag to a boolean, or null when
+// the value is absent/unusable. Accepts the stored shape
+// { enabled, updatedAt } or a bare boolean (the round-15 save always
+// writes the object shape; the bare form is legacy/defense in depth).
+// Only an explicit true enables — a truthy non-boolean does not.
+export function parseReviewerFlag(raw) {
+  if (raw == null) return null;
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'object') return raw.enabled === true;
+  return null;
+}
+
+// Read the effective Reviewer flag for a project. Returns { enabled,
+// source } where source is 'kvs' | 'property' | 'defaults'. Never
+// throws. Read order mirrors getGateMode (src/gatemode.js): the KVS
+// value (the settings page) wins; when no KVS value exists the project
+// property decides; when neither exists the flag is off. A broken KVS
+// falls through to the property instead of reading as disabled.
+export async function readReviewerEnabled(projectKey, store = kvs, opts = {}) {
+  const key = String(projectKey || '').trim().toUpperCase();
+  const fetchProperty = typeof opts.fetchProperty === 'function' ? opts.fetchProperty : null;
   try {
-    const v = await store.get(gateReviewerKey(projectKey));
-    if (v == null) return false;
-    if (typeof v === 'boolean') return v;
-    if (typeof v === 'object') return v.enabled === true;
-    return false;
+    const stored = await store.get(gateReviewerKey(key));
+    if (stored != null) return { enabled: parseReviewerFlag(stored) === true, source: 'kvs' };
   } catch {
-    return false;
+    // Fall through to the property.
   }
+  if (fetchProperty) {
+    try {
+      const fromProperty = await fetchProperty(key);
+      // Fix round 19 (P0): unwrap the Jira {key, value} wrapper here
+      // too (the fetch layer already unwraps; defense in depth).
+      const parsed = parseReviewerFlag(unwrapEntityProperty(fromProperty));
+      if (parsed != null) return { enabled: parsed, source: 'property' };
+    } catch {
+      // Fall through to defaults.
+    }
+  }
+  return { enabled: false, source: 'defaults' };
+}
+
+// Read whether Reviewer is enabled for a project. Default false.
+// Never throws — a broken store reads as disabled. Callers that need
+// the property fallback pass opts.fetchProperty (the MCP action and
+// the panel resolvers do); callers without it read KVS only, exactly
+// as before round 23.
+export async function getReviewerEnabled(projectKey, store = kvs, opts = {}) {
+  return (await readReviewerEnabled(projectKey, store, opts)).enabled;
 }
 
 // Persist the Reviewer toggle from the settings page. Returns
-// { ok, enabled } or { ok: false, errors }. Never throws. The admin
-// gate lives in the resolver (src/index.js), not here.
-export async function saveReviewerEnabled(projectKey, enabled, store = kvs) {
+// { ok, enabled, mirror } or { ok: false, errors }. Never throws. The
+// admin gate lives in the resolver (src/index.js), not here. `mirror`
+// reports the cross-install mirror write to the Jira project property
+// (`shipcheck-reviewer`, fix round 23): null when no putProperty was
+// passed (KVS-only, the pre-round-23 behavior), { ok: true } when the
+// mirror landed, { ok: false, error } when it did not. A mirror
+// failure does NOT fail the save — the panel still works off KVS —
+// but it IS reported, so the settings page can warn that MCP/Rovo may
+// still see the old value until the admin saves again.
+export async function saveReviewerEnabled(projectKey, enabled, store = kvs, opts = {}) {
   const key = String(projectKey || '').trim().toUpperCase();
   if (!key) return { ok: false, errors: ['Which project? Give me a key such as SHIP.'] };
   const on = enabled === true;
+  const putProperty = typeof opts.putProperty === 'function' ? opts.putProperty : null;
   try {
-    await store.set(gateReviewerKey(key), { enabled: on, updatedAt: Date.now() });
+    const value = { enabled: on, updatedAt: Date.now() };
+    await store.set(gateReviewerKey(key), value);
     try {
       await recordGovEvent('project', key, { kind: 'reviewer-toggle', enabled: on }, store);
     } catch {
       // The log is an audit trail — a failure never breaks the save.
     }
-    return { ok: true, enabled: on };
+    let mirror = null;
+    if (putProperty) {
+      try {
+        const m = await putProperty(key, value);
+        mirror = m && m.ok ? { ok: true } : { ok: false, error: String(m?.error || 'unknown error').slice(0, 120) };
+      } catch (e) {
+        mirror = { ok: false, error: String(e?.message || e).slice(0, 120) };
+      }
+    }
+    return { ok: true, enabled: on, mirror };
   } catch (e) {
     return { ok: false, errors: [`Could not save: ${String(e?.message || e).slice(0, 120)}`] };
   }
