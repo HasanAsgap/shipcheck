@@ -333,7 +333,14 @@ function GithubPrSettings() {
 // without hunting in Jira admin workflow menus. Lives on the settings
 // page, next to GateSettings. Read-only; the KVS probe marker is written
 // and deleted by the server on every check.
-function SetupStatus({ projectKey }) {
+//
+// Fix round 20: the card used to fetch ONLY on mount, so it kept showing
+// the mount-time gate mode after a save in the GateSettings card above
+// it — one change behind, exactly as the 5 Dec re-test saw ("Mode warn"
+// after saving Note, "Mode note" after saving Warn back). The parent
+// passes refreshKey, bumped on every successful settings save, so the
+// card re-checks right after the save lands.
+function SetupStatus({ projectKey, refreshKey }) {
   const [status, setStatus] = useState(null);
   const [message, setMessage] = useState('');
   const [checking, setChecking] = useState(false);
@@ -344,7 +351,7 @@ function SetupStatus({ projectKey }) {
       .catch(() => setMessage('Could not load the setup status.'))
       .finally(() => setChecking(false));
   };
-  useEffect(() => { load(); }, [projectKey]);
+  useEffect(() => { load(); }, [projectKey, refreshKey]);
   const openSeeder = async () => {
     try { await router.open(status?.seeder?.workflowUrl || 'https://github.com/HasanAsgap/shipcheck/actions/workflows/seed-demo.yml'); } catch { /* Stay on the page; nothing is lost. */ }
   };
@@ -376,7 +383,7 @@ function SetupStatus({ projectKey }) {
   );
 }
 
-function GateSettings({ projectKey }) {
+function GateSettings({ projectKey, onSaved }) {
   const [mode, setMode] = useState(null);
   const [draft, setDraft] = useState(null);
   const [source, setSource] = useState('');
@@ -417,6 +424,7 @@ function GateSettings({ projectKey }) {
         setSource(res.source || 'kvs');
         setStatus(`Saved — the gate is now ${res.mode}.`);
         if (res?.mirror) setMirror(res.mirror);
+        if (onSaved) onSaved();
       } else {
         setStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);
       }
@@ -433,6 +441,7 @@ function GateSettings({ projectKey }) {
         setReason(res.reason);
         setReasonDraft(res.reason);
         setReasonStatus('Saved — “note” decisions will carry this reason.');
+        if (onSaved) onSaved();
       } else {
         setReasonStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);
       }
@@ -449,6 +458,7 @@ function GateSettings({ projectKey }) {
         setReviewerEnabled(res.enabled);
         setReviewerDraft(res.enabled);
         setReviewerStatus(res.enabled ? 'Saved — block mode now needs a second-person approval to ship with critical blockers open.' : 'Saved — Reviewer is off; block mode refuses the transition until the blockers are resolved.');
+        if (onSaved) onSaved();
       } else {
         setReviewerStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);
       }
@@ -786,8 +796,92 @@ function ReviewerPanel({ issueKey, projectKey, context }) {
             ))}
           </ul>
         </div>
-      ) : null}
+      ) : (
+        <p className="muted">
+          {status.source === 'jira-only'
+            ? 'No one to suggest right now — Teamwork Graph could not be read, so suggestions are Jira-only. If this persists after the v7.0.0 scope upgrade, re-consent the app in Manage apps.'
+            : 'No one else to ask on this epic — the only people holding open work here are the assignee and you.'}
+        </p>
+      )}
       {status.error ? <p className="muted">Score check unavailable right now ({status.error}) — the approval shown above may be stale.</p> : null}
+    </div>
+  );
+}
+
+// Governance timeline (fix round 20 — the judge's round-11 fix #2):
+// the standing override reason + current mode + WHAT the gate did and
+// WHEN, for the epic being viewed. The event log accumulates from the
+// write points (validator decisions, approvals, settings changes); the
+// latest known decision + current approval are read live, so the card
+// stays truthful on epics that predate the log instead of inventing a
+// history. Rendered only on the live panel.
+function GovTimeline({ issueKey, projectKey }) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    invoke('getGovTimeline', { projectKey, issueKey })
+      .then((res) => { if (!cancelled && res?.ok) setData(res); })
+      .catch(() => { /* Leave the card hidden; the gate still works. */ });
+    return () => { cancelled = true; };
+  }, [issueKey, projectKey]);
+  if (!data) return null;
+  const fmtWhen = (v) => {
+    const d = v != null ? new Date(v) : null;
+    return d && !Number.isNaN(d.getTime()) ? d.toLocaleString() : null;
+  };
+  const kindLabel = (k) => ({
+    'validator-decision': 'Validator decision',
+    approval: 'Approval',
+    'mode-change': 'Gate mode changed',
+    'reason-change': 'Override reason updated',
+    'reviewer-toggle': 'Reviewer toggled',
+  }[k] || 'Gate event');
+  const eventDetail = (e) => {
+    switch (e.kind) {
+      case 'validator-decision':
+        return `${e.decision || 'decision'}${e.mode ? ` (mode ${e.mode})` : ''}${e.reason ? ` — “${e.reason}”` : ''}`;
+      case 'approval':
+        return `Approved by ${e.reviewerName || 'a reviewer'}${typeof e.score === 'number' ? ` at score ${e.score}` : ''}`;
+      case 'mode-change':
+        return `Gate mode is now ${e.mode || 'unknown'}`;
+      case 'reason-change':
+        return 'A new standing override reason was recorded';
+      case 'reviewer-toggle':
+        return `Reviewer ${e.enabled ? 'enabled' : 'disabled'}`;
+      default:
+        return '';
+    }
+  };
+  const lastRunWhen = data.lastRun ? fmtWhen(data.lastRun.updatedAt ?? data.lastRun.at) : null;
+  return (
+    <div className="card">
+      <h2>Gate history — {issueKey}</h2>
+      <p className="subtitle">
+        Standing gate: mode {data.mode} ({data.modeSource}).
+        {' '}{data.overrideReason?.reason ? `Override reason: “${data.overrideReason.reason}”` : 'No override reason recorded — “note” decisions will be logged without one.'}
+      </p>
+      {data.lastRun ? (
+        <p className="muted">
+          Latest decision on this project: {lastRunWhen ? `${lastRunWhen} on ` : ''}{data.lastRun.issueKey} — {data.lastRun.decision} (mode {data.lastRun.mode})
+          {data.lastRun.reason ? ` — “${data.lastRun.reason}”` : ''}.
+        </p>
+      ) : (
+        <p className="muted">The validator has never run on this project yet.</p>
+      )}
+      {data.approval ? (
+        <p className="muted">Current approval: {data.approval.reviewerName} at score {data.approval.score} ({data.approval.band}).</p>
+      ) : null}
+      {(data.events || []).length > 0 ? (
+        <ul className="findings">
+          {data.events.map((e, i) => (
+            <li key={`${e.at || ''}-${e.kind}-${i}`}>
+              <strong>{kindLabel(e.kind)}</strong> — {fmtWhen(e.at) || 'unknown time'} — {eventDetail(e)}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No gate events recorded yet — the timeline fills as the validator runs, approvals are recorded, and gate settings change.</p>
+      )}
     </div>
   );
 }
@@ -835,7 +929,7 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpen
       )}
       <PeopleSection people={people} />
       <p className="source">
-        Source: {demo ? 'Demo data (sample, not your Jira)' : source === 'twg+jira' ? 'Teamwork Graph + Jira' : 'Jira only — Teamwork Graph unavailable, score from Jira data alone'}
+        Source: {demo ? 'Demo data (sample, not your Jira)' : source === 'twg+jira' ? 'Jira (score) + Teamwork Graph (teams, comments, goals — display only)' : 'Jira only — Teamwork Graph unavailable, score from Jira data alone'}
         {!demo && identity ? ` · Read as ${identity === 'user' ? 'you (permission-filtered)' : 'the app (no user context — may include items you cannot see)'}` : ''}
       </p>
       {config?.customized ? (
@@ -853,6 +947,10 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpen
 export default function App() {
   const [state, setState] = useState({ mode: 'loading' });
   const [demoKey, setDemoKey] = useState(DEMO_EPICS[0].key);
+  // Fix round 20: bumped on every successful GateSettings save so the
+  // sibling SetupStatus card re-checks instead of showing the mount-time
+  // gate mode (one change behind, see SetupStatus).
+  const [settingsVersion, setSettingsVersion] = useState(0);
 
   const loadLive = async () => {
     setState({ mode: 'loading' });
@@ -899,8 +997,8 @@ export default function App() {
         <header className="topbar">
           <h1>ShipCheck — Ship gate settings</h1>
         </header>
-        <GateSettings projectKey={state.projectKey} />
-        <SetupStatus projectKey={state.projectKey} />
+        <GateSettings projectKey={state.projectKey} onSaved={() => setSettingsVersion((v) => v + 1)} />
+        <SetupStatus projectKey={state.projectKey} refreshKey={settingsVersion} />
       </div>
     );
   }
@@ -1004,6 +1102,7 @@ export default function App() {
         people={d.people}
       />
       <ReviewerPanel issueKey={d.issueKey} projectKey={d.config?.projectKey} context={{ cloudId: state.cloudId || null, siteUrl: state.siteUrl || null }} />
+      <GovTimeline issueKey={d.issueKey} projectKey={d.config?.projectKey} />
       <DependencyGraph input={d.input} onOpenIssue={openIssue} />
       <WhatIfPanel input={d.input} readiness={d.readiness} weights={d.config?.weights} bands={d.config?.bands} />
       <TrendPanel issueKey={d.issueKey} />

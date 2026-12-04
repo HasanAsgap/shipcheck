@@ -25,6 +25,7 @@
 
 import { kvs } from '@forge/kvs';
 import { unwrapEntityProperty } from './props.js';
+import { recordGovEvent } from './govlog.js';
 
 export const GATE_PROPERTY_KEY = 'shipcheck-ship-gate';
 export const GATE_MODES = ['off', 'warn', 'note', 'block'];
@@ -157,6 +158,11 @@ export async function saveOverrideReason(projectKey, reason, store = kvs) {
   try {
     const record = { reason: parsed, updatedAt: Date.now() };
     await store.set(gateOverrideReasonKey(key), record);
+    try {
+      await recordGovEvent('project', key, { kind: 'reason-change' }, store);
+    } catch {
+      // The log is an audit trail — a failure never breaks the save.
+    }
     return { ok: true, ...record };
   } catch (e) {
     return { ok: false, errors: [`Could not save: ${String(e?.message || e).slice(0, 120)}`] };
@@ -177,11 +183,47 @@ export function gateRunInfo({ issueKey, mode, decision, reason }) {
   return info;
 }
 
+// Pure: one-line human rendering of a last-run marker for the setup
+// card (fix round 20 — interpolating the marker object printed
+// "[object Object]"). Mirrors the settings page line: "5/12/2026,
+// 01:22:06 on SBOX-12 — decision warn (mode warn)". Missing pieces are
+// omitted, never printed as "undefined" — old markers may carry `at`
+// instead of `updatedAt`, or no decision/mode at all. Returns null when
+// nothing meaningful can be said.
+export function formatGateLastRun(lastRun) {
+  if (!lastRun || typeof lastRun !== 'object') return null;
+  const raw = lastRun.updatedAt ?? lastRun.at;
+  const d = raw != null ? new Date(raw) : null;
+  const when = d && !Number.isNaN(d.getTime()) ? d.toLocaleString() : null;
+  const head = [when, lastRun.issueKey ? `on ${lastRun.issueKey}` : null].filter(Boolean).join(' ');
+  const tail = [
+    lastRun.decision ? `decision ${lastRun.decision}` : null,
+    lastRun.mode ? `(mode ${lastRun.mode})` : null,
+  ].filter(Boolean).join(' ');
+  const out = [head, tail].filter(Boolean).join(' — ');
+  return out || null;
+}
+
 // Best-effort: record that the validator ran (mode + decision + issue).
 // Never throws; a storage failure must never change the gate decision.
+// The decision is also appended to the issue's governance log (fix
+// round 20) — best-effort inside its own guard, so a log failure never
+// flips this function's true/false about the marker itself.
 export async function recordGateRun(projectKey, info, store = kvs) {
   try {
-    await store.set(gateLastRunKey(projectKey), gateRunInfo(info || {}));
+    const record = gateRunInfo(info || {});
+    await store.set(gateLastRunKey(projectKey), record);
+    try {
+      await recordGovEvent('issue', record.issueKey, {
+        kind: 'validator-decision',
+        issueKey: record.issueKey,
+        decision: record.decision,
+        mode: record.mode,
+        ...(record.reason ? { reason: record.reason } : {}),
+      }, store);
+    } catch {
+      // The log is an audit trail, not the marker — ignore.
+    }
     return true;
   } catch {
     return false;
@@ -212,6 +254,11 @@ export async function saveGateMode(projectKey, mode, store = kvs) {
   }
   try {
     await store.set(gateModeKey(key), { mode: m, updatedAt: Date.now() });
+    try {
+      await recordGovEvent('project', key, { kind: 'mode-change', mode: m }, store);
+    } catch {
+      // The log is an audit trail — a failure never breaks the save.
+    }
     return {
       ok: true,
       mode: m,

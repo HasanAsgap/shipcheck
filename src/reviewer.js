@@ -36,6 +36,7 @@
 // ever throws: a broken store reads as "disabled" / "no approval".
 
 import { kvs } from '@forge/kvs';
+import { recordGovEvent } from './govlog.js';
 
 export const gateReviewerKey = (projectKey) =>
   `gate-reviewer:${String(projectKey || '').trim().toUpperCase()}`;
@@ -66,6 +67,11 @@ export async function saveReviewerEnabled(projectKey, enabled, store = kvs) {
   const on = enabled === true;
   try {
     await store.set(gateReviewerKey(key), { enabled: on, updatedAt: Date.now() });
+    try {
+      await recordGovEvent('project', key, { kind: 'reviewer-toggle', enabled: on }, store);
+    } catch {
+      // The log is an audit trail — a failure never breaks the save.
+    }
     return { ok: true, enabled: on };
   } catch (e) {
     return { ok: false, errors: [`Could not save: ${String(e?.message || e).slice(0, 120)}`] };
@@ -126,7 +132,9 @@ export async function getApproval(issueKey, store = kvs) {
 }
 
 // Persist an approval record. Returns { ok, approval } or
-// { ok: false, errors }. Never throws.
+// { ok: false, errors }. Never throws. The approval is also appended to
+// the issue's governance log (fix round 20) — best-effort inside its own
+// guard, so a log failure never breaks the approval itself.
 export async function saveApproval(issueKey, approval, store = kvs) {
   const key = String(issueKey || '').trim().toUpperCase();
   const parsed = parseApproval(approval);
@@ -134,6 +142,16 @@ export async function saveApproval(issueKey, approval, store = kvs) {
   if (!parsed) return { ok: false, errors: ['That approval record is not usable — no approver on it.'] };
   try {
     await store.set(gateApprovalKey(key), parsed);
+    try {
+      await recordGovEvent('issue', key, {
+        kind: 'approval',
+        issueKey: key,
+        reviewerName: parsed.reviewerName,
+        ...(typeof parsed.score === 'number' ? { score: parsed.score } : {}),
+      }, store);
+    } catch {
+      // The log is an audit trail — a failure never breaks the approval.
+    }
     return { ok: true, approval: parsed };
   } catch (e) {
     return { ok: false, errors: [`Could not save: ${String(e?.message || e).slice(0, 120)}`] };

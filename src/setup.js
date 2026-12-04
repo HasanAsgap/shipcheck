@@ -22,7 +22,7 @@
 // ok:false with its reason, it never breaks the panel. Pure/testable
 // over injected deps; the live path uses the real modules.
 import { kvs } from '@forge/kvs';
-import { getGateMode, getGateLastRun } from './gatemode.js';
+import { getGateMode, getGateLastRun, formatGateLastRun } from './gatemode.js';
 import { getGithubPatStatus } from './github.js';
 import { getReleaseReadinessAction } from './actions.js';
 
@@ -89,7 +89,10 @@ export async function checkSetupStatus(projectKey, deps = {}) {
   }
   if (!checks.some((c) => c.id === 'validator')) {
     if (lastRun) {
-      push('validator', 'Validator installed', true, `Last run ${lastRun} — the gate has enforced a transition here.`);
+      // Fix round 20: the marker is an OBJECT — interpolating it printed
+      // "Last run [object Object]". Format it like the settings page does.
+      const when = formatGateLastRun(lastRun);
+      push('validator', 'Validator installed', true, when ? `Last run ${when} — the gate has enforced a transition here.` : 'The validator has run here — the gate has enforced a transition.');
     } else {
       push('validator', 'Validator installed', false, 'Never run — attach the validator to a workflow transition (see setup instructions) or the gate cannot block anything.');
     }
