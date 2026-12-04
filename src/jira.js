@@ -617,12 +617,18 @@ export async function collectReadiness(issueKey, context = {}) {
   // open count and no teams; the panel renders whatever is known.
   let people = [];
   if (context.cloudId && assignees.length > 0) {
-    const teams = await assigneeTeamsFromGraph(assignees.map((a) => a.accountId), notes);
+    const { teamsByAccount, failedAccountIds } = await assigneeTeamsFromGraph(assignees.map((a) => a.accountId), notes);
     people = assignees.map((a) => ({
       accountId: a.accountId,
       displayName: a.displayName || a.accountId,
       openCount: assigneeLoad.find((l) => l.accountId === a.accountId)?.openCount ?? null,
-      teamNames: teams.get(a.accountId) || [],
+      teamNames: teamsByAccount.get(a.accountId) || [],
+      // Fix round 21: teamsOk tells the panel whether the graph read
+      // actually happened for this person — true means "read OK,
+      // possibly in no team", false means "not read / failed", so the
+      // panel can print "not in any team" instead of the misleading
+      // "team unknown" when the read succeeded.
+      teamsOk: !failedAccountIds.includes(a.accountId),
     }));
   } else if (assignees.length > 0) {
     people = assignees.map((a) => ({
@@ -630,6 +636,8 @@ export async function collectReadiness(issueKey, context = {}) {
       displayName: a.displayName || a.accountId,
       openCount: assigneeLoad.find((l) => l.accountId === a.accountId)?.openCount ?? null,
       teamNames: [],
+      // No Teamwork Graph read happened at all here (no cloudId).
+      teamsOk: false,
     }));
   }
 

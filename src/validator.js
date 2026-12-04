@@ -452,12 +452,18 @@ export async function validateShipTransition(event, deps = {}) {
     // decision that owes no comment yields null — and any older pending
     // record for this issue is cleared below, so a stale "block"
     // comment can never land after the ship sailed through.
+    // Fix round 21: the signature carries this decision's creation
+    // time (see auditSignature) — one timestamp for both the signature
+    // and the record, so a later identical decision is not skipped as
+    // a duplicate of this one.
+    const createdAt = nowFn();
     const signature = auditSignature({
       issueKey,
       mode,
       decision: decision.decision,
       blockers: decision.blockers || [],
       approval: reviewerApproval,
+      createdAt,
     });
     const pendingRecord = buildPendingAudit({
       issueKey,
@@ -469,7 +475,7 @@ export async function validateShipTransition(event, deps = {}) {
       overrideReason,
       approval: reviewerApproval,
       signature,
-      createdAt: nowFn(),
+      createdAt,
     });
     logFn('ship-gate-decision', {
       issueKey,

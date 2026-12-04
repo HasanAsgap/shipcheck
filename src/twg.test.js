@@ -16,7 +16,7 @@ const stubQuery = (results) => async (opName, query, variables, field, maxPages)
 
 test('maps team displayNames per account, dedupes, isolates accounts', async () => {
   const notes = [];
-  const teams = await assigneeTeamsFromGraph(
+  const { teamsByAccount: teams, failedAccountIds } = await assigneeTeamsFromGraph(
     ['a1', 'a2'],
     notes,
     stubQuery({
@@ -26,12 +26,13 @@ test('maps team displayNames per account, dedupes, isolates accounts', async () 
   );
   assert.deepEqual(teams.get('a1'), ['Checkout', 'Payments']);
   assert.deepEqual(teams.get('a2'), ['Platform']);
+  assert.deepEqual(failedAccountIds, []);
   assert.equal(notes.length, 0);
 });
 
 test('accepts name and wrapped team shapes too', async () => {
   const notes = [];
-  const teams = await assigneeTeamsFromGraph(
+  const { teamsByAccount: teams, failedAccountIds } = await assigneeTeamsFromGraph(
     ['a1'],
     notes,
     stubQuery({
@@ -39,12 +40,13 @@ test('accepts name and wrapped team shapes too', async () => {
     }),
   );
   assert.deepEqual(teams.get('a1'), ['Alpha', 'Beta', 'Gamma']);
+  assert.deepEqual(failedAccountIds, []);
   assert.equal(notes.length, 0);
 });
 
 test('a failed read leaves that account out and pushes exactly one note', async () => {
   const notes = [];
-  const teams = await assigneeTeamsFromGraph(
+  const { teamsByAccount: teams, failedAccountIds } = await assigneeTeamsFromGraph(
     ['a1', 'a2', 'a3'],
     notes,
     stubQuery({
@@ -56,13 +58,18 @@ test('a failed read leaves that account out and pushes exactly one note', async 
   assert.deepEqual(teams.get('a1'), ['Checkout']);
   assert.equal(teams.has('a2'), false);
   assert.equal(teams.has('a3'), false);
+  // Fix round 21: the caller must know exactly which accounts failed,
+  // so the panel can print "team unknown" only for those — not for a
+  // person whose read succeeded and found no team.
+  assert.deepEqual(failedAccountIds, ['a2', 'a3']);
   assert.equal(notes.length, 1);
   assert.match(notes[0], /could not read team membership for 2 people/i);
 });
 
 test('empty account list returns an empty map and no note', async () => {
   const notes = [];
-  const teams = await assigneeTeamsFromGraph([], notes, stubQuery({}));
+  const { teamsByAccount: teams, failedAccountIds } = await assigneeTeamsFromGraph([], notes, stubQuery({}));
   assert.equal(teams.size, 0);
+  assert.deepEqual(failedAccountIds, []);
   assert.equal(notes.length, 0);
 });

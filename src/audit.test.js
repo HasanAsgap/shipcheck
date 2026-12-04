@@ -115,6 +115,20 @@ test('auditSignature: same decision signs the same; any change re-signs', () => 
   );
 });
 
+// Fix round 21 (P0): the decision's creation time is part of the
+// signature, so two genuinely different decisions with identical
+// mode/decision/blockers sign differently — the second one's audit
+// comment must not be skipped as a "duplicate" of the first.
+test('auditSignature: a different createdAt re-signs; missing createdAt keeps the old shape', () => {
+  const a = auditSignature(base({ createdAt: 1796405220000 }));
+  assert.equal(auditSignature(base({ createdAt: 1796405220000 })), a);
+  assert.notEqual(auditSignature(base({ createdAt: 1796407140000 })), a);
+  assert.notEqual(auditSignature(base()), a);
+  // Backward compat: a record written before round 21 (no createdAt)
+  // signs exactly as before, so its marker still compares equal.
+  assert.equal(auditSignature(base()), 'SHIP-1|note|note|SHIP-5|');
+});
+
 test('postAuditComment: posts once, then skips the identical retry', async () => {
   const s = store();
   const calls = [];
@@ -201,7 +215,7 @@ test('buildPendingAudit: carries everything the trigger needs to rebuild the com
   assert.deepEqual(r.blockers, ['SHIP-5']);
   assert.equal(r.overrideReason, 'Hotfix for the checkout outage');
   assert.equal(r.createdAt, 1796380000000);
-  assert.equal(r.signature, auditSignature(base()));
+  assert.equal(r.signature, auditSignature({ ...base(), createdAt: 1796380000000 }));
   // The rebuilt comment from the record is identical to the original.
   const text = buildAuditComment(r).content.map((p) => p.content[0].text).join('\n');
   assert.match(text, /gate decision "note" \(mode note\)/);
@@ -403,6 +417,41 @@ test('flushPendingAudit: a second sequential flush is a no-op (round 17)', async
   assert.equal(lines.filter((l) => l.event === 'ship-audit-comment-posted').length, 1);
 });
 
+// Regression (fix round 21, P0): the exact live re-test scenario, 5 Dec
+// 2026 — SBOX-12, mode Note, blocker SBOX-25. Decision #1 (01:27 WIB,
+// score 37) posted its audit comment; decision #2 (01:59 WIB, score
+// 52) never landed within 5 min, because the dedupe signature did not
+// distinguish the two decisions. A second identical decision must post
+// its own comment; only a re-flush of the SAME decision dedupes.
+test('flushPendingAudit: a second identical decision posts its own comment (round 21)', async () => {
+  const s = store();
+  const posted = [];
+  const postFn = async (key, adf) => {
+    posted.push({ key, adf });
+    return { id: `c-${posted.length}` };
+  };
+  const { lines, log } = captureLog();
+  // Times are relative to now (the live incident was 01:27 vs 01:59
+  // WIB, 32 minutes apart); hard-coded wall-clock values would go
+  // stale against the 15-minute pending-record age limit.
+  const t0 = Date.now();
+  const first = buildPendingAudit({ ...base(), issueKey: 'SBOX-12', blockers: ['SBOX-25'], score: 37, createdAt: t0 });
+  await savePendingAudit(first, s);
+  assert.equal((await flushPendingAudit('SBOX-12', { store: s, postFn, log, sleep: async () => {} })).outcome, 'posted');
+  assert.equal(posted.length, 1);
+  const second = buildPendingAudit({ ...base(), issueKey: 'SBOX-12', blockers: ['SBOX-25'], score: 52, createdAt: t0 + 1000 });
+  assert.notEqual(second.signature, first.signature);
+  await savePendingAudit(second, s);
+  const r = await flushPendingAudit('SBOX-12', { store: s, postFn, log, sleep: async () => {} });
+  assert.equal(r.outcome, 'posted');
+  assert.equal(posted.length, 2);
+  // The second comment is the new decision's own (score 52), not a
+  // re-post of the first.
+  const secondText = posted[1].adf.content.map((p) => p.content[0].text).join('\n');
+  assert.match(secondText, /Score 52 \(Not ready\)/);
+  assert.equal(lines.filter((l) => l.event === 'ship-audit-comment-posted').length, 2);
+});
+
 test('flushPendingAudit: a rival post that lands first makes this comment delete itself (round 17)', async () => {
   const s = store();
   const deleted = [];
@@ -410,7 +459,12 @@ test('flushPendingAudit: a rival post that lands first makes this comment delete
   let calls = 0;
   const postFn = async () => { calls += 1; return { id: 'mine-1' }; };
   const { lines, log } = captureLog();
-  const sig = auditSignature({ issueKey: 'SHIP-1', mode: 'note', decision: 'note', blockers: ['SHIP-5'], approval: null });
+  // The rival posted the SAME decision (same createdAt → same
+  // signature) first; the verification re-read must see its marker.
+  // (Fix round 21: the signature carries createdAt, so the rival
+  // marker is built from this record's own createdAt.)
+  const record = buildPendingAudit({ ...base(), decision: 'note' });
+  const sig = auditSignature({ issueKey: 'SHIP-1', mode: 'note', decision: 'note', blockers: ['SHIP-5'], approval: null, createdAt: record.createdAt });
   // The dedupe check inside postAuditComment must see "not posted
   // yet"; the verification re-read must see the rival's marker.
   const origGet = s.get;
@@ -423,7 +477,7 @@ test('flushPendingAudit: a rival post that lands first makes this comment delete
     }
     return origGet(k);
   };
-  await savePendingAudit(buildPendingAudit({ ...base(), decision: 'note' }), s);
+  await savePendingAudit(record, s);
   const r = await flushPendingAudit('SHIP-1', { store: s, postFn, deleteFn, log, sleep: async () => {} });
   assert.equal(calls, 1);
   assert.equal(r.outcome, 'duplicate-removed');
@@ -437,7 +491,10 @@ test('flushPendingAudit: a failed self-delete keeps the comment and logs it (rou
   let calls = 0;
   const postFn = async () => { calls += 1; return { id: 'mine-2' }; };
   const { lines, log } = captureLog();
-  const sig = auditSignature({ issueKey: 'SHIP-1', mode: 'note', decision: 'note', blockers: ['SHIP-5'], approval: null });
+  // Same rival-post setup as the test above: the rival marker carries
+  // this record's createdAt, so its signature matches the record's.
+  const record = buildPendingAudit({ ...base(), decision: 'note' });
+  const sig = auditSignature({ issueKey: 'SHIP-1', mode: 'note', decision: 'note', blockers: ['SHIP-5'], approval: null, createdAt: record.createdAt });
   const origGet = s.get;
   let lastGets = 0;
   s.get = async (k) => {
@@ -448,7 +505,7 @@ test('flushPendingAudit: a failed self-delete keeps the comment and logs it (rou
     }
     return origGet(k);
   };
-  await savePendingAudit(buildPendingAudit({ ...base(), decision: 'note' }), s);
+  await savePendingAudit(record, s);
   const r = await flushPendingAudit('SHIP-1', { store: s, postFn, deleteFn, log, sleep: async () => {} });
   assert.equal(calls, 1);
   assert.equal(r.outcome, 'posted');
