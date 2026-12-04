@@ -44,6 +44,19 @@ export function compactReadiness(r) {
     topFindings: top,
     counts: r.readiness.counts,
     notes: r.readiness.notes,
+    // Self-verifying diagnostics (fix round 19c — the live -8 proof):
+    // which config actually applied (project-property vs kvs vs defaults)
+    // and whether each linked page's last-updated is KNOWN to the engine.
+    // A stale-runbook finding can only fire when the SLA is 1 AND the
+    // page age is known; when the proof failed live (5 Des 00:43 WIB,
+    // SBOX-33 stayed 95) this block is what tells us WHY — no Forge
+    // log access needed. Additive only; the score path is untouched.
+    diagnostics: {
+      configSource: r.config?.source || 'unknown',
+      configCustomized: r.config?.customized === true,
+      runbookSlaHours: typeof r.config?.runbookSlaHours === 'number' ? r.config.runbookSlaHours : null,
+      pages: (r.input?.pages || []).map((p) => ({ title: p.title || '', lastUpdatedKnown: !!p.lastUpdated })),
+    },
     // Who holds the open work (fix round 14, P1-8): [{ accountId,
     // displayName, openCount, teamNames }] — display only, never scored.
     people: Array.isArray(r.people) ? r.people : [],
