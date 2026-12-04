@@ -1,0 +1,213 @@
+{
+  "connected_at": "2026-12-04T11:19:24.752Z",
+  "issueKey": "SBOX-1",
+  "tools": [
+    "get-readiness",
+    "list-blockers",
+    "list-missing-context",
+    "simulate-what-if",
+    "get-release-readiness"
+  ],
+  "calls": {
+    "get-readiness": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"issueKey\":\"SBOX-1\",\"summary\":\"Checkout revamp\",\"status\":\"In Progress\",\"score\":89,\"band\":\"Ready\",\"gates\":[],\"source\":\"twg+jira\",\"identity\":\"user\",\"topFindings\":[\"medium: 3 of 10 child issues still open\",\"medium: 1 assignee overloaded (>8 open items)\"],\"counts\":{\"children\":10,\"openChildren\":3,\"openBlockers\":0,\"openPullRequests\":0,\"prsFromRemoteLinks\":0,\"prsUnknown\":false,\"linkedPages\":1},\"notes\":[\"No runbook page linked — runbook freshness unknown.\"],\"people\":[{\"accountId\":\"712020:57b019ab-cc40-4b02-9979-5e3844a8126a\",\"displayName\":\"Hasan Asgap\",\"openCount\":12,\"teamNames\":[]}]}"
+        }
+      ],
+      "structuredContent": {
+        "issueKey": "SBOX-1",
+        "summary": "Checkout revamp",
+        "status": "In Progress",
+        "score": 89,
+        "band": "Ready",
+        "gates": [],
+        "source": "twg+jira",
+        "identity": "user",
+        "topFindings": [
+          "medium: 3 of 10 child issues still open",
+          "medium: 1 assignee overloaded (>8 open items)"
+        ],
+        "counts": {
+          "children": 10,
+          "openChildren": 3,
+          "openBlockers": 0,
+          "openPullRequests": 0,
+          "prsFromRemoteLinks": 0,
+          "prsUnknown": false,
+          "linkedPages": 1
+        },
+        "notes": [
+          "No runbook page linked — runbook freshness unknown."
+        ],
+        "people": [
+          {
+            "accountId": "712020:57b019ab-cc40-4b02-9979-5e3844a8126a",
+            "displayName": "Hasan Asgap",
+            "openCount": 12,
+            "teamNames": []
+          }
+        ]
+      },
+      "isError": false
+    },
+    "list-blockers": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"issueKey\":\"SBOX-1\",\"score\":89,\"band\":\"Ready\",\"openBlockerCount\":0,\"blockers\":[],\"identity\":\"user\",\"notes\":[\"No runbook page linked — runbook freshness unknown.\"]}"
+        }
+      ],
+      "structuredContent": {
+        "issueKey": "SBOX-1",
+        "score": 89,
+        "band": "Ready",
+        "openBlockerCount": 0,
+        "blockers": [],
+        "identity": "user",
+        "notes": [
+          "No runbook page linked — runbook freshness unknown."
+        ]
+      },
+      "isError": false
+    },
+    "list-missing-context": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"issueKey\":\"SBOX-1\",\"score\":89,\"band\":\"Ready\",\"missing\":[{\"severity\":\"medium\",\"title\":\"3 of 10 child issues still open\",\"detail\":\"SBOX-11, SBOX-10, SBOX-9\",\"action\":\"Close, defer or split the remaining child issues.\",\"url\":\"https://aldyfitry67.atlassian.net/browse/SBOX-11\"},{\"severity\":\"medium\",\"title\":\"1 assignee overloaded (>8 open items)\",\"detail\":\"Hasan Asgap: 12 open\",\"action\":\"Rebalance work before the release.\",\"url\":\"https://aldyfitry67.atlassian.net/browse/SBOX-1\"}],\"linkedGoals\":[],\"identity\":\"user\",\"notes\":[\"No runbook page linked — runbook freshness unknown.\"]}"
+        }
+      ],
+      "structuredContent": {
+        "issueKey": "SBOX-1",
+        "score": 89,
+        "band": "Ready",
+        "missing": [
+          {
+            "severity": "medium",
+            "title": "3 of 10 child issues still open",
+            "detail": "SBOX-11, SBOX-10, SBOX-9",
+            "action": "Close, defer or split the remaining child issues.",
+            "url": "https://aldyfitry67.atlassian.net/browse/SBOX-11"
+          },
+          {
+            "severity": "medium",
+            "title": "1 assignee overloaded (>8 open items)",
+            "detail": "Hasan Asgap: 12 open",
+            "action": "Rebalance work before the release.",
+            "url": "https://aldyfitry67.atlassian.net/browse/SBOX-1"
+          }
+        ],
+        "linkedGoals": [],
+        "identity": "user",
+        "notes": [
+          "No runbook page linked — runbook freshness unknown."
+        ]
+      },
+      "isError": false
+    },
+    "simulate-what-if": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"issueKey\":\"SBOX-1\",\"summary\":\"Checkout revamp\",\"status\":\"In Progress\",\"source\":\"twg+jira\",\"identity\":\"user\",\"before\":{\"score\":89,\"band\":\"Ready\",\"gates\":[]},\"after\":{\"score\":89,\"band\":\"Ready\",\"gates\":[]},\"delta\":0,\"applied\":[]}"
+        }
+      ],
+      "structuredContent": {
+        "issueKey": "SBOX-1",
+        "summary": "Checkout revamp",
+        "status": "In Progress",
+        "source": "twg+jira",
+        "identity": "user",
+        "before": {
+          "score": 89,
+          "band": "Ready",
+          "gates": []
+        },
+        "after": {
+          "score": 89,
+          "band": "Ready",
+          "gates": []
+        },
+        "delta": 0,
+        "applied": []
+      },
+      "isError": false
+    },
+    "get-release-readiness": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"projectKey\":\"SHIP\",\"versions\":[{\"name\":\"Unreleased\",\"worstScore\":49,\"band\":\"Not ready\",\"openBlockers\":1,\"openChildren\":2,\"epics\":[\"SHIP-1\"]}],\"epics\":[{\"key\":\"SHIP-1\",\"summary\":\"Payment provider sandbox migration\",\"score\":49,\"band\":\"Not ready\",\"openBlockers\":1,\"openChildren\":2,\"versions\":[]}],\"identity\":\"user\",\"cached\":true,\"notes\":[\"A version is only as ready as its worst epic (worst score, worst band). Epics with no fixVersion land in \\\"Unreleased\\\".\"]}"
+        }
+      ],
+      "structuredContent": {
+        "projectKey": "SHIP",
+        "versions": [
+          {
+            "name": "Unreleased",
+            "worstScore": 49,
+            "band": "Not ready",
+            "openBlockers": 1,
+            "openChildren": 2,
+            "epics": [
+              "SHIP-1"
+            ]
+          }
+        ],
+        "epics": [
+          {
+            "key": "SHIP-1",
+            "summary": "Payment provider sandbox migration",
+            "score": 49,
+            "band": "Not ready",
+            "openBlockers": 1,
+            "openChildren": 2,
+            "versions": []
+          }
+        ],
+        "identity": "user",
+        "cached": true,
+        "notes": [
+          "A version is only as ready as its worst epic (worst score, worst band). Epics with no fixVersion land in \"Unreleased\"."
+        ]
+      },
+      "isError": false
+    },
+    "get-release-readiness-filtered": {
+      "version": "Unreleased",
+      "response": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"projectKey\":\"SHIP\",\"version\":\"Unreleased\",\"name\":\"Unreleased\",\"worstScore\":49,\"band\":\"Not ready\",\"openBlockers\":1,\"openChildren\":2,\"epics\":[{\"key\":\"SHIP-1\",\"summary\":\"Payment provider sandbox migration\",\"score\":49,\"band\":\"Not ready\",\"openBlockers\":1,\"openChildren\":2,\"versions\":[]}],\"identity\":\"user\",\"cached\":true}"
+          }
+        ],
+        "structuredContent": {
+          "projectKey": "SHIP",
+          "version": "Unreleased",
+          "name": "Unreleased",
+          "worstScore": 49,
+          "band": "Not ready",
+          "openBlockers": 1,
+          "openChildren": 2,
+          "epics": [
+            {
+              "key": "SHIP-1",
+              "summary": "Payment provider sandbox migration",
+              "score": 49,
+              "band": "Not ready",
+              "openBlockers": 1,
+              "openChildren": 2,
+              "versions": []
+            }
+          ],
+          "identity": "user",
+          "cached": true
+        },
+        "isError": false
+      }
+    }
+  }
+}

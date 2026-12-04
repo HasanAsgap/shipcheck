@@ -30,3 +30,14 @@ jobs:
           npm run build
       - name: Manifest validator
         run: npm run validate
+      - name: Docs numbers check
+        # Fix round 14, P0-1: README.md + docs/DEVPOST-FINAL.md must state
+        # the LIVE numbers (test count, deployed HEAD, latest deploy run)
+        # and must not still carry the just-superseded ones. The script
+        # re-runs `npm test` and reads the latest successful deploy run
+        # (id + deployed HEAD) from the GitHub API (gh is preinstalled on
+        # the runner, authed with GITHUB_TOKEN). It fails the build on
+        # stale numbers instead of letting a judge read them.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-docs-numbers.mjs

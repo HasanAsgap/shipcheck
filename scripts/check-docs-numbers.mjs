@@ -7,7 +7,14 @@
 //
 // What this checks (README.md + docs/DEVPOST-FINAL.md only — JUDGES.md is
 // an explicit history log and may keep old numbers):
-//   1. `npm test` passes and its total T appears as "T/T" in both docs.
+//   1. The test suite AT THE DEPLOYED HEAD passes and its total T appears
+//      as "T/T" in both docs. The count is measured by running `npm test`
+//      at the deployed commit — in place when the checkout already is that
+//      commit, otherwise in a throwaway git worktree (npm ci + npm test
+//      there, worktree removed afterwards). Measuring the current tree
+//      instead would be wrong: a merge that is not yet deployed (e.g.
+//      ronde 15, 185 tests, while v5.4.0 live is 161/161) must not make
+//      honest docs fail.
 //   2. The DEPLOYED state matches: the latest SUCCESSFUL deploy.yml run
 //      (GitHub API) supplies both the run id AND the head SHA it deployed.
 //      Both must appear in both docs. The docs describe the DEPLOYED app,
@@ -25,7 +32,8 @@
 // Needs: node, npm test to pass, `gh` authenticated (CI: GITHUB_TOKEN;
 // locally: the user's gh auth). Exits 1 with a concrete list on failure.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -33,10 +41,13 @@ const REPO = 'HasanAsgap/shipcheck';
 const APP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const DOCS = ['README.md', 'docs/DEVPOST-FINAL.md'];
 
-// Just-superseded values (round 13). When a later round bumps the numbers,
+// Just-superseded values (rounds 12-13, superseded by v5.4.0). When a later round bumps the numbers,
 // move the values this round replaced into these lists in the same PR.
 const PREVIOUS_TEST_COUNTS = [136, 142];
-const PREVIOUS_DEPLOY = { version: 'v5.2.0', head: '7136ffdd', run: '47244663357' };
+const PREVIOUS_DEPLOYS = [
+  { version: 'v5.2.0', head: '7136ffdd', run: '47244663357' },
+  { version: 'v5.3.0', head: '176a10ad', run: '47316018461' },
+];
 
 const failures = [];
 const notes = [];
@@ -67,25 +78,11 @@ function check(cond, message) {
   if (!cond) failures.push(message);
 }
 
-// 1. Tests: total + all passing.
-let testTotal;
-try {
-  const out = run('npm', ['test'], { stdio: ['ignore', 'pipe', 'pipe'] });
-  const m = out.match(/ℹ tests (\d+)\nℹ suites \d+\nℹ pass (\d+)\nℹ fail (\d+)/);
-  if (!m) throw new Error('could not parse `npm test` summary');
-  testTotal = Number(m[1]);
-  const passed = Number(m[2]);
-  const failed = Number(m[3]);
-  check(passed === testTotal && failed === 0, `npm test: ${passed}/${testTotal} passed, ${failed} failed — tests must be green before the docs can be checked`);
-  notes.push(`tests: ${passed}/${testTotal} passing`);
-} catch (e) {
-  failures.push(`could not run \`npm test\`: ${String(e.message).slice(0, 200)}`);
-}
-
-// 2+3. Latest SUCCESSFUL deploy.yml run: its id AND the head SHA it
+// 2. Latest SUCCESSFUL deploy.yml run: its id AND the head SHA it
 // deployed (that SHA is the deployed code — the "deploy package HEAD"
 // the docs must state). One API call, retried on slow networks.
 let head;
+let headFull;
 let deployRun;
 try {
   const runJson = runGhWithRetry([
@@ -96,12 +93,59 @@ try {
   if (!first) throw new Error('no successful deploy run found');
   const run = JSON.parse(first);
   deployRun = String(run.id);
-  head = String(run.head_sha || '').slice(0, 7);
+  headFull = String(run.head_sha || '');
+  head = headFull.slice(0, 7);
   if (!/^\d+$/.test(deployRun)) throw new Error('no successful deploy run found');
   if (!/^[0-9a-f]{7}$/.test(head)) throw new Error(`unexpected head sha: ${run.head_sha}`);
   notes.push(`latest successful deploy run: ${deployRun} (HEAD ${head})`);
 } catch (e) {
   failures.push(`could not read the latest deploy run via gh api: ${String(e.message).slice(0, 200)}`);
+}
+
+// 1. Tests AT THE DEPLOYED HEAD: total + all passing. The docs describe
+// the deployed app, so the count the docs must state is the deployed
+// tree's count — never the current working tree's count when the tree
+// has moved ahead of what is live.
+function parseTestSummary(out) {
+  const m = out.match(/ℹ tests (\d+)\nℹ suites \d+\nℹ pass (\d+)\nℹ fail (\d+)/);
+  if (!m) throw new Error('could not parse `npm test` summary');
+  return { total: Number(m[1]), passed: Number(m[2]), failed: Number(m[3]) };
+}
+
+function countTestsIn(dir, { install = false } = {}) {
+  if (install) run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+  const out = run('npm', ['test'], { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
+  return parseTestSummary(out);
+}
+
+let testTotal;
+try {
+  let localHead = null;
+  try { localHead = run('git', ['rev-parse', 'HEAD']); } catch { localHead = null; }
+  let result;
+  let source;
+  if (headFull && localHead && localHead === headFull) {
+    result = countTestsIn(APP_ROOT);
+    source = `checkout == deployed HEAD ${head}`;
+  } else if (headFull && localHead) {
+    const tmp = mkdtempSync(join(tmpdir(), 'shipcheck-deployed-'));
+    try {
+      run('git', ['fetch', 'origin', headFull, '--depth', '1']);
+      run('git', ['worktree', 'add', '--detach', tmp, headFull]);
+      result = countTestsIn(tmp, { install: true });
+      source = `deployed HEAD ${head} (throwaway worktree)`;
+    } finally {
+      try { run('git', ['worktree', 'remove', '--force', tmp]); } catch { try { rmSync(tmp, { recursive: true, force: true }); } catch {} }
+    }
+  } else {
+    result = countTestsIn(APP_ROOT);
+    source = 'working tree (no git HEAD available)';
+  }
+  testTotal = result.total;
+  check(result.passed === result.total && result.failed === 0, `npm test at deployed HEAD: ${result.passed}/${result.total} passed, ${result.failed} failed — tests must be green before the docs can be checked`);
+  notes.push(`tests: ${result.passed}/${result.total} passing (${source})`);
+} catch (e) {
+  failures.push(`could not run \`npm test\` at the deployed HEAD: ${String(e.message).slice(0, 200)}`);
 }
 
 // 4. Docs vs the live numbers + the superseded-values denylist.
@@ -119,9 +163,11 @@ for (const rel of DOCS) {
   if (deployRun) {
     check(text.includes(deployRun), `${rel}: no deploy run ${deployRun} — the deploy run in this doc is stale or missing`);
   }
-  check(!text.includes(PREVIOUS_DEPLOY.version), `${rel}: still says deployed ${PREVIOUS_DEPLOY.version} — superseded`);
-  check(!text.includes(PREVIOUS_DEPLOY.head), `${rel}: still says HEAD ${PREVIOUS_DEPLOY.head} — superseded by ${head || 'current main'}`);
-  check(!text.includes(PREVIOUS_DEPLOY.run), `${rel}: still says deploy run ${PREVIOUS_DEPLOY.run} — superseded by ${deployRun || 'latest successful run'}`);
+  for (const prev of PREVIOUS_DEPLOYS) {
+    check(!text.includes(prev.version), `${rel}: still says deployed ${prev.version} — superseded`);
+    check(!text.includes(prev.head), `${rel}: still says HEAD ${prev.head} — superseded by ${head || 'current main'}`);
+    check(!text.includes(prev.run), `${rel}: still says deploy run ${prev.run} — superseded by ${deployRun || 'latest successful run'}`);
+  }
 }
 
 for (const n of notes) console.log(`  ${n}`);
