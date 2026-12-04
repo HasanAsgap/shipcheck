@@ -148,7 +148,11 @@ modules:
     - key: request-reviewer-approval
       name: Request reviewer approval
       function: requestApprovalAction
-      actionVerb: POST
+      # actionVerb CREATE (not POST — POST is not a valid Forge actionVerb;
+      # allowed values are CREATE, UPDATE, DELETE, TRIGGER, GET. Deploy run
+      # 47425979931 failed `forge lint` on POST. CREATE because the tool
+      # creates a pending request record + a comment).
+      actionVerb: CREATE
       description: |
         Asks a second person to review a Jira work item: records a pending
         approval request and posts a comment naming the reviewer, the score
