@@ -122,10 +122,13 @@ export async function getReviewerEnabled(projectKey, store = kvs, opts = {}) {
 // reports the cross-install mirror write to the Jira project property
 // (`shipcheck-reviewer`, fix round 23): null when no putProperty was
 // passed (KVS-only, the pre-round-23 behavior), { ok: true, via } when
-// the mirror landed (via is 'user' | 'app', fix round 24), { ok: false, error } when it did not. A mirror
-// failure does NOT fail the save — the panel still works off KVS —
-// but it IS reported, so the settings page can warn that MCP/Rovo may
-// still see the old value until the admin saves again.
+// the mirror landed (via is 'user' | 'app', fix round 24), { ok: false,
+// error, identity, status } when it did not (fix round 25: identity is
+// which side failed — 'user' | 'app' — so the next save's warning says
+// whether the asUser 401 never fell back or the asApp fallback 401d).
+// A mirror failure does NOT fail the save — the panel still works off
+// KVS — but it IS reported, so the settings page can warn that MCP/Rovo
+// may still see the old value until the admin saves again.
 export async function saveReviewerEnabled(projectKey, enabled, store = kvs, opts = {}) {
   const key = String(projectKey || '').trim().toUpperCase();
   if (!key) return { ok: false, errors: ['Which project? Give me a key such as SHIP.'] };
@@ -147,7 +150,9 @@ export async function saveReviewerEnabled(projectKey, enabled, store = kvs, opts
         // ('user' | 'app') — the write path falls back to the app when
         // the user token cannot write; a putProperty that does not
         // report a via predates the fallback and is assumed 'user'.
-        mirror = m && m.ok ? { ok: true, via: m.via || 'user' } : { ok: false, error: String(m?.error || 'unknown error').slice(0, 120) };
+        // Fix round 25: on failure, also pass through WHICH identity
+        // failed + the status, so the warning can name it.
+        mirror = m && m.ok ? { ok: true, via: m.via || 'user' } : { ok: false, error: String(m?.error || 'unknown error').slice(0, 120), identity: m?.identity || null, status: m?.status || 0 };
       } catch (e) {
         mirror = { ok: false, error: String(e?.message || e).slice(0, 120) };
       }
