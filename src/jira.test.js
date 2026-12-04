@@ -117,3 +117,56 @@ test('assigneeLoadFallback: assignees without an account id are skipped', async 
   assert.equal(load.length, 3);
   assert.equal(notes.length, 0);
 });
+
+// --- fetchLinkedPages: Confluence version read (fix round 19d) -----------
+
+import { fetchLinkedPages } from './jira.js';
+
+const linkedIssue = {
+  key: 'SBOX-33',
+  fields: { issuelinks: [] },
+};
+const remoteLinks = (url) => ({
+  ok: true,
+  json: [{ object: { url, title: 'Runbook: checkout rollback (ShipCheck proof)' } }],
+});
+const PAGE_URL = 'https://aldyfitry67.atlassian.net/wiki/spaces/~x/pages/2129924/Runbook+checkout+rollback+ShipCheck+proof';
+
+test('fetchLinkedPages: requests the content WITHOUT ?expand=version and records lastUpdated (fix round 19d)', async () => {
+  let requested = null;
+  const notes = [];
+  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => remoteLinks(PAGE_URL),
+    confluenceGetFn: async (path) => {
+      requested = path;
+      return { ok: true, status: 200, json: { version: { when: '2026-12-04T16:41:51.334Z' } } };
+    },
+  });
+  assert.equal(requested, '/wiki/rest/api/content/2129924');
+  assert.equal(requested.includes('expand='), false);
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].lastUpdated, '2026-12-04T16:41:51.334Z');
+  assert.equal(pages[0].pageFetch, 'ok');
+  assert.equal(notes.length, 0);
+});
+
+test('fetchLinkedPages: a refused Confluence GET records http-<status>, never throws, link still counts', async () => {
+  const notes = [];
+  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => remoteLinks(PAGE_URL),
+    confluenceGetFn: async () => ({ ok: false, status: 403, json: null }),
+  });
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].lastUpdated, null);
+  assert.equal(pages[0].pageFetch, 'http-403');
+});
+
+test('fetchLinkedPages: an ok response without version records no-version', async () => {
+  const notes = [];
+  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => remoteLinks(PAGE_URL),
+    confluenceGetFn: async () => ({ ok: true, status: 200, json: { id: '2129924' } }),
+  });
+  assert.equal(pages[0].lastUpdated, null);
+  assert.equal(pages[0].pageFetch, 'no-version');
+});

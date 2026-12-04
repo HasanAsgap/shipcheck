@@ -437,12 +437,15 @@ function confluencePageIdFromUrl(url) {
   return m ? m[1] : null;
 }
 
-async function fetchLinkedPages(issue, notes, rc) {
+// Exported for unit tests (src/jira.test.js stubs the fetchers).
+export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
+  const jiraGetFn = typeof deps.jiraGetFn === 'function' ? deps.jiraGetFn : jiraGet;
+  const confluenceGetFn = typeof deps.confluenceGetFn === 'function' ? deps.confluenceGetFn : confluenceGet;
   const links = Array.isArray(issue.fields?.issuelinks) ? issue.fields.issuelinks : [];
   const pages = [];
   // Remote links (Confluence pages linked from the issue) via the remotelink API.
   try {
-    const res = await jiraGet(`/rest/api/3/issue/${encodeURIComponent(issue.key)}/remotelink`, rc);
+    const res = await jiraGetFn(`/rest/api/3/issue/${encodeURIComponent(issue.key)}/remotelink`, rc);
     if (res.ok) {
       const remote = res.json;
       for (const rl of Array.isArray(remote) ? remote : []) {
@@ -450,17 +453,31 @@ async function fetchLinkedPages(issue, notes, rc) {
         if (!/atlassian\.net\/wiki|confluence/i.test(url)) continue;
         const pageId = confluencePageIdFromUrl(url);
         let lastUpdated = null;
+        // Fix round 19d — WHY the live -8 proof failed (5 Des 00:43 WIB):
+        // the Confluence GET used `?expand=version`, but the app's scope
+        // `read:confluence-content.summary` is documented by Atlassian as
+        // "the content WITHOUT expansions" — the expansion is refused
+        // (401/403) and lastUpdated stayed null, so rule 10 silently
+        // skipped. `version` is already in the DEFAULT content
+        // representation (it is needed for updates), so no expansion is
+        // requested at all. `pageFetch` records the outcome per page so
+        // the MCP diagnostics show it instead of failing silently.
+        let pageFetch = 'skipped';
         if (pageId) {
           try {
-            const cr = await confluenceGet(`/wiki/rest/api/content/${pageId}?expand=version`, rc);
+            const cr = await confluenceGetFn(`/wiki/rest/api/content/${pageId}`, rc);
             if (cr.ok) {
               lastUpdated = cr.json.version?.when || null;
+              pageFetch = lastUpdated ? 'ok' : 'no-version';
+            } else {
+              pageFetch = `http-${cr.status || 0}`;
             }
           } catch {
             // Freshness unknown — the link itself still counts.
+            pageFetch = 'error';
           }
         }
-        pages.push({ id: pageId || url, title: rl.object?.title || 'Confluence page', url, lastUpdated });
+        pages.push({ id: pageId || url, title: rl.object?.title || 'Confluence page', url, lastUpdated, pageFetch });
       }
     }
   } catch (e) {

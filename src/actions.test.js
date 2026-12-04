@@ -107,8 +107,8 @@ test('compactReadiness diagnostics expose the applied config + page freshness (f
     input: {
       ...fakeR.input,
       pages: [
-        { id: '2129924', title: 'Runbook: checkout rollback (ShipCheck proof)', url: `${SITE}/x`, lastUpdated: '2026-12-04T16:41:51.334Z' },
-        { id: '999', title: 'Decision log', url: `${SITE}/y`, lastUpdated: null },
+        { id: '2129924', title: 'Runbook: checkout rollback (ShipCheck proof)', url: `${SITE}/x`, lastUpdated: '2026-12-04T16:41:51.334Z', pageFetch: 'ok' },
+        { id: '999', title: 'Decision log', url: `${SITE}/y`, lastUpdated: null, pageFetch: 'http-403' },
       ],
     },
   };
@@ -117,8 +117,8 @@ test('compactReadiness diagnostics expose the applied config + page freshness (f
     configCustomized: true,
     runbookSlaHours: 1,
     pages: [
-      { title: 'Runbook: checkout rollback (ShipCheck proof)', lastUpdatedKnown: true },
-      { title: 'Decision log', lastUpdatedKnown: false },
+      { title: 'Runbook: checkout rollback (ShipCheck proof)', lastUpdatedKnown: true, fetchStatus: 'ok' },
+      { title: 'Decision log', lastUpdatedKnown: false, fetchStatus: 'http-403' },
     ],
   });
   // Missing config/input degrade to unknown/null/[] — never throw.

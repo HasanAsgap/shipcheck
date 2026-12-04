@@ -377,6 +377,14 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
     const runbooks = pages.filter((p) => /runbook/i.test(p.title || ''));
     if (runbooks.length > 0) {
       const known = runbooks.filter((p) => p.lastUpdated);
+      // Fix round 19d: a linked runbook whose last-updated could not be
+      // read used to skip SILENTLY (no finding, no note) — that is how
+      // the live -8 proof failed without a trace (5 Des 00:43 WIB: the
+      // Confluence GET was refused, lastUpdated stayed null). Unknown is
+      // not stale (no deduction), but it must be VISIBLE.
+      if (known.length === 0) {
+        notes.push('Runbook page linked but its last-updated could not be read — freshness unknown.');
+      }
       if (known.length > 0) {
         const newest = known.reduce((a, b) => (new Date(a.lastUpdated) > new Date(b.lastUpdated) ? a : b));
         // Fix round 19: the SLA is in HOURS (staleRunbookHours), so a 1-hour

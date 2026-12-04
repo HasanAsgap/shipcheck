@@ -55,7 +55,7 @@ export function compactReadiness(r) {
       configSource: r.config?.source || 'unknown',
       configCustomized: r.config?.customized === true,
       runbookSlaHours: typeof r.config?.runbookSlaHours === 'number' ? r.config.runbookSlaHours : null,
-      pages: (r.input?.pages || []).map((p) => ({ title: p.title || '', lastUpdatedKnown: !!p.lastUpdated })),
+      pages: (r.input?.pages || []).map((p) => ({ title: p.title || '', lastUpdatedKnown: !!p.lastUpdated, fetchStatus: p.pageFetch || 'unknown' })),
     },
     // Who holds the open work (fix round 14, P1-8): [{ accountId,
     // displayName, openCount, teamNames }] — display only, never scored.
