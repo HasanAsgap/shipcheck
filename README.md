@@ -142,15 +142,15 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 ```bash
 export XDG_CONFIG_HOME=/tmp/forge-config   # VM workaround, see below
 npm install
-npm test          # 222 unit tests (incl. gate override reason, SEV incidents, runbook freshness, TWG people, Reviewer mode, auto audit comment, verdict-first async audit, audit-comment dedupe), scoring engine + URL helpers + KVS history + PR-read guardrail + drift trigger + ship-gate validator + risk cache + live SHIP-1 baseline + GitHub-API + Bitbucket-API PR read + MCP release roll-up + KVS key isolation + note gate mode
+npm test          # 267 unit tests (incl. gate override reason, SEV incidents, runbook freshness + configurable runbook SLA, TWG people + reviewer suggestions, Reviewer mode, auto audit comment, verdict-first async audit, audit-comment dedupe, property unwrap, Confluence v2 page read, Admin Setup Status), scoring engine + URL helpers + KVS history + PR-read guardrail + drift trigger + ship-gate validator + risk cache + live SHIP-1 baseline + GitHub-API + Bitbucket-API PR read + MCP release roll-up + KVS key isolation + note gate mode
 npm run validate  # manifest structure + cross-references + forge lint rules (function key ≤23, action description ≤255, skill documents every tool)
 cd static/shipcheck && npm install && npm run build   # frontend → static/shipcheck/build
 ```
 
-## Install / test on a real site — DEPLOYED, deploy package HEAD 73d19684 (4 Dec 2026)
+## Install / test on a real site — DEPLOYED, deploy package HEAD 4791d85 (5 Dec 2026)
 
-> **Status 4 Dec 2026:** deployed to production (deploy package HEAD
-> 73d19684, deploy run 47353623515, `forge lint` clean, deployed v6.3.0) and installed on
+> **Status 5 Dec 2026:** deployed to production (deploy package HEAD
+> 4791d85, deploy run 47395172627, `forge lint` clean, deployed v7.1.0) and installed on
 > Jira + Confluence at https://aldyfitry67.atlassian.net. Installation
 > link exists (see docs/DEVPOST-FINAL.md Field 11) and was re-verified
 > live 3 Dec 2026 (resolves to the Atlassian login page, not a 404).
@@ -158,18 +158,19 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 > linkedPages 1; PR #1 MERGED, read live from the GitHub API, never
 > deducted), what-if 49 → 64 (+15) by resolving SHIP-5, TrendPanel
 > 39 → 49 "improving" (KVS Score History alive). MCP live 5/5 tools,
-> source "twg+jira", identity "user" — fresh run 4 Dec 2026 in
-> `docs/evidence/mcp-live-output-SHIP-1-round18.json` (list-blockers
+> source "twg+jira", identity "user" — fresh run 5 Dec 2026 in
+> `docs/evidence/mcp-live-output-SHIP-1-round19.json` (list-blockers
 > returns the full contract with a real SHIP-5 deep link; the note now
 > reads "1 PR(s) read live from the GitHub API."; the new
 > get-release-readiness rolls SHIP up to "Unreleased" worstScore 49).
-> Unit tests 234/234,
-> manifest validator 0 errors, `forge lint` green in CI. Round 18: flush-on-read
-> + five-minute sweeper (block audit ≤60 s when read, ~5 min backstop) and
-> JQL exact counts as the only load source (TWG load path deleted). Demo video
-> v6 (~3:28) is Public on YouTube: https://youtu.be/td1A1yY7U_E
-> (see Field 10 in docs/DEVPOST-FINAL.md). v5 stays Public at
-> https://youtu.be/LVPi6N74Zko. Fix round 11: the validator
+> Unit tests 267/267,
+> manifest validator 0 errors, `forge lint` green in CI. Round 19: configurable
+> runbook SLA (1 hour – 90 days) with a LIVE −8 proof (SBOX-33 95 → 87 when its
+> runbook passed the 1-hour SLA) + Admin Setup Status card (6 checks) + Teamwork
+> Graph reviewer suggestions ("Who to ask"). Demo video
+> v7 (~2:23) is Public on YouTube: https://youtu.be/3HfhfdXQhaU
+> (see Field 10 in docs/DEVPOST-FINAL.md). v6 stays Public at
+> https://youtu.be/td1A1yY7U_E. Fix round 11: the validator
 > attachment is now explicit everywhere (install step 5 below,
 > docs/JUDGES.md §9, Field 7 step 1c) and the settings page shows the
 > validator's last-run status — the 4 Dec 2026 live transition test
@@ -344,13 +345,13 @@ when the read fails (`counts.prsUnknown`).
 
 ## Verified evidence (for the judge — everything below is a link, not a claim)
 
-- **Deployed build:** deploy package HEAD 73d19684, deploy run 47353623515 (GitHub Actions, 4 Dec 2026, `forge lint` clean, deployed v6.3.0) — https://github.com/HasanAsgap/shipcheck/actions/runs/47353623515. Unit tests 234/234 in CI: run 47353230918 (push main bdeb30f1) and run 47353603333 (push main 73d19684). Fresh-clone test NOT run this round (the clone hit a security notice — see the round-12 report); substitute: the deploy package was verified 108 of 108 entries byte-identical to the files it was built from (0 mismatch, `testzip` clean).
-- **Unit tests:** 234/234 pass — `src/scoring.test.js` (39, incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR deductions incl. GitHub-API, + 9 new: SEV incidents + runbook), `src/github.test.js` (6), `src/bitbucket.test.js` (5), `src/trigger.test.js` (8, incl. 3 new: pending-audit flush before re-score), `src/urls.test.js` (7), `src/config.test.js` (11), `src/graph.test.js` (4), `src/history.test.js` (7), `src/prs.test.js` (3), `src/actions.test.js` (9, incl. the 5 release-readiness cases added in round 12 + people passthrough), `src/validator.test.js` (32, incl. anti-leak + note mode + `evaluateGateRead` cases + override reason + 8 new: verdict-first, pending record, timing), `src/riskcache.test.js` (8), `src/gatemode.test.js` (17, incl. the 4 gate modes + last-run-marker cases + 5 new: override reason), `src/twg.test.js` (4 — load path deleted; TWG supplies teams/comments/goals, display only, never scored), `src/reviewer.test.js` (14, NEW — second-person approval), `src/audit.test.js` (30, incl. 8 new: claim-by-delete + claim fencing + post-verification self-delete, + 1 new: pending-registry registration), `src/versions.test.js` (5), `src/storage.test.js` (3, NEW in round 12 — KVS key isolation), `src/links.test.js` (4), `src/jira.test.js` (9, rewritten: jqlCount exact paging + assigneeLoadFallback exact count), `src/sweeper.test.js` (9, NEW — five-minute sweeper + pending registry). CI runs them on every push/PR: `.github/workflows/test.yml`.
+- **Deployed build:** deploy package HEAD 4791d85, deploy run 47395172627 (GitHub Actions, 5 Dec 2026, `forge lint` clean, deployed v7.1.0, 21/21 green) — https://github.com/HasanAsgap/shipcheck/actions/runs/47395172627. Unit tests 267/267 in CI: run 47394946531 (push main e773adf) and run 47395156317 (push main 4791d85) — both green on unit tests; the only red step was the docs-numbers check, fixed by the docs update that moved the numbers to this version. Fresh-clone test NOT run this round; substitute: the deploy package was verified 116 entries, 115 of 116 byte-identical to the files at main 4791d85 (0 mismatch on source/docs, `testzip` clean) — the 1 exception is the nested copy of the deploy package itself (the previous zip packaged inside the new one).
+- **Unit tests:** 267/267 pass — `src/scoring.test.js` (45, incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR deductions incl. GitHub-API, + 9 new: SEV incidents + runbook, + 6 new: runbook SLA 1h/1d + legacy fallback + invalid SLA + unknown-age note), `src/github.test.js` (6), `src/bitbucket.test.js` (5), `src/trigger.test.js` (8, incl. 3 new: pending-audit flush before re-score), `src/urls.test.js` (7), `src/config.test.js` (17, + 6 new: runbook SLA default/override/clamp/non-numeric/persist + property-wrapper P0), `src/graph.test.js` (4), `src/history.test.js` (7), `src/prs.test.js` (3), `src/actions.test.js` (10, incl. the 5 release-readiness cases added in round 12 + people passthrough, + 1 new: MCP diagnostics), `src/validator.test.js` (32, incl. anti-leak + note mode + `evaluateGateRead` cases + override reason + 8 new: verdict-first, pending record, timing), `src/riskcache.test.js` (8), `src/gatemode.test.js` (17, incl. the 4 gate modes + last-run-marker cases + 5 new: override reason), `src/twg.test.js` (4 — load path deleted; TWG supplies teams/comments/goals, display only, never scored), `src/reviewer.test.js` (18, second-person approval, + 4 new: TWG reviewer suggestions), `src/audit.test.js` (30, incl. 8 new: claim-by-delete + claim fencing + post-verification self-delete, + 1 new: pending-registry registration), `src/versions.test.js` (5), `src/storage.test.js` (3, NEW in round 12 — KVS key isolation), `src/links.test.js` (4), `src/jira.test.js` (13, jqlCount exact paging + assigneeLoadFallback exact count, + 4 new: Confluence v2 page read — createdAt/`when`/403/no-version), `src/sweeper.test.js` (9, NEW — five-minute sweeper + pending registry), `src/setup.test.js` (8, NEW in round 19 — Admin Setup Status checks), `src/props.test.js` (4, NEW in round 19 — project-property unwrap). CI runs them on every push/PR: `.github/workflows/test.yml`.
 - **PolicyConfig (per-project weights + bands, KVS):** `src/config.js` (+ `src/config.test.js`, 7 tests); the settings UI is the "Project scoring settings" card on the Release Dashboard (`static/shipcheck/src/App.jsx`).
 - **Panel frontend + dependency-graph SVG:** `static/shipcheck/src/App.jsx` (panel, gauge, WhatIfPanel, TrendPanel) + `src/graph.js` (`DependencyGraph`); see it live on SHIP-1 in the demo site — https://aldyfitry67.atlassian.net/browse/SHIP-1 (panel) and the Release Dashboard (`jira:projectPage`) on the SHIP project.
 - **Teamwork Graph + Jira data layer:** `src/twg.js` (curated GraphQL, paging, retry) + `src/jira.js` (Jira/Confluence/dev-status reads; `collectReadiness` logs `readiness-computed`).
 - **Drift trigger:** `src/trigger.js` (+ `src/trigger.test.js`); the manifest `trigger` module subscribes to `avi:jira:updated:issue` + `avi:jira:commented:issue` + `avi:jira:assigned:issue` + `avi:jira:created/deleted:issuelink` — verification steps in `docs/JUDGES.md`.
-- **Live MCP evidence:** `docs/evidence/mcp-live-output-SHIP-1-round18.json` (5/5 tools, SHIP-1 49, identity "user", what-if 49 → 64, source "twg+jira", roll-up "Unreleased" worstScore 49, run 4 Dec 2026) + the real-assumption what-if run `docs/evidence/mcp-whatif-SHIP-5-round18.json` (resolve SHIP-5: 49 → 64, +15, gate cleared) + the fail-open simulation `docs/evidence/fail-open-simulation-round12.json` (labelled SIMULATION, 6/6 cases pass). Older files are the 49 state and the 39 pre-link state, kept for history. See `docs/evidence/README.md` for the era note.
+- **Live MCP evidence:** `docs/evidence/mcp-live-output-SHIP-1-round19.json` (5/5 tools, SHIP-1 49, identity "user", what-if 49 → 64, source "twg+jira", roll-up "Unreleased" worstScore 49, run 5 Dec 2026, post-deploy v7.1.0) + the real-assumption what-if run `docs/evidence/mcp-whatif-SHIP-5-round19.json` (resolve SHIP-5: 49 → 64, +15, gate cleared) + the live stale-runbook proof `docs/evidence/mcp-runbook-proof-round19.json` (SBOX-33 95 → 87, −8, SLA 1 hour, v7.1.0) + the fail-open simulation `docs/evidence/fail-open-simulation-round12.json` (labelled SIMULATION, 6/6 cases pass). Older files are the 49 state and the 39 pre-link state, kept for history. See `docs/evidence/README.md` for the era note.
 - **Judge instructions:** `docs/JUDGES.md` — install on a clean site, seed data, expected numbers, trigger + PR verification steps, and the §8 audit map (every file the judge should read).
 
 ## Known platform limits (read before judging the zeros)
