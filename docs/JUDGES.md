@@ -8,11 +8,13 @@ for the panel or MCP (Rovo chat needs a paid plan).
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** deploy package HEAD fc89a153,
-  deploy run 47231108289 (4 Dec 2026, 21/21 steps green) —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47231108289 — unit
-  tests 120/120 in CI (run 47230983497) and 120/120 in a fresh clone of
-  main HEAD fc89a153.
+- **Deployed build:** deploy package HEAD bcccf500,
+  deploy run 47235688446 (4 Dec 2026, 21/21 steps green) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/47235688446 — unit
+  tests 123/123 in CI (runs 47235459737 + 47235664212). Fresh-clone test
+  NOT run in round 11 (the clone hit a security notice; substitute: the
+  deploy package was verified 76/76 files byte-identical to main HEAD
+  blobs via the GitHub tree API).
 - **App ID:** cc9d2c11-d724-4221-b7a9-6d7ff4a09686 — the only app id in this
   repo. It is the id in manifest.yml (`app.id`), in the installation link
   path (Field 11), and in the MCP endpoint
@@ -326,6 +328,15 @@ Core (read in this order):
   covered by the unit tests, not by this single-row live run).
 
 Proof (all live, all dated):
+- `docs/evidence/mcp-live-output-SHIP-1-round11.json` — fresh MCP run,
+  4 Dec 2026 (round 11, post-deploy run 47235688446): SHIP-1 49 Not
+  ready, identity "user", list-blockers full contract, what-if fixture
+  delta 0 (as expected).
+- `docs/evidence/mcp-whatif-SHIP-5-round11.json` — the same session's
+  REAL what-if (resolve SHIP-5): 49 → 64 (+15), gate cleared, identity
+  "user". Run with a round-11 copy of `mcp-client/whatif-ship5.mjs`
+  (the shared client hardcodes the SHIP-40/pr-9 fixture; the copy
+  only changes the output filename, so the round-9 file is untouched).
 - `docs/evidence/mcp-live-output-SHIP-1-round10.json` — fresh MCP run,
   4 Dec 2026 (round 10): SHIP-1 49 Not ready, identity "user",
   list-blockers full contract, what-if fixture delta 0 (as expected).
@@ -368,6 +379,32 @@ The manifest registers a `jira:workflowValidator` module
 ship gate at the transition itself: in **block** mode it refuses the move
 to Done while a Highest/Critical blocker is open. Default mode is
 **warn** (never blocks).
+
+**ATTACH THE VALIDATOR FIRST — declaring it is not enough (fix round
+11, the 4 Dec 2026 live-test finding):** declaring
+`jira:workflowValidator` in the manifest only REGISTERS the validator
+in Jira. A project admin must still ADD it to a workflow transition
+before Jira ever invokes it — Atlassian's own workflow-validator
+tutorial ("Add the app to your workflow"): open Advanced workflow
+configuration, add a validator, select the one matching the manifest
+`name`, publish the workflow updates. Exact steps for a
+company-managed project: Project settings > Workflows > open the
+workflow the project uses > Edit > select the transition to Done >
+Validators > Add validator > "ShipCheck ship gate" > Add > Publish.
+(Team-managed: Project settings > Issue types > select the issue type >
+Edit workflow > the Done transition > add the validator.) Until this is
+done, the validator NEVER RUNS: no mode setting matters, no decision
+is logged, and nothing fails open — there is simply no gate. The 4 Dec
+2026 live test proved it on the demo site: block mode saved, a fresh
+epic (SHIP-6) + Highest blocker (SHIP-7) linked "is blocked by", and
+SHIP-6 still sailed to Done with ZERO `ship-gate-decision` log lines.
+The function was never called. Every invocation now records a last-run
+marker in KVS (`gate-last-run:<PROJECT>`, src/gatemode.js), and the
+settings page shows it — "Validator last ran …" or "has never run on
+this project yet" — so an admin can tell "not attached" apart from
+"broken" without reading logs. The app itself cannot detect attachment
+(the workflow APIs need a Jira admin's permission, which the app's
+scopes do not include); the last-run marker is the detection.
 
 **Setting the mode — no curl needed anymore (fix round 9):** a project
 admin opens Project settings > ShipCheck in Jira
@@ -413,12 +450,22 @@ and the validator logs `ship-gate-fail-open`.
 **Steps (on your own clean site, company-managed project; team-managed
 also supported):**
 
+0. ATTACH the validator to the Done transition first (see the block
+   above): Project settings > Workflows > edit the workflow > select
+   the transition to Done > Validators > add "ShipCheck ship gate" >
+   Publish. Skip this and every step below passes vacuously — the gate
+   never runs. (If the workflow is shared with other projects, copy it
+   for this project first, or accept that the gate applies to all of
+   them.)
 1. Install the app and seed the demo project (§3). (Opening SHIP-1 in
    the panel once still records SHIP-5 in the risk cache — but it is
    no longer required: step 3b works on a never-opened epic too.)
 2. Default mode is warn: move SHIP-1 to Done — the transition goes
    through. In the Forge logs look for `ship-gate-decision` with
    `decision: "warn"` (or `"allow"` if no critical blocker is open).
+   The settings page now also shows "Validator last ran …" — if it
+   still says "has never run", the validator is not attached: go back
+   to step 0.
 3. Set block mode — either way:
    a. On the settings page: Project settings > ShipCheck > Block >
       Save gate mode (project admin only; a non-admin gets "Only a
@@ -449,7 +496,19 @@ priority is not readable from the link response is not treated as
 critical (fail-open for that key); a blocker linked AFTER the transition
 already passed is not caught until the next transition; the cache is
 per-project storage, never shared across projects. The validator never
-writes to Jira.
+writes to Jira. It also cannot detect whether it is attached to a
+workflow at all (the workflow APIs need a Jira admin's permission,
+which the app's scopes do not include) — the last-run marker on the
+settings page is the only attachment signal.
+
+**Two different "the gate did not block" — do not confuse them:**
+(a) NOT ATTACHED: the validator never runs, no decision is logged, no
+fail-open entry appears, and the mode setting is irrelevant. The
+4 Dec 2026 demo-site test was this case. (b) ATTACHED BUT THE READ
+FAILED: the validator runs, lets the ship through, and logs
+`ship-gate-fail-open` — that is the designed fail-open, and it IS
+logged. "The gate always fails open" describes (b) only; it never
+describes (a).
 
 **Demo-site live test (parent, browser — the one step this build
 session cannot do):** the steps above are written for the judge's own
@@ -457,30 +516,50 @@ clean site. On the demo site they need a project admin in a browser:
 no Jira API token exists in this session, and the saved MCP OAuth token
 is rejected by Jira REST with 401 (verified 4 Dec 2026), so there is no
 API path to a transition. Exact procedure, with restore:
+0. ATTACH the validator first (this is the step the 4 Dec 2026 attempt
+   was missing): Project settings > Workflows > open the workflow the
+   SHIP project uses > Edit > select the transition to Done >
+   Validators > add "ShipCheck ship gate" > Publish. The project admin
+   role is already fixed (aldyfitry67@gmail.com was added to
+   Administrators on SHIP on 4 Dec 2026), so the settings-page save
+   works — only the workflow attach is still open.
 1. Open Project settings > ShipCheck on the SHIP project, set mode
-   Block, Save (project admin only).
+   Block, Save (project admin only). The page shows the validator's
+   last-run status once it has run.
 2. Create a fresh test epic (e.g. "Validator test epic") + a fresh
    Highest bug (e.g. "Validator test blocker"), link the bug to the
    epic as "is blocked by".
 3. Try to move the test epic to Done — expect REFUSED, the error naming
    the blocker key; the Forge log carries `ship-gate-decision` with
    `decision: "block"` and `"discovered": ["<BLOCKER-KEY>"]` (live
-   discovery, step 3b above).
+   discovery, step 3b above). The settings page should now show
+   "Validator last ran …" for SHIP.
 4. Set the mode back to warn on the settings page; the transition goes
    through.
 5. RESTORE the demo baseline: delete both test issues and confirm the
    mode is warn — the live dashboard must show SHIP-1 only, score 49.
    Do NOT move SHIP-1 itself to Done: the video and all evidence quote
    SHIP-1 at 49 Backlog.
+   NOTE — the 4 Dec 2026 attempt ran steps 1–5 WITHOUT step 0 and the
+   transition sailed to Done with zero log lines. That is the evidence
+   the validator was never attached; it is not evidence the validator
+   logic is broken. The re-test is only meaningful WITH step 0 done.
 
 **Live-test status (honest):** the validator's decision core is covered
-by unit tests (120/120, including the live-discovery cases in
-`src/validator.test.js`, the mode-storage cases in
+by unit tests (123/123, including the live-discovery cases in
+`src/validator.test.js`, the mode-storage and last-run cases in
 `src/gatemode.test.js`, and the Bitbucket PR-read cases in
 `src/bitbucket.test.js`), and `forge lint` is green in CI — but a REAL
-Jira transition test has NOT been run for this build: it needs a Jira
-API token and a project admin on the demo site, which this build
-session does not have. The steps above are written so the judge can run
-them in minutes on their own site; nothing here is claimed as
-live-tested. The demo-site procedure just above is the remaining step
-for the parent (browser).
+Jira transition test has NOT yet PASSED for this build. A real
+transition test WAS run on 4 Dec 2026 (07:00–07:15 WIB, browser,
+block mode, SHIP-6 + Highest blocker SHIP-7) and it FAILED TO BLOCK —
+because the validator was never attached to any workflow transition
+(zero `ship-gate-decision` log lines; the function was never invoked).
+That failure is what fix round 11 diagnoses here: the decision logic
+is unchanged; what changed is the attachment requirement made explicit
+everywhere (this section, the settings page, README, Field 7) plus the
+last-run marker that proves attachment. The re-test (demo-site
+procedure above, WITH step 0) is still open for the parent (browser),
+and nothing here is claimed as live-tested until it passes. The steps
+above are written so the judge can run them in minutes on their own
+site.

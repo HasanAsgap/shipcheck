@@ -5,7 +5,24 @@ the demo site (aldyfitry67.atlassian.net). They are committed here because
 a claim without a file is not evidence: the strongest MCP-proof bar in
 this lane (SpendCheck's "29 Nov proof") has no file in its repo at all.
 
-## Current run — era-49 (4 Dec 2026, round 10)
+## Current run — era-49 (4 Dec 2026, round 11, post-deploy run 47235688446)
+
+- `mcp-live-output-SHIP-1-round11.json` — structured output of all four
+  tools on live SHIP-1: get-readiness 49 Not ready (source "twg+jira",
+  identity "user", gate critical-blocker SHIP-5, prsUnknown false,
+  linkedPages 1, prsFromRemoteLinks 0), list-blockers (1 blocker, full
+  contract: key/summary/status/priority/real URL), list-missing-context
+  (3 items, all with real URLs), simulate-what-if with the shared
+  client's fixture (SHIP-40/pr-9: delta 0, as expected). The access
+  token was obtained via an OAuth refresh_token grant with the SAME DCR
+  client — no new registration, no browser consent needed.
+- `mcp-whatif-SHIP-5-round11.json` — the REAL what-if from the same
+  session (run with a round-11 copy of `mcp-client/whatif-ship5.mjs`,
+  because the shared client hardcodes the fixture; the copy only
+  changes the output filename): resolve SHIP-5 → 49 → 64 (+15), gate
+  cleared, identity "user".
+
+## Previous run — era-49 (4 Dec 2026, round 10)
 
 - `mcp-live-output-SHIP-1-round10.json` — structured output of all four
   tools on live SHIP-1: get-readiness 49 Not ready (source "twg+jira",
