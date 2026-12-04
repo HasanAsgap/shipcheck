@@ -5,7 +5,39 @@ the demo site (aldyfitry67.atlassian.net). They are committed here because
 a claim without a file is not evidence: the strongest MCP-proof bar in
 this lane (SpendCheck's "29 Nov proof") has no file in its repo at all.
 
-## Current run — era-49 (4 Dec 2026, round 11, post-deploy run 47235688446)
+## Current run — era-49 (4 Dec 2026, round 12, post-deploy run 47244663357)
+
+- `mcp-live-output-SHIP-1-round12.json` — structured output of all five
+  tools on live SHIP-1: get-readiness 49 Not ready (source "twg+jira",
+  identity "user", gate critical-blocker SHIP-5, prsUnknown false,
+  linkedPages 1, prsFromRemoteLinks 0), list-blockers (1 blocker, full
+  contract: key/summary/status/priority/real URL), list-missing-context
+  (3 items, all with real URLs), simulate-what-if with the shared
+  client's fixture (SHIP-40/pr-9: delta 0, as expected), and the NEW
+  get-release-readiness roll-up (one group "Unreleased", worstScore 49,
+  band Not ready, epics ["SHIP-1"]) plus the filtered call for version
+  "Unreleased". The access token was obtained via an OAuth refresh_token
+  grant with the SAME DCR client — no new registration, no browser
+  consent needed (see `mcp-client/refresh-token.mjs`).
+- `mcp-whatif-SHIP-5-round12.json` — the REAL what-if from the same
+  session (run with a round-12 copy of `mcp-client/whatif-ship5.mjs`,
+  because the shared client hardcodes the fixture; the copy only
+  changes the output filename): resolve SHIP-5 → 49 → 64 (+15), gate
+  cleared, identity "user".
+- `fail-open-simulation-round12.json` — SIMULATION, not live Forge (the
+  handler runs only inside Forge): the validator's fail-open paths run
+  with the real pure functions (`decideShipGate`, `evaluateGateRead`)
+  and stubbed Forge I/O — live read fails → allow + `ship-gate-fail-open`
+  log; pipeline throws → allow + log; stale cache → allow; control case
+  still blocks; block error carries the key only, never the cached
+  summary (anti-leak). All 6 cases pass (see
+  `scripts/simulate-fail-open.mjs`).
+
+This closes the round-10 honest limit: the MCP tools now expose
+fixVersions via `get-release-readiness` (the roll-up above), so the
+multi-release grouping is no longer unit-tests-only.
+
+## Previous run — era-49 (4 Dec 2026, round 11, post-deploy run 47235688446)
 
 - `mcp-live-output-SHIP-1-round11.json` — structured output of all four
   tools on live SHIP-1: get-readiness 49 Not ready (source "twg+jira",

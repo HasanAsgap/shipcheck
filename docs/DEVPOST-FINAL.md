@@ -1,8 +1,8 @@
 # ShipCheck — Devpost submission FINAL (Codegeist 2026)
 
 > Status 4 Dec 2026: numbers and examples synced to the LIVE baseline
-> (SHIP-1, score 49, what-if 49 → 64) and deploy package HEAD bcccf500
-> (deploy run 47235688446, 21/21 steps green; unit tests 123/123).
+> (SHIP-1, score 49, what-if 49 → 64) and deploy package HEAD 7136ffdd
+> (deploy run 47244663357, `forge lint` clean, deployed v5.2.0; unit tests 136/136).
 > The older `DEVPOST-DRAFT.md` is superseded — the bonus claimed is
 > Atlassian MCP, not Teamwork Graph.
 > Deadline confirmed from the official rules: the Submission Period
@@ -41,7 +41,7 @@ One submission can win at most one Grand Prize + one Bonus Prize
 (official rules §8). The TWG bonus is NOT claimed — the Teamwork Graph
 integration stays in the app and is described in the architecture, but the
 bonus slot is used for MCP, where ShipCheck exposes 100% of its scoring
-engine (4 tools) and the competitor pool is narrower.
+engine (5 tools) and the competitor pool is narrower.
 
 ## Field 5 — Description
 
@@ -52,12 +52,12 @@ Release go/no-go meetings run on gut feel because the context is scattered: bloc
 
 Hard gates guard the verdict: one open critical blocker forces NO-GO whatever the score, and any open blocker caps the band at At risk — the score is evidence, the gate is the decision. A what-if simulator answers "what would the score be if we fixed X" with the same engine (live, SHIP-1: 49 → 64 if the Highest blocker SHIP-5 is resolved).
 
-Release decisions shouldn't rely on LLM guesswork — and they shouldn't cost per call either. The score is a transparent, unit-tested formula (start at 100, deduct per risk, every deduction capped), computed from Jira, Confluence, and Atlassian's Teamwork Graph — pull requests are read live from the GitHub and Bitbucket APIs, with a graceful fallback to the Jira REST API so the panel still renders when Teamwork Graph is unavailable. It costs $0 in LLM calls: no model is invoked anywhere in the scoring path, so the score never changes between checks and judging never burns a developer's AI budget. Every read runs as the person asking (asUser first), so the score never leaks work the viewer is not allowed to see; settings changes need a project admin. A project dashboard ranks every epic by score. A Rovo agent answers "is this epic ready to ship?" in chat, and the same four tools are exposed over MCP (rovo:mcp) so external agents and IDEs can ask the same question: get-readiness, list-blockers, list-missing-context, simulate-what-if. A workflow validator can stop the move to Done while a critical blocker is open (warn by default, block on request, always fails open).
+Release decisions shouldn't rely on LLM guesswork — and they shouldn't cost per call either. The score is a transparent, unit-tested formula (start at 100, deduct per risk, every deduction capped), computed from Jira, Confluence, and Atlassian's Teamwork Graph — pull requests are read live from the GitHub and Bitbucket APIs, with a graceful fallback to the Jira REST API so the panel still renders when Teamwork Graph is unavailable. It costs $0 in LLM calls: no model is invoked anywhere in the scoring path, so the score never changes between checks and judging never burns a developer's AI budget. Every read runs as the person asking (asUser first), so the score never leaks work the viewer is not allowed to see; settings changes need a project admin. A project dashboard ranks every epic by score. A Rovo agent answers "is this epic ready to ship?" in chat, and the same five tools are exposed over MCP (rovo:mcp) so external agents and IDEs can ask the same question: get-readiness, list-blockers, list-missing-context, simulate-what-if, get-release-readiness. A workflow validator can stop the move to Done while a critical blocker is open (warn by default, note/block on request, always fails open).
 
 The panel also keeps a score history per epic (trend over releases) and an interactive what-if preview, so the team sees whether readiness is improving and exactly which fix moves the number. The history is recorded on every check and on every issue update or comment (drift trigger); the panel shows a dependency graph of the epic, its blockers and its children; and each project can tune the deduction weights and score bands on the Release Dashboard — the panel, Rovo, MCP and what-if all score with the same configuration.
 
 How it scores against the judging rubric — one line of evidence per criterion:
-- Technological Implementation (20%): 120 unit tests; one deterministic engine shared by panel + Rovo + MCP + what-if; hard gates + ship-gate workflowValidator (warn/block, fail-open); KVS history + drift trigger; Teamwork Graph reads with a Jira-only fallback; PRs read live from the GitHub API (optional read-only PAT, 5,000/hour) and the Bitbucket API (public repos, no auth); unreadable PRs fall back to remote links (state UNVERIFIED, never deducted); reads run as the viewer, settings changes need a project admin.
+- Technological Implementation (20%): 136 unit tests; one deterministic engine shared by panel + Rovo + MCP + what-if; hard gates + ship-gate workflowValidator (warn/note/block, fail-open); KVS history + drift trigger; Teamwork Graph reads with a Jira-only fallback; PRs read live from the GitHub API (optional read-only PAT, 5,000/hour) and the Bitbucket API (public repos, no auth); unreadable PRs fall back to remote links (state UNVERIFIED, never deducted); reads run as the viewer, settings changes need a project admin.
 - Design (20%): one question per surface — gauge + NO-GO banner + checklist with a next action per finding; dependency-graph SVG; dashboard ranked lowest-first; project scoring settings.
 - Potential Impact (20%): replaces gut feel in every release go/no-go meeting with auditable evidence; the what-if names exactly which fix moves the number (SHIP-1: 49 → 64 by resolving SHIP-5).
 - Innovation / Idea (20%): gates, not vibes — the score is evidence, the gate is the decision; per-project PolicyConfig instead of hardcoded weights; the same engine answers in Jira, in Rovo chat, and over MCP; $0 LLM cost.
@@ -78,7 +78,7 @@ Known limits, stated plainly: the Jira dev-status read for pull requests returns
 Built on Atlassian Forge (manifest.yml, Custom UI, Node.js 24 runtime).
 Integrates with Jira (jira:issuePanel, jira:projectPage), Confluence
 (decision pages), Teamwork Graph (curated GraphQL reads: issues, statuses, comments, users,
-pages, projects, teams, goals) and Rovo (rovo:agent + 4 rovo:action
+pages, projects, teams, goals) and Rovo (rovo:agent + 5 rovo:action
 functions + rovo:skill, exposed again via rovo:mcp). Pull requests are read
 live from the GitHub API (src/github.js) and the Bitbucket API
 (src/bitbucket.js) via the remote link on the issue —
@@ -136,7 +136,10 @@ PATH A — Jira panel (works on any Jira site, no paid plan needed):
    select the transition to Done > Validators > add "ShipCheck ship gate"
    > Publish. The 4 Dec 2026 live test proved a declared-but-unattached
    validator never fires (block mode, epic + Highest blocker, still
-   sailed to Done, zero log lines). The settings page (Project settings
+   sailed to Done, zero log lines) — and the re-test WITH the validator
+   attached PASSED the same day (epic SHIP-8 + Highest blocker SHIP-9
+   refused, Forge log decision "block", invocation 9c8fa707; restore
+   confirmed, SHIP-1 never moved). The settings page (Project settings
    > ShipCheck) shows "Validator last ran …" once it has run, or "has
    never run on this project yet" while it is still unattached. Full
    steps + the two failure modes: docs/JUDGES.md §9.
@@ -164,7 +167,7 @@ PATH B — MCP (for the Best app with Atlassian MCP bonus):
 
 0. Enable external MCP exposure for ShipCheck on the site (a site admin
    does this once per installation): Atlassian Administration → Apps →
-   Sites → [site] → Connected apps → ShipCheck → enable the four tools.
+   Sites → [site] → Connected apps → ShipCheck → enable the five tools.
    External exposure is OFF by default — without this step an external
    client cannot connect (Rovo Studio can use the same tools without it).
 1. On a site with Rovo/MCP enabled, connect an MCP client (MCP Inspector,
@@ -221,11 +224,18 @@ Tools (all GET, read-only, no writes):
   the same engine on assumed fixes and returns the score and band before
   and after, the delta, and the assumptions applied. Nothing is written;
   the simulation is computed, not guessed.
+- get-release-readiness { projectKey, version? } — the release roll-up:
+  every fixVersion with its worst epic score and band (a release is only
+  as ready as its least-ready epic), plus the scored epics. Pass a
+  version name to score one release alone; an unknown version errors
+  and lists the known names. Verified live 4 Dec 2026: SHIP rolls up to
+  one group "Unreleased", worstScore 49, band Not ready, epics
+  ["SHIP-1"].
 
 Example — get-readiness {"issueKey": "SHIP-1"} returns (exact output,
 verified LIVE 4 Dec 2026 via MCP client against the demo site
 aldyfitry67.atlassian.net — full output in
-docs/evidence/mcp-live-output-SHIP-1-round11.json):
+docs/evidence/mcp-live-output-SHIP-1-round12.json):
 {
   "issueKey": "SHIP-1",
   "summary": "Payment provider sandbox migration",
@@ -350,12 +360,12 @@ the terminal clip).
   a full install can only be tested in a browser with a logged-in account):
   https://developer.atlassian.com/console/install/cc9d2c11-d724-4221-b7a9-6d7ff4a09686?signature=AYABeNeizvNcIAvIwTVD7tmsFXMAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucB8OwMalr%2F2HUuFX7rRsZ3dwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDLLbCjgr97r9t%2Fp3LgIBEIA7sG%2BiYgVLezvH%2F0BKZct5ilcPARXwH1oSdZMYMtahUGkLhUMM3j2AI8TQjRItvWplPC8tjODZnpSOSMsAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgH7IgIfmXL6tG7oSDGCDYCNAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQM%2BsUnXzQXKG3qNgUUAgEQgDsrGR7Pe3So%2ByTupI88qP2cLHlvnU6%2FCtgdQTVJDO4%2Fc%2FAx0RmMZ83sUtNdYmLULDBPnzf1p%2B6zGKJBgwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAZiEsZY1qHvkclMM%2FrhgF1MAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzgTvbO4Yjgq64MfdwCARCAO0hwGh%2F2jcdvHwc0KTu%2BCFPAg8Frd9Mh6gAHHreG6RQL1naiYQ6VZ3cOj5VTap5gJEeLAW0y0JdrXBn6AgAAAAAMAAAQAAAAAAAAAAAAAAAAADIWHLtr9%2F3borbF9dbRDev%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADILUcmtlrtsB3CrkivKU6Sbm%2B1I9ZjBp5yXDRbZXmyNi%2BLWrIo0VEeiogEwzdFTzobdG2y6XKRpT4sxlzkkfWhaJZ0%3D&product=jira
 - App ID: cc9d2c11-d724-4221-b7a9-6d7ff4a09686. Deployed to production
-  (deploy package HEAD bcccf500, 4 Dec 2026, deploy run 47235688446,
-  21/21 steps green; tests 123/123, validator manifest 0 error) +
+  (deploy package HEAD 7136ffdd, 4 Dec 2026, deploy run 47244663357,
+  `forge lint` clean, deployed v5.2.0; tests 136/136, validator manifest 0 error) +
   installed on Jira and Confluence at
   aldyfitry67.atlassian.net (Jira installation ID
   0a05adf4-55bb-441c-b2f2-39a82475db77).
-  Code HEAD bcccf500 (main, 4 Dec 2026; deploy run 47235688446 succeeded).
+  Code HEAD 7136ffdd (main, 4 Dec 2026; deploy run 47244663357 succeeded).
   App ID reconciliation (4 Dec 2026): this is the only app id in the repo.
   It matches manifest.yml (`app.id`,
   ari:cloud:ecosystem::app/cc9d2c11-d724-4221-b7a9-6d7ff4a09686), the
@@ -381,15 +391,15 @@ the terminal clip).
 | Official Devpost Codegeist 2026 rules (`/rules`) | Read. Video <5 min public YouTube ✓; installation link required ✓; description + technology-requirement explanation + testing instructions required ✓; category + bonus chosen in the form ✓; 1 Grand + 1 Bonus max ✓; Stage One pass/fail then 5 criteria @20% ✓; deadline 22 Dec 12:00 PT = 23 Dec 03:00 WIB ✓ |
 | Kategori | Apps for Software Teams ✓ |
 | Bonus | Best app with Atlassian MCP ✓ (the bonus slot is used for MCP; the Teamwork Graph integration stays in the app) |
-| GitHub repo | Public ✓ — root holds the full source: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓. Deployed build deploy package HEAD bcccf500, code HEAD bcccf500 |
+| GitHub repo | Public ✓ — root holds the full source: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓. Deployed build deploy package HEAD 7136ffdd, code HEAD 7136ffdd |
 | License | LICENSE (MIT, HASAN ASGAP) in the repo root ✓ (1,068 bytes) |
 | YouTube video | Video v5 PUBLIC: https://youtu.be/LVPi6N74Zko (2:57, 4 Dec 2026) — the submission link. |
 | Video re-cut v5 | 2:57 (176.50 s), 1920x1080, 13.7 MB, sha256 af0b747f8da90af2b70d9ef7e001e7265a0e086b5cc716475202e5467ae63eee ✓ — 33 s head-to-head CUT; opens with the problem + live SHIP-1 proof; 46 s MCP clip is a RECORDING of a real terminal session (pty, 4 Dec 2026); fixture segment moved after the live demo; new narration seg-mcp-v5 (43.92 s) + seg-how-v5 (32.64 s), same voice. Verified ffprobe + 9 frames (t=5/20/40/55/70/90/115/140/165) + audio volumedetect (mean −28.0 dB, max −2.5 dB) |
-| MCP live (SHIP-1) | 4 Dec 2026 post-deploy: 4/4 tools, isError false; get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", prsUnknown false, linkedPages 1, prsFromRemoteLinks 0; list-blockers full contract (SHIP-5, Backlog, Highest, real URL); what-if SHIP-5 49 → 64 (+15), gate cleared. Evidence: docs/evidence/mcp-live-output-SHIP-1-round11.json + docs/evidence/mcp-whatif-SHIP-5-round11.json |
+| MCP live (SHIP-1) | 4 Dec 2026 post-deploy: 5/5 tools, isError false; get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", prsUnknown false, linkedPages 1, prsFromRemoteLinks 0; list-blockers full contract (SHIP-5, Backlog, Highest, real URL); what-if SHIP-5 49 → 64 (+15), gate cleared; NEW get-release-readiness roll-up: "Unreleased" worstScore 49 Not ready, epics ["SHIP-1"], filtered call for version "Unreleased" works. Evidence: docs/evidence/mcp-live-output-SHIP-1-round12.json + docs/evidence/mcp-whatif-SHIP-5-round12.json |
 | Manifest `app:` single | `grep -c '^app:'` = 1, YAML parse with duplicate-key detection passes, manifest validator 0 errors, `forge lint` green in CI ✓ |
 | Submit deadline | Confirmed from the official rules https://codegeist2026.devpost.com/rules (read 3 Dec 2026 13:38 UTC): Submission Period closes **Tuesday 22 Dec 2026 12:00 PT = 23 Dec 2026 03:00 WIB** ✓. Judging 5 Jan–3 Feb 2027; winners ~15 Feb 2027 |
 | Live visual evidence | 3 live Jira screenshots (PDF) 3 Dec 18:30 WIB ✓ — SHIP-1 panel (39 Not ready + NO-GO banner), SHIP-5 issue, SHIP board (Backlog 4, Done 1). Additional 3 Dec 18:48–18:49 WIB: SHIP-1 panel (39) + SHIP-5 page after click ✓. Live panel 3 Dec 22:46 WIB: score 49, TrendPanel 39 → 49, dependency graph + node clicks, ProjectSettings card, what-if pre-link 39-era — browser-verified 5/5 ✓. (Screenshots live in the project workspace, not in this repo.) |
 | Installation link | Field 11 link re-verified 3 Dec 2026 13:40 UTC: resolves to the Atlassian login page ("Log in to continue"), not a 404/dead link; signature still accepted ✓. Full install not yet re-tested in a browser session. |
-| App deploy | Production, deploy package HEAD bcccf500, 4 Dec 2026 (deploy run 47235688446, 21/21 steps green) ✓ + MCP live verified post-deploy (4/4 tools, SHIP-1 49, what-if 49 → 64, identity "user") ✓. Unit tests 123/123 in CI (runs 47235459737 + 47235664212); fresh-clone test NOT run this round (the clone hit a security notice — substitute: deploy package verified 76/76 files byte-identical to main HEAD blobs) ✓. PR #1 MERGED, read live via the GitHub API (never deducted) ✓ |
-| Manifest `rovo:mcp` | Present: key `shipcheck-mcp`, 4 tools (get-readiness, list-blockers, list-missing-context, simulate-what-if) ✓ + `rovo:skill` module (skills/shipcheck-readiness/) ✓ + `jira:workflowValidator` module (shipcheck-ship-gate, warn/block, fail-open) ✓ — the validator must be added to the Done transition by a project admin (Field 7 step 1c); it does not attach itself. Response shape verified LIVE via the MCP client 4 Dec 2026 ✓ |
+| App deploy | Production, deploy package HEAD 7136ffdd, 4 Dec 2026 (deploy run 47244663357, success — `forge lint` clean, deployed v5.2.0) ✓ + MCP live verified post-deploy (5/5 tools, SHIP-1 49, what-if 49 → 64, identity "user", roll-up Unreleased 49) ✓. Unit tests 136/136 in CI (runs 47244348640 + 47244407195); fresh-clone test NOT run this round (the clone hit a security notice — substitute: deploy package verified 79/79 files byte-identical to main HEAD blobs) ✓. PR #1 MERGED, read live via the GitHub API (never deducted) ✓ |
+| Manifest `rovo:mcp` | Present: key `shipcheck-mcp`, 5 tools (get-readiness, list-blockers, list-missing-context, simulate-what-if, get-release-readiness) ✓ + `rovo:skill` module (skills/shipcheck-readiness/) ✓ + `jira:workflowValidator` module (shipcheck-ship-gate, warn/note/block, fail-open) ✓ — the validator must be added to the Done transition by a project admin (Field 7 step 1c); it does not attach itself. Response shape verified LIVE via the MCP client 4 Dec 2026 ✓ |
 | Name/email | HASAN ASGAP / aldyfitry67@gmail.com in every field ✓. No FITHRIYAH / masaldie71@gmail.com in this draft ✓ |
