@@ -59,10 +59,15 @@
 //           already visible as the NO-GO banner in the panel).
 //   note  — (fix round 12) like warn, but the decision is recorded as
 //           'note': the ship went through WITH open critical blockers,
-//           on the record. The audit trail is the Forge log entry +
-//           the last-run marker; the team records the reason as a
-//           comment on the epic (a validator cannot ask for a reason
-//           mid-transition — Jira validators return allow/deny only).
+//           on the record. (Fix round 14) the audit trail now carries
+//           the reason: a project admin writes the standing override
+//           reason once on the settings page (stored in KVS, no new
+//           scope — src/gatemode.js) and the validator attaches it to
+//           the 'note' decision in the Forge log entry and in the
+//           last-run marker. The team can still record the reason as a
+//           comment on the epic; an auto audit comment on the epic
+//           itself still needs write:jira-work, which the app does not
+//           hold (see the round-14 report for that decision analysis).
 //           A project admin can pair it with a transition screen
 //           carrying a "Ship note" field so the reason is captured on
 //           the issue itself at transition time.
@@ -84,7 +89,7 @@ const api = forgeApi.default;
 const route = forgeApi.route;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
 import { readRiskCache, recordRisk, isRiskEntryFresh } from './riskcache.js';
-import { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode, getGateMode, recordGateRun } from './gatemode.js';
+import { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode, getGateMode, getOverrideReason, recordGateRun } from './gatemode.js';
 import { isDone } from './scoring.js';
 import { blockerLinkIssue, blockerLinks } from './links.js';
 
@@ -305,15 +310,35 @@ export async function validateShipTransition(event) {
         // Ignore — the decision below uses the live data, not the cache.
       }
     }
+    // Fix round 14: a 'note' decision carries the stored override reason
+    // (settings page → KVS) in the Forge log entry and the last-run
+    // marker, so the audit trail says WHY the ship went through with
+    // blockers. Best-effort: a missing/unreadable reason never changes
+    // the decision — the marker then simply has no reason.
+    let overrideReason = null;
+    if (decision.decision === 'note') {
+      try {
+        const stored = await getOverrideReason(projectKey);
+        if (stored?.reason) overrideReason = stored.reason;
+      } catch {
+        // Ignore — the decision stands without a reason.
+      }
+    }
     log('ship-gate-decision', {
       issueKey,
       mode,
       decision: decision.decision,
       blockers: decision.blockers || [],
       ...(decision.reason ? { reason: decision.reason } : {}),
+      ...(overrideReason ? { overrideReason } : {}),
       ...(discovered.length > 0 ? { discovered } : {}),
     });
-    await noteGateRun(projectKey, { issueKey, mode, decision: decision.decision });
+    await noteGateRun(projectKey, {
+      issueKey,
+      mode,
+      decision: decision.decision,
+      ...(overrideReason ? { reason: overrideReason } : {}),
+    });
     return { result: decision.result, ...(decision.errorMessage ? { errorMessage: decision.errorMessage } : {}) };
   } catch (e) {
     log('ship-gate-fail-open', { issueKey, error: String(e?.message || e).slice(0, 160) });

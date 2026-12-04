@@ -52,6 +52,133 @@ test('all-clear epic scores 100 and is Ready', () => {
   assert.equal(r.findings.length, 0);
 });
 
+// --- Open SEV-1/2 incidents + runbook freshness (fix round 14, P1-6) ----
+
+const incident = (key, severity, status = 'In Progress', components = [], labels = []) => ({
+  key,
+  severity,
+  summary: `${severity} incident`,
+  status,
+  components,
+  labels,
+  url: null,
+});
+const childWith = (key, { components = [], labels = [] } = {}) => ({
+  key,
+  summary: 'Do a thing',
+  status: 'Done',
+  issuetype: 'Story',
+  assignee: null,
+  labels,
+  components,
+  updated: '2026-11-25T00:00:00.000Z',
+});
+const clearInput = (overrides = {}) => ({
+  now: NOW,
+  issue: baseIssue,
+  children: [child('SHIP-2'), testChild()],
+  blockers: [],
+  pullRequests: [{ id: '1', title: 'PR', state: 'MERGED', approved: true, checksFailed: false }],
+  pages: [page()],
+  assigneeLoad: [],
+  comments: [{ createdAt: '2026-11-25T00:00:00.000Z' }],
+  ...overrides,
+});
+
+test('a SEV-1 incident sharing a component with a child deducts 10 as a blocker', () => {
+  const r = computeReadiness(clearInput({
+    children: [childWith('SHIP-2', { components: ['checkout'] }), testChild()],
+    incidents: [incident('SHIP-50', 'SEV-1', 'In Progress', ['checkout'], ['sev-1'])],
+  }));
+  assert.equal(r.score, 90);
+  assert.equal(r.findings.length, 1);
+  assert.equal(r.findings[0].id, 'open-incidents');
+  assert.equal(r.findings[0].severity, 'blocker');
+  assert.match(r.findings[0].title, /1 open SEV-1\/2 incident/);
+});
+
+test('a SEV-2 incident sharing a label deducts 10 as high severity', () => {
+  const r = computeReadiness(clearInput({
+    children: [childWith('SHIP-2', { labels: ['payments'] }), testChild()],
+    incidents: [incident('SHIP-51', 'SEV-2', 'In Progress', [], ['sev-2', 'payments'])],
+  }));
+  assert.equal(r.score, 90);
+  assert.equal(r.findings[0].severity, 'high');
+});
+
+test('an incident on a different component and label does not collide', () => {
+  const r = computeReadiness(clearInput({
+    children: [childWith('SHIP-2', { components: ['checkout'], labels: ['payments'] }), testChild()],
+    incidents: [incident('SHIP-52', 'SEV-1', 'In Progress', ['billing'], ['sev-1', 'billing'])],
+  }));
+  assert.equal(r.score, 100);
+  assert.equal(r.findings.length, 0);
+});
+
+test('with nothing to compare against, any open SEV-1/2 in the project counts', () => {
+  const r = computeReadiness(clearInput({
+    // The test child carries its evidence in the SUMMARY ('Add regression
+    // tests') but no labels/components — so there is nothing to compare
+    // against and the project-wide fallback applies.
+    children: [child('SHIP-2'), { ...testChild(), labels: [] }],
+    incidents: [incident('SHIP-53', 'SEV-2', 'In Progress', [], ['sev-2'])],
+  }));
+  assert.equal(r.score, 90);
+  assert.equal(r.findings[0].id, 'open-incidents');
+});
+
+test('a Done incident never counts, even when it collides', () => {
+  const r = computeReadiness(clearInput({
+    children: [childWith('SHIP-2', { components: ['checkout'] }), testChild()],
+    incidents: [incident('SHIP-54', 'SEV-1', 'Done', ['checkout'], ['sev-1'])],
+  }));
+  assert.equal(r.score, 100);
+  assert.equal(r.findings.length, 0);
+});
+
+test('incident deductions cap at 20 for three colliding incidents', () => {
+  const r = computeReadiness(clearInput({
+    // All three incidents share the 'payments' label with a child, so all
+    // three collide (3 x 10 = 30, capped at 20). testChild() stays so the
+    // no-test-evidence check does not deduct as well.
+    children: [childWith('SHIP-2', { labels: ['payments'] }), testChild()],
+    incidents: [
+      incident('SHIP-55', 'SEV-1', 'In Progress', [], ['sev-1', 'payments']),
+      incident('SHIP-56', 'SEV-2', 'In Progress', [], ['sev-2', 'payments']),
+      incident('SHIP-57', 'SEV-2', 'In Progress', [], ['sev-2', 'payments']),
+    ],
+  }));
+  assert.equal(r.score, 80);
+  assert.equal(r.findings[0].severity, 'blocker');
+  assert.match(r.findings[0].title, /3 open SEV-1\/2 incidents/);
+});
+
+test('a runbook page not updated in 90 days deducts 8', () => {
+  const r = computeReadiness(clearInput({
+    pages: [page(), page('Runbook: checkout deploy', '2026-08-01T00:00:00.000Z')],
+  }));
+  assert.equal(r.score, 92);
+  assert.equal(r.findings.length, 1);
+  assert.equal(r.findings[0].id, 'stale-runbook');
+  assert.equal(r.findings[0].severity, 'medium');
+  assert.match(r.findings[0].title, /117 days ago/);
+});
+
+test('a fresh runbook page deducts nothing', () => {
+  const r = computeReadiness(clearInput({
+    pages: [page(), page('Runbook: checkout deploy', '2026-11-20T00:00:00.000Z')],
+  }));
+  assert.equal(r.score, 100);
+  assert.equal(r.findings.length, 0);
+});
+
+test('no runbook page linked is a note, not a deduction', () => {
+  const r = computeReadiness(clearInput());
+  assert.equal(r.score, 100);
+  assert.equal(r.findings.length, 0);
+  assert.ok(r.notes.some((n) => /runbook freshness unknown/i.test(n)));
+});
+
 test('open blockers drag the score down, capped at 45', () => {
   const blockers = [1, 2, 3, 4].map((i) => ({
     key: `SHIP-9${i}`,

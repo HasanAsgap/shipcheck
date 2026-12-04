@@ -41,7 +41,7 @@ import { parsePrSignalsFromRemoteLinks } from './prs.js';
 import { fetchGithubPr, getGithubPat } from './github.js';
 import { fetchBitbucketPr } from './bitbucket.js';
 import { issueUrl } from './urls.js';
-import { assigneeLoadFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
+import { assigneeLoadFromGraph, assigneeTeamsFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
 import { recordRisk } from './riskcache.js';
 import { groupEpicsByVersion } from './versions.js';
 import { GATE_PROPERTY_KEY } from './gatemode.js';
@@ -179,7 +179,7 @@ async function jqlSearch(jql, fields, maxResults = 50, rc = newReadContext()) {
   return { ok: true, issues: Array.isArray(r.json?.issues) ? r.json.issues : [], total: r.json?.total ?? 0 };
 }
 
-const ISSUE_FIELDS = 'summary,status,assignee,reporter,duedate,updated,issuetype,labels,priority,issuelinks';
+const ISSUE_FIELDS = 'summary,status,assignee,reporter,duedate,updated,issuetype,labels,components,priority,issuelinks';
 
 function toChild(i, siteUrl) {
   const f = i.fields || {};
@@ -190,6 +190,7 @@ function toChild(i, siteUrl) {
     issuetype: f.issuetype?.name || '',
     assignee: f.assignee ? { accountId: f.assignee.accountId, displayName: f.assignee.displayName } : null,
     labels: Array.isArray(f.labels) ? f.labels : [],
+    components: Array.isArray(f.components) ? f.components.map((c) => c?.name || c).filter(Boolean) : [],
     updated: f.updated || null,
     url: issueUrl(siteUrl, i.key),
   };
@@ -233,6 +234,39 @@ async function fetchChildren(key, notes, rc, siteUrl) {
     return [];
   }
   return r.issues.map((i) => toChild(i, siteUrl));
+}
+
+async function fetchOpenIncidents(projectKey, notes, rc, siteUrl) {
+  // Fix round 14, P1-6 — ShipGuard parity: open SEV-1/2 incidents in the
+  // project (JQL labels in (sev-1, sev-2), not Done) for the engine's
+  // collision check. The severity is read from the labels themselves.
+  // Best-effort: a failed fetch means [] + a note, never a silent pass —
+  // the engine then cannot deduct, and the panel says so.
+  if (!projectKey) return [];
+  const r = await jqlSearch(
+    `project = ${projectKey} AND statusCategory != Done AND labels in (sev-1, sev-2) ORDER BY updated DESC`,
+    'summary,status,labels,components',
+    50,
+    rc,
+  );
+  if (!r.ok) {
+    notes.push(`Open SEV-1/2 incidents could not be checked: ${r.error} — the incident check is unavailable, not passed.`);
+    return [];
+  }
+  return r.issues.map((i) => {
+    const f = i.fields || {};
+    const labels = Array.isArray(f.labels) ? f.labels : [];
+    const sev = labels.find((l) => /^sev-1$/i.test(l)) ? 'SEV-1' : labels.find((l) => /^sev-2$/i.test(l)) ? 'SEV-2' : 'SEV-?';
+    return {
+      key: i.key,
+      severity: sev,
+      summary: f.summary || '',
+      status: f.status?.name || '',
+      components: Array.isArray(f.components) ? f.components.map((c) => c?.name || c).filter(Boolean) : [],
+      labels,
+      url: issueUrl(siteUrl, i.key),
+    };
+  });
 }
 
 async function fetchBlockers(issue, notes, siteUrl) {
@@ -440,10 +474,11 @@ export async function collectReadiness(issueKey, context = {}) {
     getProjectConfig(projectKey, { fetchProperty: (pk) => fetchProjectProperty(pk, rc) }),
   ]);
 
-  const [children, prResult, pages] = await Promise.all([
+  const [children, prResult, pages, incidents] = await Promise.all([
     fetchChildren(key, notes, rc, siteUrl),
     fetchPullRequests(issueJson.id, key, notes, rc),
     fetchLinkedPages(issueJson, notes, rc),
+    fetchOpenIncidents(projectKey, notes, rc, siteUrl),
   ]);
   const pullRequests = prResult.list;
   const blockers = await fetchBlockers(issueJson, notes, siteUrl);
@@ -477,6 +512,29 @@ export async function collectReadiness(issueKey, context = {}) {
     assigneeLoad = await assigneeLoadFallback(assignees, notes, rc);
   }
 
+  // Who holds the open work (fix round 14, P1-8 — ReleaseReady parity):
+  // per assignee, name + open-item count + team names from TWG. Display
+  // only — never a scoring input. When the graph cannot be read (no
+  // cloudId, or the teams query fails) the person still shows with their
+  // open count and no teams; the panel renders whatever is known.
+  let people = [];
+  if (context.cloudId && assignees.length > 0) {
+    const teams = await assigneeTeamsFromGraph(assignees.map((a) => a.accountId), notes);
+    people = assignees.map((a) => ({
+      accountId: a.accountId,
+      displayName: a.displayName || a.accountId,
+      openCount: assigneeLoad.find((l) => l.accountId === a.accountId)?.openCount ?? null,
+      teamNames: teams.get(a.accountId) || [],
+    }));
+  } else if (assignees.length > 0) {
+    people = assignees.map((a) => ({
+      accountId: a.accountId,
+      displayName: a.displayName || a.accountId,
+      openCount: assigneeLoad.find((l) => l.accountId === a.accountId)?.openCount ?? null,
+      teamNames: [],
+    }));
+  }
+
   const input = {
     issue: {
       key,
@@ -485,6 +543,8 @@ export async function collectReadiness(issueKey, context = {}) {
       duedate: f.duedate || null,
       updated: f.updated || null,
       url: issueUrl(siteUrl, key),
+      labels: Array.isArray(f.labels) ? f.labels : [],
+      components: Array.isArray(f.components) ? f.components.map((c) => c?.name || c).filter(Boolean) : [],
     },
     children,
     blockers,
@@ -495,6 +555,7 @@ export async function collectReadiness(issueKey, context = {}) {
     pages,
     assigneeLoad,
     comments,
+    incidents,
     notes,
   };
   const readiness = computeReadiness(input, projectConfig.weights, projectConfig.bands);
@@ -539,6 +600,9 @@ export async function collectReadiness(issueKey, context = {}) {
     source: twgOk ? 'twg+jira' : 'jira-only',
     identity,
     goals,
+    // Who holds the open work (fix round 14, P1-8): [{ accountId,
+    // displayName, openCount, teamNames }] — display only, never scored.
+    people,
     // The project scoring config actually applied (weights + bands). The
     // panel uses it for the what-if preview so the preview matches the
     // server score; the dashboard uses it for the settings form.

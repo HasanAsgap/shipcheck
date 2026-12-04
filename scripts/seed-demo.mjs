@@ -1,12 +1,19 @@
 // Seed the SHIP demo project on a Jira Cloud site (docs/DEMO-SEED.md).
-// Creates SHIP-12 "Checkout revamp" (expected 86, Ready) and SHIP-27
-// "Billing migration" (expected 34, Not ready), children, blocker link,
-// test-evidence label and a Confluence decision page linked to SHIP-12.
+// Creates <KEY>-12 "Checkout revamp" (expected 86, Ready) and <KEY>-27
+// "Billing migration" (expected 34, Not ready) — or, on a fresh project,
+// whatever keys Jira assigns next (a new project numbers from 1, so the
+// epics land as e.g. SBOX-1/SBOX-2; the expected SCORES are per-epic and
+// do not depend on the numbers). Children, blocker link, test-evidence
+// label and a Confluence decision page linked to the first epic.
 //
 // Needs env vars (never put the token in a file or chat):
 //   JIRA_SITE        e.g. https://aldyfitry67.atlassian.net
 //   JIRA_EMAIL       e.g. aldyfitry67@gmail.com
 //   JIRA_API_TOKEN   Atlassian API token (id.atlassian.com -> Security -> API tokens)
+//   SEED_PROJECT_KEY project key to seed (default SHIP). Use a CLEAN
+//                    sandbox project (e.g. SBOX) for a fresh-site test —
+//                    never point this at a project with live demo data
+//                    you want to keep, it creates ~25 issues in it.
 //
 // Usage:
 //   node scripts/seed-demo.mjs --dry-run   # print the planned calls, send nothing
@@ -23,6 +30,12 @@ const DRY = process.argv.includes('--dry-run');
 const SITE = (process.env.JIRA_SITE || '').replace(/\/$/, '');
 const EMAIL = process.env.JIRA_EMAIL || '';
 const TOKEN = process.env.JIRA_API_TOKEN || '';
+// Fix round 14, P0-5: the project key is a parameter, not hardcoded.
+// Default SHIP preserves the old behaviour; a clean sandbox (SBOX) is
+// what a fresh-site test uses. Jira numbers issues per project from 1,
+// so on a new project the epics are NOT -12/-27 — the summary prints the
+// real keys.
+const PROJECT_KEY = (process.env.SEED_PROJECT_KEY || 'SHIP').trim().toUpperCase();
 
 if (!DRY && (!SITE || !EMAIL || !TOKEN)) {
   console.error('Missing env: set JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN (or run --dry-run).');
@@ -57,21 +70,21 @@ async function myself() {
 async function ensureProject(leadAccountId) {
   try {
     const projects = await call('GET', '/rest/api/3/project');
-    if (!DRY && projects.some((p) => p.key === 'SHIP')) {
-      console.log('Project SHIP already exists, reusing it.');
+    if (!DRY && projects.some((p) => p.key === PROJECT_KEY)) {
+      console.log(`Project ${PROJECT_KEY} already exists, reusing it.`);
       return;
     }
     await call('POST', '/rest/api/3/project', {
-      key: 'SHIP',
-      name: 'ShipCheck demo',
+      key: PROJECT_KEY,
+      name: `ShipCheck demo (${PROJECT_KEY})`,
       projectTypeKey: 'software',
       projectTemplateKey: 'com.pyxis.greenhopper.jira:gh-scrum-template',
       leadAccountId,
     });
-    console.log('Created project SHIP.');
+    console.log(`Created project ${PROJECT_KEY}.`);
   } catch (e) {
-    console.log(`Could not create/check project SHIP: ${e.message}`);
-    console.log('Fallback: create a project with key SHIP by hand in Jira, then re-run.');
+    console.log(`Could not create/check project ${PROJECT_KEY}: ${e.message}`);
+    console.log(`Fallback: create a project with key ${PROJECT_KEY} by hand in Jira, then re-run.`);
   }
 }
 
@@ -102,14 +115,14 @@ async function createChildren(epicKey, specs) {
     let key = null;
     try {
       key = await createIssue({
-        project: { key: 'SHIP' }, summary: s.summary, issuetype: { name: 'Story' },
+        project: { key: PROJECT_KEY }, summary: s.summary, issuetype: { name: 'Story' },
         parent: { key: epicKey }, labels: s.labels || [],
       });
     } catch (e) {
       if (DRY) throw e;
       console.log(`parent link failed for "${s.summary}", retrying with Epic Link field: ${e.message}`);
       key = await createIssue({
-        project: { key: 'SHIP' }, summary: s.summary, issuetype: { name: s.type || 'Story' },
+        project: { key: PROJECT_KEY }, summary: s.summary, issuetype: { name: s.type || 'Story' },
         customfield_10014: epicKey, labels: s.labels || [],
       });
     }
@@ -193,7 +206,7 @@ async function main() {
   await ensureProject(me);
 
   const epic12 = await createIssue({
-    project: { key: 'SHIP' }, summary: 'Checkout revamp', issuetype: { name: 'Epic' }, duedate: '2026-12-10',
+    project: { key: PROJECT_KEY }, summary: 'Checkout revamp', issuetype: { name: 'Epic' }, duedate: '2026-12-10',
   });
   await transitionTo(epic12, 'In Progress');
   await createChildren(epic12, SHIP12_CHILDREN);
@@ -201,18 +214,18 @@ async function main() {
   await linkPageToIssue(epic12, pageUrl);
 
   const epic27 = await createIssue({
-    project: { key: 'SHIP' }, summary: 'Billing migration', issuetype: { name: 'Epic' }, duedate: '2026-11-20',
+    project: { key: PROJECT_KEY }, summary: 'Billing migration', issuetype: { name: 'Epic' }, duedate: '2026-11-20',
   });
   await transitionTo(epic27, 'In Progress');
   await createChildren(epic27, SHIP27_CHILDREN);
   const blocker = await createIssue({
-    project: { key: 'SHIP' }, summary: 'Payment provider sandbox down', issuetype: { name: 'Task' },
+    project: { key: PROJECT_KEY }, summary: 'Payment provider sandbox down', issuetype: { name: 'Task' },
     priority: { name: 'Highest' },
   });
   await linkBlockedBy(epic27, blocker);
 
   console.log('\nDone. Issues created: ' + created.join(', '));
-  console.log('Expected scores once PRs are linked by hand (DEMO-SEED.md §1-2): SHIP-12 = 86 Ready, SHIP-27 = 34 Not ready.');
+  console.log(`Expected scores once PRs are linked by hand (DEMO-SEED.md §1-2): "${epic12}" (Checkout revamp) = 86 Ready, "${epic27}" (Billing migration) = 34 Not ready; blocker ${blocker} linked to ${epic27}.`);
   console.log('Without PRs the scores read a few points higher; the demo still works.');
 }
 

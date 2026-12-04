@@ -36,7 +36,7 @@ import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchG
 import { getHistory } from './history.js';
 import { getProjectConfig, saveProjectConfig, validateConfig } from './config.js';
 import { getGithubPatStatus, saveGithubPat, clearGithubPat, validatePat } from './github.js';
-import { getGateMode, saveGateMode, getGateLastRun, GATE_MODES } from './gatemode.js';
+import { getGateMode, saveGateMode, getGateLastRun, getOverrideReason, saveOverrideReason, GATE_MODES } from './gatemode.js';
 
 // Does the VIEWING user hold `permission` (optionally scoped to a
 // project)? Checked as the user — never as the app. Any failure (no user
@@ -135,7 +135,10 @@ export const handler = makeResolver({
     // a null lastRun means it is not attached to any workflow transition
     // yet, so the gate cannot block anything whatever the mode says.
     const lastRun = await getGateLastRun(projectKey);
-    return { ok: true, projectKey, mode, source, modes: GATE_MODES, lastRun };
+    // Fix round 14: the stored override reason (note mode) rides along so
+    // the settings page shows it without a second call.
+    const overrideReason = await getOverrideReason(projectKey);
+    return { ok: true, projectKey, mode, source, modes: GATE_MODES, lastRun, overrideReason };
   },
   saveGateMode: async ({ payload }) => {
     const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
@@ -144,5 +147,24 @@ export const handler = makeResolver({
       return { ok: false, errors: [`Only a project admin can change the ship gate for ${projectKey}.`] };
     }
     return saveGateMode(projectKey, payload?.mode || '');
+  },
+  // Ship-gate override reason (fix round 14, P0-4a): the standing reason
+  // for shipping with blockers, stored in KVS (no new scope). Readable by
+  // anyone who can open the settings page; saving needs a project admin,
+  // like the mode itself. The validator attaches the stored reason to
+  // every 'note' decision (Forge log + last-run marker).
+  getOverrideReason: async ({ payload }) => {
+    const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
+    if (!projectKey) return { ok: false, error: 'Which project? Give me a key such as SHIP.' };
+    const stored = await getOverrideReason(projectKey);
+    return { ok: true, projectKey, overrideReason: stored };
+  },
+  saveOverrideReason: async ({ payload }) => {
+    const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
+    if (!projectKey) return { ok: false, error: 'Which project? Give me a key such as SHIP.' };
+    if (!(await hasPermission('ADMINISTER_PROJECTS', projectKey))) {
+      return { ok: false, errors: [`Only a project admin can record the override reason for ${projectKey}.`] };
+    }
+    return saveOverrideReason(projectKey, payload?.reason || '');
   },
 });

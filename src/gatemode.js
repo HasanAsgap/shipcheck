@@ -87,16 +87,96 @@ export async function getGateMode(projectKey, deps = {}) {
 export const gateLastRunKey = (projectKey) =>
   `gate-last-run:${String(projectKey || '').trim().toUpperCase()}`;
 
+// Ship-gate override reason (fix round 14, P0-4a — Shipcast "Reason" parity
+// WITHOUT a new scope). Note mode used to record only that a ship went
+// through with blockers; the reason lived in a manual comment on the epic
+// (or nowhere). Now a project admin writes the reason once on the settings
+// page and it is stored in Forge KVS (`gate-override-reason:<PROJECT>` —
+// storage:app is already held, no new scope, no re-consent). The validator
+// attaches the stored reason to every 'note' decision in the Forge log
+// entry and in the last-run marker, so the audit trail reads
+// "shipped with SHIP-5 open because: <reason>" instead of a bare "note".
+// The reason is the project's current standing reason (one per project,
+// overwritten on save) — not per-transition, because a Jira validator
+// cannot ask for input mid-transition (it returns allow/deny only).
+// An auto audit COMMENT on the epic itself still needs write:jira-work,
+// which the app does not hold — see the round-14 report for that
+// decision analysis. The reason text is admin-supplied and shown back
+// only on the settings page (project admins) and in the Forge log —
+// never printed into a validator error shown to another user.
+
+export const gateOverrideReasonKey = (projectKey) =>
+  `gate-override-reason:${String(projectKey || '').trim().toUpperCase()}`;
+
+export const MAX_OVERRIDE_REASON_LENGTH = 500;
+
+// Pure: normalize a stored/submitted reason. Accepts a bare string or a
+// wrapped { reason }. Trims; empty (or missing/non-string) → null;
+// longer than MAX_OVERRIDE_REASON_LENGTH → truncated (never rejected —
+// a long reason is still a reason, and rejecting a save over length
+// would lose the admin's text).
+export function parseOverrideReason(raw) {
+  const r = typeof raw === 'string' ? raw : raw?.reason;
+  if (typeof r !== 'string') return null;
+  const trimmed = r.trim();
+  if (!trimmed) return null;
+  return trimmed.length > MAX_OVERRIDE_REASON_LENGTH
+    ? trimmed.slice(0, MAX_OVERRIDE_REASON_LENGTH)
+    : trimmed;
+}
+
+// Read the stored override reason for a project. Returns
+// { reason, updatedAt } or null when none is stored. Never throws.
+export async function getOverrideReason(projectKey, store = kvs) {
+  try {
+    const v = await store.get(gateOverrideReasonKey(projectKey));
+    if (v == null || typeof v !== 'object') return null;
+    const reason = parseOverrideReason(v);
+    if (!reason) return null;
+    return { reason, updatedAt: typeof v.updatedAt === 'number' ? v.updatedAt : null };
+  } catch {
+    return null;
+  }
+}
+
+// Validate + persist an override reason from the settings page. An empty
+// reason is rejected (nothing to store); a long one is truncated, not
+// rejected. Returns { ok, reason, updatedAt } or { ok: false, errors }.
+// Never throws.
+export async function saveOverrideReason(projectKey, reason, store = kvs) {
+  const key = String(projectKey || '').trim().toUpperCase();
+  const parsed = parseOverrideReason(reason);
+  if (!parsed) {
+    return { ok: false, errors: ['Give an override reason — an empty reason is not stored.'] };
+  }
+  try {
+    const record = { reason: parsed, updatedAt: Date.now() };
+    await store.set(gateOverrideReasonKey(key), record);
+    return { ok: true, ...record };
+  } catch (e) {
+    return { ok: false, errors: [`Could not save: ${String(e?.message || e).slice(0, 120)}`] };
+  }
+}
+
+// Pure: build the last-run marker object. The reason is included only
+// when non-empty, so older markers (no reason) keep their shape.
+export function gateRunInfo({ issueKey, mode, decision, reason }) {
+  const info = {
+    updatedAt: Date.now(),
+    issueKey: String(issueKey || ''),
+    mode: String(mode || ''),
+    decision: String(decision || ''),
+  };
+  const parsed = parseOverrideReason(reason);
+  if (parsed) info.reason = parsed;
+  return info;
+}
+
 // Best-effort: record that the validator ran (mode + decision + issue).
 // Never throws; a storage failure must never change the gate decision.
 export async function recordGateRun(projectKey, info, store = kvs) {
   try {
-    await store.set(gateLastRunKey(projectKey), {
-      updatedAt: Date.now(),
-      issueKey: String(info?.issueKey || ''),
-      mode: String(info?.mode || ''),
-      decision: String(info?.decision || ''),
-    });
+    await store.set(gateLastRunKey(projectKey), gateRunInfo(info || {}));
     return true;
   } catch {
     return false;
