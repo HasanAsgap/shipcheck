@@ -1,8 +1,8 @@
 # ShipCheck — Devpost submission FINAL (Codegeist 2026)
 
 > Status 4 Dec 2026: numbers and examples synced to the LIVE baseline
-> (SHIP-1, score 49, what-if 49 → 64) and deploy package HEAD fc89a153
-> (deploy run 47231108289, 21/21 steps green; unit tests 120/120).
+> (SHIP-1, score 49, what-if 49 → 64) and deploy package HEAD bcccf500
+> (deploy run 47235688446, 21/21 steps green; unit tests 123/123).
 > The older `DEVPOST-DRAFT.md` is superseded — the bonus claimed is
 > Atlassian MCP, not Teamwork Graph.
 > Deadline confirmed from the official rules: the Submission Period
@@ -129,6 +129,17 @@ PATH A — Jira panel (works on any Jira site, no paid plan needed):
    docs/JUDGES.md §6 for the exact live re-test with an open PR
    (expected: unapproved + failing checks → 31; approved + passing → 49;
    unapproved only → 41).
+1c. ATTACH the ship-gate validator to the Done transition (REQUIRED —
+   without this the gate never runs): declaring `jira:workflowValidator`
+   in the manifest only registers the validator in Jira; a project admin
+   must add it in Project settings > Workflows > edit the workflow >
+   select the transition to Done > Validators > add "ShipCheck ship gate"
+   > Publish. The 4 Dec 2026 live test proved a declared-but-unattached
+   validator never fires (block mode, epic + Highest blocker, still
+   sailed to Done, zero log lines). The settings page (Project settings
+   > ShipCheck) shows "Validator last ran …" once it has run, or "has
+   never run on this project yet" while it is still unattached. Full
+   steps + the two failure modes: docs/JUDGES.md §9.
 2. Open any epic — the ShipCheck panel shows the score and checklist.
    On the demo site the live SHIP project is already there: open SHIP-1
    ("Payment provider sandbox migration") — expect score 49, band
@@ -214,7 +225,7 @@ Tools (all GET, read-only, no writes):
 Example — get-readiness {"issueKey": "SHIP-1"} returns (exact output,
 verified LIVE 4 Dec 2026 via MCP client against the demo site
 aldyfitry67.atlassian.net — full output in
-docs/evidence/mcp-live-output-SHIP-1-round9.json):
+docs/evidence/mcp-live-output-SHIP-1-round11.json):
 {
   "issueKey": "SHIP-1",
   "summary": "Payment provider sandbox migration",
@@ -339,12 +350,12 @@ the terminal clip).
   a full install can only be tested in a browser with a logged-in account):
   https://developer.atlassian.com/console/install/cc9d2c11-d724-4221-b7a9-6d7ff4a09686?signature=AYABeNeizvNcIAvIwTVD7tmsFXMAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucB8OwMalr%2F2HUuFX7rRsZ3dwAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDLLbCjgr97r9t%2Fp3LgIBEIA7sG%2BiYgVLezvH%2F0BKZct5ilcPARXwH1oSdZMYMtahUGkLhUMM3j2AI8TQjRItvWplPC8tjODZnpSOSMsAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgH7IgIfmXL6tG7oSDGCDYCNAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQM%2BsUnXzQXKG3qNgUUAgEQgDsrGR7Pe3So%2ByTupI88qP2cLHlvnU6%2FCtgdQTVJDO4%2Fc%2FAx0RmMZ83sUtNdYmLULDBPnzf1p%2B6zGKJBgwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAZiEsZY1qHvkclMM%2FrhgF1MAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAzgTvbO4Yjgq64MfdwCARCAO0hwGh%2F2jcdvHwc0KTu%2BCFPAg8Frd9Mh6gAHHreG6RQL1naiYQ6VZ3cOj5VTap5gJEeLAW0y0JdrXBn6AgAAAAAMAAAQAAAAAAAAAAAAAAAAADIWHLtr9%2F3borbF9dbRDev%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADILUcmtlrtsB3CrkivKU6Sbm%2B1I9ZjBp5yXDRbZXmyNi%2BLWrIo0VEeiogEwzdFTzobdG2y6XKRpT4sxlzkkfWhaJZ0%3D&product=jira
 - App ID: cc9d2c11-d724-4221-b7a9-6d7ff4a09686. Deployed to production
-  (deploy package HEAD fc89a153, 4 Dec 2026, deploy run 47231108289,
-  21/21 steps green; tests 120/120, validator manifest 0 error) +
+  (deploy package HEAD bcccf500, 4 Dec 2026, deploy run 47235688446,
+  21/21 steps green; tests 123/123, validator manifest 0 error) +
   installed on Jira and Confluence at
   aldyfitry67.atlassian.net (Jira installation ID
   0a05adf4-55bb-441c-b2f2-39a82475db77).
-  Code HEAD d2dfb1b3 (main, 4 Dec 2026; deploy run 47231108289 succeeded).
+  Code HEAD bcccf500 (main, 4 Dec 2026; deploy run 47235688446 succeeded).
   App ID reconciliation (4 Dec 2026): this is the only app id in the repo.
   It matches manifest.yml (`app.id`,
   ari:cloud:ecosystem::app/cc9d2c11-d724-4221-b7a9-6d7ff4a09686), the
@@ -357,8 +368,8 @@ the terminal clip).
   install link are the same app.
   MCP live re-verified 4 Dec 2026 post-deploy (SHIP-1: 49 Not ready,
   what-if 49 → 64, identity "user", source "twg+jira") — evidence:
-  docs/evidence/mcp-live-output-SHIP-1-round9.json +
-  docs/evidence/mcp-whatif-SHIP-5-round9.json (the round-8 terminal
+  docs/evidence/mcp-live-output-SHIP-1-round11.json +
+  docs/evidence/mcp-whatif-SHIP-5-round11.json (the round-8 terminal
   transcript behind the v5 video clip is
   docs/evidence/mcp-terminal-session-round8.txt).
 - Demo site: https://aldyfitry67.atlassian.net
@@ -370,15 +381,15 @@ the terminal clip).
 | Official Devpost Codegeist 2026 rules (`/rules`) | Read. Video <5 min public YouTube ✓; installation link required ✓; description + technology-requirement explanation + testing instructions required ✓; category + bonus chosen in the form ✓; 1 Grand + 1 Bonus max ✓; Stage One pass/fail then 5 criteria @20% ✓; deadline 22 Dec 12:00 PT = 23 Dec 03:00 WIB ✓ |
 | Kategori | Apps for Software Teams ✓ |
 | Bonus | Best app with Atlassian MCP ✓ (the bonus slot is used for MCP; the Teamwork Graph integration stays in the app) |
-| GitHub repo | Public ✓ — root holds the full source: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓. Deployed build deploy package HEAD fc89a153, code HEAD d2dfb1b3 |
+| GitHub repo | Public ✓ — root holds the full source: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓. Deployed build deploy package HEAD bcccf500, code HEAD bcccf500 |
 | License | LICENSE (MIT, HASAN ASGAP) in the repo root ✓ (1,068 bytes) |
 | YouTube video | Video v5 PUBLIC: https://youtu.be/LVPi6N74Zko (2:57, 4 Dec 2026) — the submission link. |
 | Video re-cut v5 | 2:57 (176.50 s), 1920x1080, 13.7 MB, sha256 af0b747f8da90af2b70d9ef7e001e7265a0e086b5cc716475202e5467ae63eee ✓ — 33 s head-to-head CUT; opens with the problem + live SHIP-1 proof; 46 s MCP clip is a RECORDING of a real terminal session (pty, 4 Dec 2026); fixture segment moved after the live demo; new narration seg-mcp-v5 (43.92 s) + seg-how-v5 (32.64 s), same voice. Verified ffprobe + 9 frames (t=5/20/40/55/70/90/115/140/165) + audio volumedetect (mean −28.0 dB, max −2.5 dB) |
-| MCP live (SHIP-1) | 4 Dec 2026 post-deploy: 4/4 tools, isError false; get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", prsUnknown false, linkedPages 1, prsFromRemoteLinks 0; list-blockers full contract (SHIP-5, Backlog, Highest, real URL); what-if SHIP-5 49 → 64 (+15), gate cleared. Evidence: docs/evidence/mcp-live-output-SHIP-1-round9.json + docs/evidence/mcp-whatif-SHIP-5-round9.json |
+| MCP live (SHIP-1) | 4 Dec 2026 post-deploy: 4/4 tools, isError false; get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", prsUnknown false, linkedPages 1, prsFromRemoteLinks 0; list-blockers full contract (SHIP-5, Backlog, Highest, real URL); what-if SHIP-5 49 → 64 (+15), gate cleared. Evidence: docs/evidence/mcp-live-output-SHIP-1-round11.json + docs/evidence/mcp-whatif-SHIP-5-round11.json |
 | Manifest `app:` single | `grep -c '^app:'` = 1, YAML parse with duplicate-key detection passes, manifest validator 0 errors, `forge lint` green in CI ✓ |
 | Submit deadline | Confirmed from the official rules https://codegeist2026.devpost.com/rules (read 3 Dec 2026 13:38 UTC): Submission Period closes **Tuesday 22 Dec 2026 12:00 PT = 23 Dec 2026 03:00 WIB** ✓. Judging 5 Jan–3 Feb 2027; winners ~15 Feb 2027 |
 | Live visual evidence | 3 live Jira screenshots (PDF) 3 Dec 18:30 WIB ✓ — SHIP-1 panel (39 Not ready + NO-GO banner), SHIP-5 issue, SHIP board (Backlog 4, Done 1). Additional 3 Dec 18:48–18:49 WIB: SHIP-1 panel (39) + SHIP-5 page after click ✓. Live panel 3 Dec 22:46 WIB: score 49, TrendPanel 39 → 49, dependency graph + node clicks, ProjectSettings card, what-if pre-link 39-era — browser-verified 5/5 ✓. (Screenshots live in the project workspace, not in this repo.) |
 | Installation link | Field 11 link re-verified 3 Dec 2026 13:40 UTC: resolves to the Atlassian login page ("Log in to continue"), not a 404/dead link; signature still accepted ✓. Full install not yet re-tested in a browser session. |
-| App deploy | Production, deploy package HEAD fc89a153, 4 Dec 2026 (deploy run 47231108289, 21/21 steps green) ✓ + MCP live verified post-deploy (4/4 tools, SHIP-1 49, what-if 49 → 64, identity "user") ✓. Unit tests 120/120 in CI (run 47230983497) and in a fresh clone of main HEAD fc89a153 ✓. PR #1 MERGED, read live via the GitHub API (never deducted) ✓ |
-| Manifest `rovo:mcp` | Present: key `shipcheck-mcp`, 4 tools (get-readiness, list-blockers, list-missing-context, simulate-what-if) ✓ + `rovo:skill` module (skills/shipcheck-readiness/) ✓ + `jira:workflowValidator` module (shipcheck-ship-gate, warn/block, fail-open) ✓. Response shape verified LIVE via the MCP client 4 Dec 2026 ✓ |
+| App deploy | Production, deploy package HEAD bcccf500, 4 Dec 2026 (deploy run 47235688446, 21/21 steps green) ✓ + MCP live verified post-deploy (4/4 tools, SHIP-1 49, what-if 49 → 64, identity "user") ✓. Unit tests 123/123 in CI (runs 47235459737 + 47235664212); fresh-clone test NOT run this round (the clone hit a security notice — substitute: deploy package verified 76/76 files byte-identical to main HEAD blobs) ✓. PR #1 MERGED, read live via the GitHub API (never deducted) ✓ |
+| Manifest `rovo:mcp` | Present: key `shipcheck-mcp`, 4 tools (get-readiness, list-blockers, list-missing-context, simulate-what-if) ✓ + `rovo:skill` module (skills/shipcheck-readiness/) ✓ + `jira:workflowValidator` module (shipcheck-ship-gate, warn/block, fail-open) ✓ — the validator must be added to the Done transition by a project admin (Field 7 step 1c); it does not attach itself. Response shape verified LIVE via the MCP client 4 Dec 2026 ✓ |
 | Name/email | HASAN ASGAP / aldyfitry67@gmail.com in every field ✓. No FITHRIYAH / masaldie71@gmail.com in this draft ✓ |

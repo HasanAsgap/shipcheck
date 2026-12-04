@@ -147,10 +147,10 @@ npm run validate  # manifest structure + cross-references
 cd static/shipcheck && npm install && npm run build   # frontend → static/shipcheck/build
 ```
 
-## Install / test on a real site — DEPLOYED, deploy package HEAD fc89a153 (4 Dec 2026)
+## Install / test on a real site — DEPLOYED, deploy package HEAD bcccf500 (4 Dec 2026)
 
 > **Status 4 Dec 2026:** deployed to production (deploy package HEAD
-> fc89a153, deploy run 47231108289, 21/21 steps green) and installed on
+> bcccf500, deploy run 47235688446, 21/21 steps green) and installed on
 > Jira + Confluence at https://aldyfitry67.atlassian.net. Installation
 > link exists (see docs/DEVPOST-FINAL.md Field 11) and was re-verified
 > live 3 Dec 2026 (resolves to the Atlassian login page, not a 404).
@@ -159,12 +159,18 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 > deducted), what-if 49 → 64 (+15) by resolving SHIP-5, TrendPanel
 > 39 → 49 "improving" (KVS Score History alive). MCP live 4/4 tools,
 > source "twg+jira", identity "user" — fresh run 4 Dec 2026 in
-> `docs/evidence/mcp-live-output-SHIP-1-round9.json` (list-blockers
+> `docs/evidence/mcp-live-output-SHIP-1-round11.json` (list-blockers
 > returns the full contract with a real SHIP-5 deep link; the note now
-> reads "1 PR(s) read live from the GitHub API."). Unit tests 120/120,
+> reads "1 PR(s) read live from the GitHub API."). Unit tests 123/123,
 > manifest validator 0 errors, `forge lint` green in CI. Demo video
 > v5 (~2:57) is Public on YouTube: https://youtu.be/LVPi6N74Zko
-> (see Field 10 in docs/DEVPOST-FINAL.md). `forge lint` runs in
+> (see Field 10 in docs/DEVPOST-FINAL.md). Fix round 11: the validator
+> attachment is now explicit everywhere (install step 5 below,
+> docs/JUDGES.md §9, Field 7 step 1c) and the settings page shows the
+> validator's last-run status — the 4 Dec 2026 live transition test
+> failed to block because the validator was never attached to a
+> workflow transition (diagnosed in docs/JUDGES.md §9); the re-test
+> WITH the attach step is still open (parent, browser). `forge lint` runs in
 > CI on every deploy (latest run green); a local run needs Forge login.
 
 1. **Forge login** — in a browser: `forge login` (or set `FORGE_EMAIL` +
@@ -183,14 +189,29 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
    `static/shipcheck/build`, the resource the manifest points to), then
    `forge deploy -e production`, then in the developer console: Distribution → Sharing → Jira, and copy the **installation link**
    (that link is what judges use; do NOT pick "Sharing within organization").
-5. **Re-consent for the new scope (G1)** — the manifest now
+5. **Attach the ship-gate validator to the Done transition (REQUIRED —
+   fix round 11, the 4 Dec 2026 live-test finding)** — declaring
+   `jira:workflowValidator` in the manifest only REGISTERS the validator
+   in Jira; a project admin must still ADD it to a workflow transition
+   before Jira ever invokes it (Atlassian's own workflow-validator
+   tutorial, "Add the app to your workflow"). Without this step the gate
+   NEVER RUNS: no mode setting matters, no decision is logged, and the
+   4 Dec 2026 live test proved it (block mode saved, SHIP-6 + Highest
+   blocker SHIP-7, still sailed to Done with zero `ship-gate-decision`
+   log lines). Steps for a company-managed project: Project settings >
+   Workflows > open the workflow the project uses > Edit > select the
+   transition to Done > Validators > add "ShipCheck ship gate" > Publish.
+   Verify on the settings page (Project settings > ShipCheck): it shows
+   "Validator last ran …" after the first transition, or "has never run
+   on this project yet" while the validator is still unattached.
+6. **Re-consent for the new scope (G1)** — the manifest now
    requests `storage:app` (KVS: score history + per-project settings). A
    site admin approves it once after install/upgrade (Atlassian
    Administration → Connected apps → ShipCheck → approve the new scope).
    Until then the app still works — scores, gates, what-if and the MCP
    tools run on defaults — but no history is recorded and project
    settings cannot be saved; the panel says so instead of failing.
-6. **Pull requests are read live from the GitHub + Bitbucket APIs (G2 layers D/D2)** — PR review status comes from `api.github.com`
+7. **Pull requests are read live from the GitHub + Bitbucket APIs (G2 layers D/D2)** — PR review status comes from `api.github.com`
    (`src/github.js`) and `api.bitbucket.org` (`src/bitbucket.js`, public repos, no auth) using the remote link already on the issue: link the
    PR from the issue (Jira issue → ⋯ → Link → Web Link, paste the GitHub
    or Bitbucket PR URL). No GitHub for Jira install needed, no PAT needed for public
@@ -240,8 +261,8 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 
 Real output from the MCP client against the demo site
 (`aldyfitry67.atlassian.net`, epic SHIP-1). Full output in
-`docs/evidence/mcp-live-output-SHIP-1-round9.json` (plus the what-if
-run `docs/evidence/mcp-whatif-SHIP-5-round9.json`; the verbatim
+`docs/evidence/mcp-live-output-SHIP-1-round11.json` (plus the what-if
+run `docs/evidence/mcp-whatif-SHIP-5-round11.json`; the verbatim
 terminal transcript behind the v5 video clip is
 `docs/evidence/mcp-terminal-session-round8.txt`);
 the same JSON is in `docs/DEVPOST-FINAL.md` Field 8.
@@ -317,13 +338,13 @@ when the read fails (`counts.prsUnknown`).
 
 ## Verified evidence (for the judge — everything below is a link, not a claim)
 
-- **Deployed build:** deploy package HEAD fc89a153, deploy run 47231108289 (GitHub Actions, 4 Dec 2026, 21/21 steps green) — https://github.com/HasanAsgap/shipcheck/actions/runs/47231108289. Unit tests 120/120 in CI: run 47230983497, and 120/120 in a fresh clone of main HEAD fc89a153.
-- **Unit tests:** 120/120 pass — `src/scoring.test.js` (30, incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR deductions incl. GitHub-API), `src/github.test.js` (6), `src/bitbucket.test.js` (5), `src/trigger.test.js` (5), `src/urls.test.js` (7), `src/config.test.js` (11), `src/graph.test.js` (4), `src/history.test.js` (7), `src/prs.test.js` (3), `src/actions.test.js` (4), `src/validator.test.js` (16), `src/riskcache.test.js` (8), `src/gatemode.test.js` (9), `src/versions.test.js` (5). CI runs them on every push/PR: `.github/workflows/test.yml`.
+- **Deployed build:** deploy package HEAD bcccf500, deploy run 47235688446 (GitHub Actions, 4 Dec 2026, 21/21 steps green) — https://github.com/HasanAsgap/shipcheck/actions/runs/47235688446. Unit tests 123/123 in CI: run 47235459737 (code HEAD 509e1890) and run 47235664212 (deploy package HEAD bcccf500). Fresh-clone test NOT run this round (the clone hit a security notice — see the round-11 report); substitute: the deploy package was verified 76/76 files byte-identical to main HEAD blobs via the GitHub tree API.
+- **Unit tests:** 123/123 pass — `src/scoring.test.js` (30, incl. the live SHIP-1 baseline 49 / what-if 49 → 64 / PR deductions incl. GitHub-API), `src/github.test.js` (6), `src/bitbucket.test.js` (5), `src/trigger.test.js` (5), `src/urls.test.js` (7), `src/config.test.js` (11), `src/graph.test.js` (4), `src/history.test.js` (7), `src/prs.test.js` (3), `src/actions.test.js` (4), `src/validator.test.js` (16), `src/riskcache.test.js` (8), `src/gatemode.test.js` (12, incl. the 3 last-run-marker cases added in round 11), `src/versions.test.js` (5). CI runs them on every push/PR: `.github/workflows/test.yml`.
 - **PolicyConfig (per-project weights + bands, KVS):** `src/config.js` (+ `src/config.test.js`, 7 tests); the settings UI is the "Project scoring settings" card on the Release Dashboard (`static/shipcheck/src/App.jsx`).
 - **Panel frontend + dependency-graph SVG:** `static/shipcheck/src/App.jsx` (panel, gauge, WhatIfPanel, TrendPanel) + `src/graph.js` (`DependencyGraph`); see it live on SHIP-1 in the demo site — https://aldyfitry67.atlassian.net/browse/SHIP-1 (panel) and the Release Dashboard (`jira:projectPage`) on the SHIP project.
 - **Teamwork Graph + Jira data layer:** `src/twg.js` (curated GraphQL, paging, retry) + `src/jira.js` (Jira/Confluence/dev-status reads; `collectReadiness` logs `readiness-computed`).
 - **Drift trigger:** `src/trigger.js` (+ `src/trigger.test.js`); the manifest `trigger` module subscribes to `avi:jira:updated:issue` + `avi:jira:commented:issue` + `avi:jira:assigned:issue` + `avi:jira:created/deleted:issuelink` — verification steps in `docs/JUDGES.md`.
-- **Live MCP evidence:** `docs/evidence/mcp-live-output-SHIP-1-round9.json` (4/4 tools, SHIP-1 49, identity "user", what-if 49 → 64, source "twg+jira", run 4 Dec 2026) + the real-assumption what-if run `docs/evidence/mcp-whatif-SHIP-5-round9.json` (resolve SHIP-5: 49 → 64, +15, gate cleared). Older files are the 49 state and the 39 pre-link state, kept for history. See `docs/evidence/README.md` for the era note.
+- **Live MCP evidence:** `docs/evidence/mcp-live-output-SHIP-1-round11.json` (4/4 tools, SHIP-1 49, identity "user", what-if 49 → 64, source "twg+jira", run 4 Dec 2026) + the real-assumption what-if run `docs/evidence/mcp-whatif-SHIP-5-round11.json` (resolve SHIP-5: 49 → 64, +15, gate cleared). Older files are the 49 state and the 39 pre-link state, kept for history. See `docs/evidence/README.md` for the era note.
 - **Judge instructions:** `docs/JUDGES.md` — install on a clean site, seed data, expected numbers, trigger + PR verification steps, and the §8 audit map (every file the judge should read).
 
 ## Known platform limits (read before judging the zeros)
