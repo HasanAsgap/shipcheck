@@ -324,10 +324,17 @@ function GateSettings({ projectKey }) {
   const [mirror, setMirror] = useState('');
   const [lastRun, setLastRun] = useState(null);
   const [saving, setSaving] = useState(false);
+  // Override reason (fix round 14, P0-4a): the standing reason for
+  // shipping with blockers, stored in KVS and attached to every 'note'
+  // decision in the Forge log + last-run marker.
+  const [reason, setReason] = useState('');
+  const [reasonDraft, setReasonDraft] = useState('');
+  const [reasonStatus, setReasonStatus] = useState('');
+  const [reasonSaving, setReasonSaving] = useState(false);
   useEffect(() => {
     let cancelled = false;
     invoke('getGateMode', { projectKey })
-      .then((res) => { if (!cancelled && res?.ok) { setMode(res.mode); setDraft(res.mode); setSource(res.source || ''); if (res?.lastRun) setLastRun(res.lastRun); } })
+      .then((res) => { if (!cancelled && res?.ok) { setMode(res.mode); setDraft(res.mode); setSource(res.source || ''); if (res?.lastRun) setLastRun(res.lastRun); if (res?.overrideReason?.reason) { setReason(res.overrideReason.reason); setReasonDraft(res.overrideReason.reason); } } })
       .catch(() => { if (!cancelled) setStatus('Could not load the ship gate settings.'); });
     return () => { cancelled = true; };
   }, [projectKey]);
@@ -350,6 +357,22 @@ function GateSettings({ projectKey }) {
     } catch (e) {
       setStatus(`Could not save: ${String(e?.message || e)}`);
     } finally { setSaving(false); }
+  };
+  const saveReason = async () => {
+    setReasonSaving(true);
+    setReasonStatus('');
+    try {
+      const res = await invoke('saveOverrideReason', { projectKey, reason: reasonDraft });
+      if (res?.ok) {
+        setReason(res.reason);
+        setReasonDraft(res.reason);
+        setReasonStatus('Saved — “note” decisions will carry this reason.');
+      } else {
+        setReasonStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);
+      }
+    } catch (e) {
+      setReasonStatus(`Could not save: ${String(e?.message || e)}`);
+    } finally { setReasonSaving(false); }
   };
   const sourceNote = source === 'kvs'
     ? 'The current mode was set on this page.'
@@ -378,7 +401,7 @@ function GateSettings({ projectKey }) {
           <input type="radio" name="gate-mode" checked={draft === 'warn'} onChange={() => setDraft('warn')} />
         </label>
         <label className="settings-row">
-          <span><strong>Note</strong> — the transition always goes through, but the ship-with-blockers is recorded as decision “note” in the Forge logs and the last-run marker, as an audit trail. Record the reason as a comment on the epic — the validator cannot ask for it mid-transition.</span>
+          <span><strong>Note</strong> — the transition always goes through, but the ship-with-blockers is recorded as decision “note” in the Forge logs and the last-run marker, as an audit trail. Write the reason in the box below — it is stored with the project and attached to every “note” decision.</span>
           <input type="radio" name="gate-mode" checked={draft === 'note'} onChange={() => setDraft('note')} />
         </label>
         <label className="settings-row">
@@ -391,6 +414,35 @@ function GateSettings({ projectKey }) {
         {status ? <span className="muted">{status}</span> : null}
       </div>
       {mirror ? <p className="muted">{mirror}</p> : null}
+      <div className="card" style={{ marginTop: '12px' }}>
+        <h3>Override reason — note mode</h3>
+        <p className="subtitle">
+          The standing reason for shipping with blockers open. It is stored with this project and attached to every
+          “note” decision in the Forge logs and the last-run marker below — so the audit trail says WHY the ship went
+          through, not just that it did. A validator cannot ask for a reason mid-transition; this is the reason it uses.
+        </p>
+        <textarea
+          className="reason-input"
+          value={reasonDraft}
+          onChange={(e) => setReasonDraft(e.target.value)}
+          placeholder="e.g. Hotfix for the checkout outage — the blocker is a sandbox outage, not a code defect; shipping with the payment team on standby."
+          rows={3}
+          maxLength={500}
+        />
+        <div className="settings-actions">
+          <button className="btn" onClick={saveReason} disabled={reasonSaving || !reasonDraft.trim() || reasonDraft.trim() === reason.trim()}>Save reason</button>
+          {reasonStatus ? <span className="muted">{reasonStatus}</span> : null}
+        </div>
+        {reason ? (
+          <p className="muted">Stored reason: “{reason}”</p>
+        ) : (
+          <p className="muted">No override reason recorded yet — “note” decisions will be logged without one.</p>
+        )}
+        {lastRun?.reason ? (
+          <p className="muted">Last override ({lastRun.issueKey}, {lastRun.decision}): “{lastRun.reason}”</p>
+        ) : null}
+        <p className="muted">An automatic audit comment on the epic itself is not possible yet — the app has no write permission for Jira issues. The reason above is the audit trail until that changes (see Known limits).</p>
+      </div>
       <p className="muted">The gate only runs when the validator is added to a workflow transition (see above) — without that step it never runs and nothing is logged. Once it runs, it always fails open: if the risk data cannot be read, the ship goes through and the failure is logged — a broken check never freezes a release. Only a project admin can change this setting.</p>
     </div>
   );
@@ -531,7 +583,31 @@ function WhatIfPanel({ input, readiness, weights, bands }) {
   );
 }
 
-function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl, config, identity }) {
+// Who holds the open work (fix round 14, P1-8 — ReleaseReady parity).
+// Display only: name + open-item count + team names from the Teamwork
+// Graph. Never a scoring input. Renders only when the backend supplied
+// people (live panel); the demo epics have none.
+function PeopleSection({ people }) {
+  const list = Array.isArray(people) ? people : [];
+  if (list.length === 0) return null;
+  return (
+    <div className="people">
+      <h3>Who holds the open work</h3>
+      <ul>
+        {list.map((p) => (
+          <li key={p.accountId || p.displayName}>
+            <strong>{p.displayName}</strong>
+            {p.openCount != null ? ` — ${p.openCount} open item${p.openCount === 1 ? '' : 's'}` : ''}
+            {(p.teamNames || []).length > 0 ? ` · ${(p.teamNames || []).join(', ')}` : ' · team unknown'}
+          </li>
+        ))}
+      </ul>
+      <p className="muted">Teams come from the Teamwork Graph; “team unknown” means the graph could not read that membership, not that the person has no team. This section never changes the score.</p>
+    </div>
+  );
+}
+
+function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl, config, identity, people }) {
   const counts = readiness.counts || {};
   return (
     <div className="card">
@@ -572,6 +648,7 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpen
           {readiness.findings.map((f) => <Finding key={f.id} f={f} onOpenIssue={onOpenIssue} siteUrl={siteUrl} />)}
         </ul>
       )}
+      <PeopleSection people={people} />
       <p className="source">
         Source: {demo ? 'Demo data (sample, not your Jira)' : source === 'twg+jira' ? 'Teamwork Graph + Jira' : 'Jira only — Teamwork Graph unavailable, score from Jira data alone'}
         {!demo && identity ? ` · Read as ${identity === 'user' ? 'you (permission-filtered)' : 'the app (no user context — may include items you cannot see)'}` : ''}
@@ -738,6 +815,7 @@ export default function App() {
         siteUrl={state.siteUrl}
         config={d.config}
         identity={d.identity}
+        people={d.people}
       />
       <DependencyGraph input={d.input} onOpenIssue={openIssue} />
       <WhatIfPanel input={d.input} readiness={d.readiness} weights={d.config?.weights} bands={d.config?.bands} />

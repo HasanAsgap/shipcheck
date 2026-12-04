@@ -23,6 +23,10 @@ export const WEIGHTS = {
   overloadedAssigneeEach: 5, // per assignee with >8 open items
   overloadedAssigneeCap: 10,
   staleActivity: 5, // no update/comment in 14 days while work is open
+  incidentSevEach: 10, // per open SEV-1/2 incident colliding with this release
+  incidentSevCap: 20,
+  staleRunbook: 8, // newest linked runbook page not updated in staleRunbookDays
+  staleRunbookDays: 90,
   overloadThreshold: 8, // open items per assignee before "overloaded"
   stalePageDays: 180,
   staleActivityDays: 14,
@@ -86,6 +90,7 @@ function hasTestEvidence(children, pages) {
  * @param {Array}  input.children [{ key, summary, status, issuetype, assignee, labels, updated, url? }]
  * @param {Array}  input.blockers [{ key, summary, status, priority, url }]
  * @param {Array}  input.pullRequests [{ id, title, state, approved, checksFailed, url }]
+ * @param {Array}  input.incidents [{ key, severity ('SEV-1'|'SEV-2'), summary, status, components, labels, url }] — open SEV-1/2 incidents in the project (JQL labels in (sev-1, sev-2)); a failed fetch means [] + a note, never a deduction
  * @param {boolean} [input.prsUnknown] — true when the PR source could not be read at all; 0 open PRs then means "unknown", not "none"
  * @param {Array}  input.pages [{ id, title, url, lastUpdated }] (lastUpdated may be null = unknown)
  * @param {Array}  input.assigneeLoad [{ accountId, displayName, openCount }]
@@ -295,6 +300,74 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
           action: 'Check whether this work is still active.',
         });
       }
+    }
+  }
+
+  // 9. Open SEV-1/2 incidents colliding with this release (fix round 14,
+  // P1-6 — ShipGuard parity). An incident collides when it shares a
+  // component with the epic or any child, or shares a non-SEV label with
+  // either. When neither side carries components/labels to compare, any
+  // open SEV-1/2 in the project counts — an open SEV-1 with nothing to
+  // compare against is still release-relevant. Done incidents never
+  // count; the sev labels themselves are never compared (they are the
+  // filter, not a signal). The engine does not know the incidents unless
+  // jira.js fetched them — a failed fetch means no deduction and a note
+  // (the collector says so), never a silent pass.
+  const incidents = Array.isArray(input.incidents) ? input.incidents : [];
+  const childComponents = new Set(children.flatMap((c) => c.components || []));
+  const childLabels = new Set(children.flatMap((c) => c.labels || []));
+  const issueLabels = new Set((issue.labels || []).filter((l) => !/^sev-[12]$/i.test(l)));
+  const issueComponents = new Set(issue.components || []);
+  const comparable = childComponents.size + childLabels.size + issueLabels.size + issueComponents.size > 0;
+  const colliding = incidents.filter((inc) => {
+    if (isDone(inc.status)) return false;
+    if (!comparable) return true;
+    const incComponents = inc.components || [];
+    const incLabels = (inc.labels || []).filter((l) => !/^sev-[12]$/i.test(l));
+    return (
+      incComponents.some((c) => childComponents.has(c) || issueComponents.has(c)) ||
+      incLabels.some((l) => childLabels.has(l) || issueLabels.has(l))
+    );
+  });
+  if (colliding.length > 0) {
+    const amount = Math.min(colliding.length * w.incidentSevEach, w.incidentSevCap);
+    const worst = colliding.some((i) => /^sev-1$/i.test(i.severity || '')) ? 'blocker' : 'high';
+    deduct('open-incidents', amount, {
+      id: 'open-incidents',
+      severity: worst,
+      title: `${colliding.length} open SEV-1/2 incident${colliding.length > 1 ? 's' : ''} colliding with this release`,
+      detail: colliding.slice(0, 3).map((i) => `${i.key} (${i.severity || 'SEV-?'}): ${i.summary || ''}`).join(' | '),
+      url: colliding[0]?.url || null,
+      action: 'Resolve the incidents or confirm they do not affect this release.',
+    });
+  }
+
+  // 10. Runbook freshness (fix round 14, P1-6 — ShipGuard parity). A linked
+  // page titled like a runbook that has not been updated in 90 days is
+  // stale. No runbook page linked at all is "unknown", not a pass and not
+  // a deduction — the decision-page check already deducts when NOTHING is
+  // linked, and flagging every release without a runbook would make the
+  // check noise. (A rollback-section check would need the page body,
+  // which the app cannot read with its current scopes — see Known limits.)
+  if (hasWork && pages.length > 0) {
+    const runbooks = pages.filter((p) => /runbook/i.test(p.title || ''));
+    if (runbooks.length > 0) {
+      const known = runbooks.filter((p) => p.lastUpdated);
+      if (known.length > 0) {
+        const newest = known.reduce((a, b) => (new Date(a.lastUpdated) > new Date(b.lastUpdated) ? a : b));
+        if (daysBetween(new Date(newest.lastUpdated), now) > w.staleRunbookDays) {
+          deduct('stale-runbook', w.staleRunbook, {
+            id: 'stale-runbook',
+            severity: 'medium',
+            title: `Runbook last updated ${Math.floor(daysBetween(new Date(newest.lastUpdated), now))} days ago`,
+            detail: newest.title || newest.url || '',
+            url: newest.url || null,
+            action: 'Re-confirm the runbook is still current.',
+          });
+        }
+      }
+    } else {
+      notes.push('No runbook page linked — runbook freshness unknown.');
     }
   }
 

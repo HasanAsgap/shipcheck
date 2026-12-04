@@ -44,6 +44,9 @@ export function compactReadiness(r) {
     topFindings: top,
     counts: r.readiness.counts,
     notes: r.readiness.notes,
+    // Who holds the open work (fix round 14, P1-8): [{ accountId,
+    // displayName, openCount, teamNames }] — display only, never scored.
+    people: Array.isArray(r.people) ? r.people : [],
   };
 }
 

@@ -87,6 +87,19 @@ test('compactReadiness carries the identity field', () => {
   ]);
 });
 
+test('compactReadiness carries the people list (fix round 14, P1-8)', () => {
+  const withPeople = {
+    ...fakeR,
+    people: [
+      { accountId: 'a1', displayName: 'Ana', openCount: 3, teamNames: ['Checkout'] },
+      { accountId: 'a2', displayName: 'Budi', openCount: 0, teamNames: [] },
+    ],
+  };
+  assert.deepEqual(compactReadiness(withPeople).people, withPeople.people);
+  // A readiness without people (older callers) maps to an empty list.
+  assert.deepEqual(compactReadiness(fakeR).people, []);
+});
+
 // --- get-release-readiness (fix round 12: MCP fixVersions parity) --------
 
 const fakeProject = {

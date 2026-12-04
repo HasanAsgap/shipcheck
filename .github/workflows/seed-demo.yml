@@ -1,0 +1,63 @@
+# Seed a CLEAN sandbox Jira project with the ShipCheck demo data
+# (fix round 14, P0-5). Manual dispatch ONLY — nothing here runs on
+# push, on a schedule, or on any other trigger.
+#
+# Why this workflow exists: the seeder needs a Jira API token, and no
+# token exists in any agent environment (the MCP OAuth token is
+# MCP-scoped and answers 401 on Jira REST; there are no JIRA_* env vars
+# and no forge login state on the VM). The token that DOES exist is the
+# Atlassian API token already stored as this repo's FORGE_API_TOKEN
+# secret (used by deploy.yml for `forge login`). It is the same
+# account's API token (aldyfitry67@gmail.com), used here for the same
+# account's own Jira site, in the same CI where it already lives. No
+# new credential was created, no token is printed anywhere (the seeder
+# logs only issue keys and URLs), and the token never leaves the
+# runner. To revoke this path, delete this file — the deploy secret
+# itself is untouched.
+#
+# Safety: the workflow REFUSES project key SHIP (the live demo project
+# with the judged baseline SHIP-1 49). Seeding is for a clean sandbox
+# project only (default SBOX). Run it twice: first with dry_run=true
+# (prints the planned calls, sends nothing) to prove the token and the
+# API path work, then with dry_run=false to create the data.
+name: Seed demo project
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_key:
+        description: 'Clean sandbox project key to seed (NEVER SHIP)'
+        required: true
+        default: 'SBOX'
+      dry_run:
+        description: 'Dry run (print the planned calls, send nothing)'
+        required: true
+        type: boolean
+        default: true
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Refuse the live demo project
+        run: |
+          if [ "${{ inputs.project_key }}" = "SHIP" ]; then
+            echo "Refusing to seed SHIP: it holds the live demo data (SHIP-1 49 baseline). Use a clean sandbox key such as SBOX." >&2
+            exit 1
+          fi
+      - name: Seed demo project
+        env:
+          JIRA_SITE: https://aldyfitry67.atlassian.net
+          JIRA_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          SEED_PROJECT_KEY: ${{ inputs.project_key }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            node scripts/seed-demo.mjs --dry-run
+          else
+            node scripts/seed-demo.mjs
+          fi

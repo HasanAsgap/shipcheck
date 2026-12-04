@@ -134,7 +134,37 @@ export async function assigneeLoadFromGraph(assignees, notes) {
   return { load, notes };
 }
 
-// Comments + linked goals for one work item, from the graph.
+// Teams each assignee belongs to, from the graph (fix round 14, P1-8 —
+// ReleaseReady parity: "who holds the open work"). Display only — never
+// a scoring input. The queryFn is injectable so unit tests can stub it
+// (the live path is twgAll, over the existing Q.userTeams query). The
+// team's name is read defensively (displayName first — that is what
+// Q.userTeams selects — then name, then a wrapped node.team), because
+// the connection variant may differ. A failed read means the person
+// shows without teams (never an error): the panel renders names +
+// open counts either way.
+export async function assigneeTeamsFromGraph(accountIds, notes, queryFn = twgAll) {
+  const teamsByAccount = new Map();
+  const failures = [];
+  for (const accountId of accountIds) {
+    if (!accountId) continue;
+    const r = await queryFn('userTeams', Q.userTeams, { userId: userAri(accountId) }, 'atlassianUserInTeams', 1);
+    if (!r.ok) {
+      failures.push(accountId);
+      continue;
+    }
+    const names = r.nodes
+      .map((n) => n?.displayName || n?.name || n?.team?.displayName || n?.team?.name || null)
+      .filter(Boolean);
+    teamsByAccount.set(accountId, [...new Set(names)]);
+  }
+  if (failures.length > 0) {
+    notes.push(
+      `Teamwork Graph could not read team membership for ${failures.length} ${failures.length > 1 ? 'people' : 'person'} — who-holds-what shows names without teams.`,
+    );
+  }
+  return teamsByAccount;
+}
 export async function workItemContextFromGraph(issueAri, notes) {
   const [comments, goals] = await Promise.all([
     twgAll('workItemComments', Q.workItemComments, { id: issueAri, since: 'P90D' }, 'jiraWorkItemComments'),

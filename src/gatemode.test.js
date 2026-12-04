@@ -9,6 +9,12 @@ import {
   DEFAULT_GATE_MODE,
   gateModeKey,
   gateLastRunKey,
+  gateOverrideReasonKey,
+  MAX_OVERRIDE_REASON_LENGTH,
+  parseOverrideReason,
+  getOverrideReason,
+  saveOverrideReason,
+  gateRunInfo,
   parseGateMode,
   resolveGateMode,
   getGateMode,
@@ -149,4 +155,75 @@ test('recordGateRun + getGateLastRun round-trip; null when never run', async () 
 test('recordGateRun / getGateLastRun never throw on a broken store', async () => {
   assert.equal(await recordGateRun('SHIP', { issueKey: 'SHIP-6', mode: 'block', decision: 'block' }, brokenStore), false);
   assert.equal(await getGateLastRun('SHIP', brokenStore), null);
+});
+
+// --- Override reason (fix round 14, P0-4a) ------------------------------
+
+test('gateOverrideReasonKey namespaces the reason per project', () => {
+  assert.equal(gateOverrideReasonKey('ship'), 'gate-override-reason:SHIP');
+  assert.equal(gateOverrideReasonKey('  SHIP-1 '), 'gate-override-reason:SHIP-1');
+  assert.notEqual(gateOverrideReasonKey('SHIP'), gateModeKey('SHIP'));
+  assert.notEqual(gateOverrideReasonKey('SHIP'), gateLastRunKey('SHIP'));
+  assert.equal(MAX_OVERRIDE_REASON_LENGTH, 500);
+});
+
+test('parseOverrideReason trims, drops empties, truncates long reasons', () => {
+  assert.equal(parseOverrideReason('  Hotfix for the outage  '), 'Hotfix for the outage');
+  assert.equal(parseOverrideReason({ reason: '  Ship it  ' }), 'Ship it');
+  assert.equal(parseOverrideReason(''), null);
+  assert.equal(parseOverrideReason('   '), null);
+  assert.equal(parseOverrideReason(null), null);
+  assert.equal(parseOverrideReason(undefined), null);
+  assert.equal(parseOverrideReason({}), null);
+  assert.equal(parseOverrideReason(42), null);
+  const long = 'x'.repeat(600);
+  const parsed = parseOverrideReason(long);
+  assert.equal(parsed.length, 500);
+  assert.equal(parsed, 'x'.repeat(500));
+});
+
+test('saveOverrideReason + getOverrideReason round-trip; per-project isolation', async () => {
+  const s = store();
+  assert.equal(await getOverrideReason('SHIP', s), null);
+  const saved = await saveOverrideReason('SHIP', '  Hotfix for the checkout outage  ', s);
+  assert.equal(saved.ok, true);
+  assert.equal(saved.reason, 'Hotfix for the checkout outage');
+  assert.equal(typeof saved.updatedAt, 'number');
+  const back = await getOverrideReason('SHIP', s);
+  assert.equal(back.reason, 'Hotfix for the checkout outage');
+  assert.equal(back.updatedAt, saved.updatedAt);
+  // Another project sees nothing; overwriting replaces the reason.
+  assert.equal(await getOverrideReason('OTHER', s), null);
+  await saveOverrideReason('SHIP', 'Second reason', s);
+  assert.equal((await getOverrideReason('SHIP', s)).reason, 'Second reason');
+});
+
+test('saveOverrideReason rejects an empty reason and never throws on a broken store', async () => {
+  const s = store();
+  for (const bad of ['', '   ', null, undefined]) {
+    const r = await saveOverrideReason('SHIP', bad, s);
+    assert.equal(r.ok, false);
+    assert.match(r.errors[0], /empty reason/i);
+  }
+  assert.equal(await s.get(gateOverrideReasonKey('SHIP')), null);
+  assert.equal(await getOverrideReason('SHIP', brokenStore), null);
+  const r = await saveOverrideReason('SHIP', 'Hotfix', brokenStore);
+  assert.equal(r.ok, false);
+  assert.match(r.errors[0], /Could not save/);
+});
+
+test('gateRunInfo carries the reason only when non-empty; recordGateRun persists it', async () => {
+  const withReason = gateRunInfo({ issueKey: 'SHIP-8', mode: 'note', decision: 'note', reason: 'Hotfix for the outage' });
+  assert.equal(withReason.reason, 'Hotfix for the outage');
+  assert.equal(withReason.decision, 'note');
+  assert.equal(typeof withReason.updatedAt, 'number');
+  const withoutReason = gateRunInfo({ issueKey: 'SHIP-8', mode: 'block', decision: 'block', reason: '   ' });
+  assert.equal('reason' in withoutReason, false);
+  assert.equal('reason' in gateRunInfo({ issueKey: 'SHIP-8', mode: 'note', decision: 'note' }), false);
+  // Round-trip through the marker store.
+  const s = store();
+  await recordGateRun('SHIP', { issueKey: 'SHIP-8', mode: 'note', decision: 'note', reason: 'Hotfix for the outage' }, s);
+  assert.equal((await getGateLastRun('SHIP', s)).reason, 'Hotfix for the outage');
+  await recordGateRun('SHIP', { issueKey: 'SHIP-9', mode: 'block', decision: 'block' }, s);
+  assert.equal('reason' in (await getGateLastRun('SHIP', s)), false);
 });
