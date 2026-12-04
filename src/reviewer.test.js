@@ -10,6 +10,7 @@ import {
   saveReviewerEnabled,
   parseApproval,
   buildApproval,
+  suggestReviewers,
   getApproval,
   saveApproval,
   isApprovalValid,
@@ -185,4 +186,51 @@ test('applyReviewer: disabled Reviewer never consults the approval; non-block de
   const noted = applyReviewer({ decision: note, enabled: true, ...validArgs() });
   assert.equal(noted.decision, note);
   assert.equal(noted.approvalCheck, null);
+});
+
+// --- suggestReviewers: the Teamwork Graph people-context payoff (fix round 19) ----
+
+const comments = [
+  { createdAt: '2026-11-25T10:00:00.000Z', authorName: 'Ana', authorAccountId: 'a1' },
+  { createdAt: '2026-11-24T10:00:00.000Z', authorName: 'Bo', authorAccountId: 'a2' },
+  { createdAt: '2026-11-23T10:00:00.000Z', authorName: 'Cy', authorAccountId: 'a3' },
+];
+const people = [
+  { accountId: 'a1', displayName: 'Ana', openCount: 2, teamNames: ['Checkout'] },
+  { accountId: 'a4', displayName: 'Dee', openCount: 5, teamNames: [] },
+  { accountId: 'a5', displayName: 'Eli', openCount: 0, teamNames: ['Platform'] },
+];
+
+test('suggestReviewers: recent commenters first (Teamwork Graph), then loaded assignees', () => {
+  const r = suggestReviewers({ issueKey: 'SHIP-1', comments, people, assigneeAccountId: 'a9', excludeAccountIds: [] });
+  assert.deepEqual(r.map((s) => s.accountId), ['a1', 'a2', 'a3', 'a4', 'a5']);
+  assert.equal(r[0].source, 'teamwork-graph-comment');
+  assert.match(r[0].reason, /commented on SHIP-1/);
+  assert.deepEqual(r[0].teamNames, ['Checkout']);
+  assert.equal(r[0].openCount, 2);
+  assert.equal(r[3].source, 'jira-assignee');
+  assert.match(r[3].reason, /holds 5 open items/);
+  assert.match(r[4].reason, /assigned to this epic/);
+});
+
+test('suggestReviewers: the epic assignee and the caller are excluded, a person appears once', () => {
+  const r = suggestReviewers({ issueKey: 'SHIP-1', comments, people, assigneeAccountId: 'a1', excludeAccountIds: ['a2'] });
+  assert.deepEqual(r.map((s) => s.accountId), ['a3', 'a4', 'a5']);
+});
+
+test('suggestReviewers: comments without an account id are skipped, result caps at 5', () => {
+  const many = Array.from({ length: 8 }, (_, i) => ({
+    createdAt: `2026-11-2${i % 10}T10:00:00.000Z`,
+    authorName: `P${i}`,
+    authorAccountId: `p${i}`,
+  }));
+  many.push({ createdAt: '2026-11-25T10:00:00.000Z', authorName: 'NoId', authorAccountId: null });
+  const r = suggestReviewers({ issueKey: 'SHIP-1', comments: many, people: [], assigneeAccountId: null, excludeAccountIds: [] });
+  assert.equal(r.length, 5);
+  assert.ok(r.every((s) => s.accountId.startsWith('p')));
+});
+
+test('suggestReviewers: no comments and no people returns an empty list', () => {
+  assert.deepEqual(suggestReviewers({ issueKey: 'SHIP-1', comments: [], people: [], assigneeAccountId: null, excludeAccountIds: [] }), []);
+  assert.deepEqual(suggestReviewers({ issueKey: 'SHIP-1', comments: null, people: null, assigneeAccountId: null, excludeAccountIds: null }), []);
 });

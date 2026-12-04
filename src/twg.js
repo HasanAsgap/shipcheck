@@ -147,7 +147,10 @@ export async function workItemContextFromGraph(issueAri, notes) {
   if (!comments.ok) notes.push(`Teamwork Graph could not read comments: ${comments.error}`);
   if (!goals.ok) notes.push(`Teamwork Graph could not read linked goals: ${goals.error}`);
   return {
-    comments: comments.nodes.map((c) => ({ createdAt: c.createdAt, authorName: c.author?.name || null })),
+    // Fix round 19: keep the commenter's accountId (the query already selects
+    // it via `... on AtlassianUser { accountId }`) so Reviewer Mode can suggest
+    // real people from Teamwork Graph instead of only Jira assignees.
+    comments: comments.nodes.map((c) => ({ createdAt: c.createdAt, authorName: c.author?.name || null, authorAccountId: c.author?.accountId || null })),
     goals: goals.nodes.map((g) => ({ name: g.name, url: g.url })),
     twgOk: comments.ok || goals.ok,
   };

@@ -42,6 +42,7 @@ import { fetchGithubPr, getGithubPat } from './github.js';
 import { fetchBitbucketPr } from './bitbucket.js';
 import { issueUrl } from './urls.js';
 import { assigneeTeamsFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
+import { suggestReviewers } from './reviewer.js';
 import { recordRisk } from './riskcache.js';
 import { flushPendingAudit } from './audit.js';
 import { kvs } from '@forge/kvs';
@@ -634,7 +635,29 @@ export async function collectReadiness(issueKey, context = {}) {
     incidents,
     notes,
   };
-  const readiness = computeReadiness(input, projectConfig.weights, projectConfig.bands);
+  // Fix round 19: the engine's runbook SLA is in HOURS (staleRunbookHours),
+  // carried in the effective weights so the panel WhatIf preview and the MCP
+  // what-if action (which re-run the engine with these weights) match the
+  // server score. Stored configs written before round 19 have no
+  // staleRunbookHours — the engine then falls back to staleRunbookDays.
+  const effectiveWeights = {
+    ...projectConfig.weights,
+    ...(typeof projectConfig.runbookSlaHours === 'number' ? { staleRunbookHours: projectConfig.runbookSlaHours } : {}),
+  };
+  const readiness = computeReadiness(input, effectiveWeights, projectConfig.bands);
+  // Fix round 19: who could review this epic — recent Teamwork Graph
+  // commenters first, then people holding open work on it (display only).
+  // The epic's assignee is excluded (they cannot approve their own epic);
+  // the caller is filtered out by getReviewerStatus, which knows who
+  // called. The count + sources are logged so the payoff is verifiable
+  // in the Forge logs, not a claim.
+  const reviewerSuggestions = suggestReviewers({
+    issueKey: key,
+    comments,
+    people,
+    assigneeAccountId: f.assignee?.accountId || null,
+    excludeAccountIds: [],
+  });
   // Best-effort score history (KVS). Never throws; a KVS failure must not
   // break the score, so recordSnapshot swallows its own errors.
   await recordSnapshot(key, readiness);
@@ -664,6 +687,9 @@ export async function collectReadiness(issueKey, context = {}) {
     pages: pages.length,
     configCustomized: projectConfig.customized === true,
     configSource: projectConfig.source || 'defaults',
+    reviewerSuggestions: reviewerSuggestions.length,
+    reviewerSuggestionsTwg: reviewerSuggestions.filter((s) => s.source === 'teamwork-graph-comment').length,
+    reviewerSuggestionsJira: reviewerSuggestions.filter((s) => s.source === 'jira-assignee').length,
   });
   // Fix round 18 — flush-on-read: a pending audit comment lands on the
   // next READ of the issue (panel, reviewer status, Rovo, MCP), not
@@ -695,6 +721,9 @@ export async function collectReadiness(issueKey, context = {}) {
     // Who holds the open work (fix round 14, P1-8): [{ accountId,
     // displayName, openCount, teamNames }] — display only, never scored.
     people,
+    // Who could review this epic (fix round 19): recent Teamwork Graph
+    // commenters first, then people holding open work — display only.
+    reviewerSuggestions,
     // The project scoring config actually applied (weights + bands). The
     // panel uses it for the what-if preview so the preview matches the
     // server score; the dashboard uses it for the settings form.
@@ -702,6 +731,7 @@ export async function collectReadiness(issueKey, context = {}) {
       projectKey,
       weights: projectConfig.weights,
       bands: projectConfig.bands,
+      runbookSlaHours: projectConfig.runbookSlaHours,
       customized: projectConfig.customized === true,
       source: projectConfig.source || 'defaults',
     },

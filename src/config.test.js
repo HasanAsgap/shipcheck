@@ -109,11 +109,56 @@ test('saveProjectConfig returns the property mirror for the admin', async () => 
   const r = await saveProjectConfig('SHIP', { weights: { blockerEach: 5 }, bands: {} }, store);
   assert.equal(r.ok, true);
   assert.equal(r.config.weights.blockerEach, 5);
-  assert.deepEqual(r.propertyBody, { weights: r.config.weights, bands: r.config.bands });
+  assert.deepEqual(r.propertyBody, { weights: r.config.weights, bands: r.config.bands, runbookSlaHours: r.config.runbookSlaHours });
   assert.match(r.mirror, /shipcheck-config/);
   assert.match(r.mirror, /SHIP/);
   // And the value is really in the store for the next read.
   const back = await getProjectConfig('SHIP', { store, fetchProperty: async () => null });
   assert.equal(back.weights.blockerEach, 5);
   assert.equal(back.source, 'kvs');
+});
+
+// --- Configurable runbook-freshness SLA (fix round 19) ----
+
+test('defaults carry the 90-day runbook SLA, not customized', () => {
+  const d = defaultConfig();
+  assert.equal(d.runbookSlaHours, 2160);
+  assert.equal(d.customized, false);
+});
+
+test('validateConfig applies a runbook SLA override and marks customized', () => {
+  const { config, errors } = validateConfig({ runbookSlaHours: 1 });
+  assert.deepEqual(errors, []);
+  assert.equal(config.runbookSlaHours, 1);
+  assert.equal(config.customized, true);
+  // Untouched weights stay at defaults.
+  assert.deepEqual(config.weights, WEIGHTS);
+});
+
+test('validateConfig clamps the runbook SLA to 1h..2160h and reports it', () => {
+  const low = validateConfig({ runbookSlaHours: 0 });
+  assert.equal(low.config.runbookSlaHours, 1);
+  assert.equal(low.errors.length, 1);
+  assert.match(low.errors[0], /runbookSlaHours clamped to 1/);
+  const high = validateConfig({ runbookSlaHours: 99999 });
+  assert.equal(high.config.runbookSlaHours, 2160);
+  assert.equal(high.errors.length, 1);
+  assert.match(high.errors[0], /runbookSlaHours clamped to 2160/);
+});
+
+test('validateConfig ignores a non-numeric runbook SLA and keeps the default', () => {
+  const { config, errors } = validateConfig({ runbookSlaHours: 'junk' });
+  assert.equal(config.runbookSlaHours, 2160);
+  assert.equal(config.customized, false);
+  assert.equal(errors.length, 1);
+});
+
+test('saveProjectConfig persists the runbook SLA and mirrors it in propertyBody', async () => {
+  const store = mapStore();
+  const r = await saveProjectConfig('SHIP', { runbookSlaHours: 24 }, store);
+  assert.equal(r.ok, true);
+  assert.equal(r.config.runbookSlaHours, 24);
+  assert.equal(r.propertyBody.runbookSlaHours, 24);
+  const back = await getProjectConfig('SHIP', { store, fetchProperty: async () => null });
+  assert.equal(back.runbookSlaHours, 24);
 });
