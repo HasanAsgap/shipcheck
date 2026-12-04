@@ -8,14 +8,13 @@ for the panel or MCP (Rovo chat needs a paid plan).
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** deploy package HEAD 4791d85,
-  deploy run 47395172627 (5 Dec 2026, `forge lint` clean, deployed
-  v7.1.0) —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47395172627 — unit
-  tests 267/267 in CI (runs 47394946531 + 47395156317 — both green on unit tests; the only red step was the docs-numbers check, fixed by the docs update that moved the numbers to this version). Fresh-clone test
-  NOT run in round 19; substitute: the
-  deploy package was verified 116 entries, 115 of 116 byte-identical to the files at main 4791d85
-  (0 mismatch on source/docs, `testzip` clean — the 1 exception is the nested copy of the deploy package itself).
+- **Deployed build:** deploy package HEAD c38562d1,
+  deploy run 47408973670 (5 Dec 2026, `forge lint` clean, deployed
+  v7.3.0) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/47408973670 — unit
+  tests 283/283 in CI (code PR #80 run 47408242683 green, zip PR #81 run 47408683227 green). Fresh-clone-equivalent test run in round 21 (tarball of main c38562d1, `npm ci` + `npm test`): 283/283, 0 fail; the
+  deploy package was verified 132 entries, 120/120 files byte-identical to the tree at main c38562d1
+  (0 mismatch, `testzip` clean, no nested zip — the only tree blob not in the zip is the zip file itself).
 - **App ID:** cc9d2c11-d724-4221-b7a9-6d7ff4a09686 — the only app id in this
   repo. It is the id in manifest.yml (`app.id`), in the installation link
   path (Field 11), and in the MCP endpoint
@@ -710,3 +709,22 @@ note mode is still open for the parent).
 - **Version note:** live is **v7.1.0, NOT v6.3.1** — Forge bumped MAJOR at v7.0.0 for the new scope, then the minor on every deploy after that.
 - **Not yet proven live (honest):** (1) TWG reviewer suggestions rendering in the panel + the `twg-reviewer-suggestions` log line — unit tests cover the logic; needs a real panel load (browser re-test). Related: the round-19 report §7 notes MCP reads ran as identity `app` (source `jira-only`) on some paths since v7.0.0, with TWG failing "Authentication Required" — but the fresh post-deploy verify in this round returned identity `user` / source `twg+jira` on all five tools, so the grant state needs a live panel check to settle (browser re-test: if reviewer suggestions + team display render, the grant is fine; if not, re-authorize / re-consent in Manage apps). The score is unaffected either way (TWG has not scored since round 18). (2) Setup Status card render + its 6 checks on a real settings page (browser re-test). (3) Clean-tenant install dry-run — not done by anyone (brief in the round-19 report §9). (4) Video v7's end card carries the previous release's numbers; v8 (fresh numbers + real Jira pixels) is in preparation.
 - **Live re-test of round 19 (browser, pattern of round 18):** panel (reviewer suggestions + Setup card), validator transitions still green, baselines untouched (SHIP-1 49 Backlog; SBOX-1 89, SBOX-12 37). Then video v8 + **re-judge round 13** (new brief, Neon, Temporary chat, no raw YouTube URL).
+
+### Round 20 — deployed v7.2.0 (5 Dec 2026, deploy run 47401908023)
+
+- **Live re-test of round 19 (browser, 5 Dec 01:17–01:37 WIB):** Setup Status 6/6 ✓, a Note transition posted exactly 1 audit comment fast ("2 seconds ago") ✓, baselines restored (SHIP-1 49 Backlog, SBOX-1 89, SBOX-12 37) ✓. BUT "Who to ask" (TWG reviewer suggestions) did NOT render — the panel showed only "team unknown", Connections "No connectors available" even though all TWG scopes were checked in admin (suspected stale 3LO grant after the v7.0.0 major-scope upgrade; re-consent attempted via browser). Two small defects: "Last run [object Object]" + gate-mode lag one change. SBOX-33 is gone from the site — expected (temporary −8-proof epic, deleted at cleanup; proof in the round-19 evidence JSON).
+- **Fix 1 — "[object Object]" + gate-mode lag:** `formatGateLastRun` formatter for the Setup card's last-run line + the gate-mode re-check after Save (the card showed the PREVIOUS mode until the next fetch).
+- **Fix 2 — governance timeline in-panel + Source label:** NEW `src/govlog.js` (append-only KVS event log, cap 20) rendered inside the panel + the Source label corrected.
+- **Determination — "Who to ask" is CONSENT, not a code defect:** the panel only calls `asUser().requestTeamworkGraph` with no asApp fallback, so on a single-user site (Hasan is the only commenter) "no one else to ask" is the honest answer; the panel now says so instead of failing silently. Grant TWG appears recovered: MCP live now reports identity "user" / source "twg+jira" (round 19: "app" / "jira-only") — the browser re-consent is believed to have worked; visual confirmation follows in the round-20 re-test.
+- **Numbers this round:** tests **281/281** (267 + 14: govlog 6 NEW, setup +3, gatemode +3, reviewer +2), `npm run validate` PASSED (scope 15), deployed **v7.2.0** (main HEAD b0ae942, deploy run 47401908023, 21/21 green), MCP live 5/5 post-deploy (SHIP-1 49, what-if 49 → 64, identity "user", source "twg+jira"). Evidence: `docs/evidence/*-round20.json` (2 files, both v7.2.0).
+- **Live re-test of round 20 (browser, 5 Dec 01:56–02:05 WIB) — MIXED:** GovTimeline renders ✓, Source label fixed ✓, last-run shows the real date ✓, baselines clean (SHIP-1 49, SBOX-1 89, SBOX-12 37) ✓. Gate-mode lag only partly fixed (the card ends up right but still shows stale for a moment after Save). "Who to ask" still does NOT render at all + "team unknown" persists (even though MCP reports identity "user" — the MCP token is not the panel's asUser token, so the grant recovery may be MCP-side only). **REGRESSION (P0): the audit comment is GONE — a Note decision at 01:59 WIB never landed.** Root cause in round 21: the dedupe signature had no time in it.
+
+### Round 21 — deployed v7.3.0 (5 Dec 2026, deploy run 47408973670)
+
+- **Fix 1 — P0 audit comment missing (root cause measured):** `auditSignature` was `key|mode|decision|blockers|approval` — no score, no time. Two identical Note decisions (01:27 + 01:59 WIB, same blocker SBOX-25) shared one signature, so the second was skipped as a "duplicate". Fix: the signature now carries `createdAt`, and the validator uses ONE timestamp for the signature + the record. (The 01:59 comment itself never lands retroactively — that decision is permanently unrecorded; the fix prevents the next one.)
+- **Fix 2 — "Who to ask" + "team unknown":** `ReviewerPanel` returned `null` when Reviewer mode was off (the default), so the whole card — including Who-to-ask — never rendered; and the panel could not tell "graph read fine, this person has no team" from "graph failed to read". Fix: a compact off-card when Reviewer is off (title + explanation + the Who-to-ask block, no approve button); `people` now carries `teamsOk` — the panel prints "not in any team" when the read succeeds.
+- **Fix 3 — Setup card still showed the PREVIOUS mode right after Save:** the post-Save re-check returned the old mode (fetch/KVS propagation latency). Fix: the just-saved mode is shown at once ("just saved — confirming…") + the re-check repeats (3×1 s) until the fetch agrees, then returns to fetched truth.
+- **Numbers this round:** tests **283/283** (281 + 2: audit +2 — dedupe-signature createdAt + identical-decision regression), `npm run validate` PASSED (scope 15), deployed **v7.3.0** (main HEAD c38562d1, deploy run 47408973670, 21/21 green), MCP live 5/5 post-deploy (SHIP-1 49, what-if 49 → 64, SBOX-1 89, SBOX-12 37, identity "user", source "twg+jira"; `people` on SBOX-1 + SBOX-12: `teamsOk: true`, Hasan Asgap, 12 open, teamNames []). Evidence: `docs/evidence/*-round21.json` (4 files) + `docs/evidence/*-round20.json` (2 files, committed with this round).
+- **SBOX-12 37↔52 is status, not a defect:** the score follows the issue status (37 In Progress, 52 Done) — seen across re-tests, consistent with the scoring rules.
+- **Re-judge round 13 (Neon, after v7.3.0 live): 78/100 NO-GO — down from 81.** The judge cut 2 Tech points because the repo docs still said v7.2.0/281, so the v7.3.0/283 claim could not be verified from the repo. THIS docs PR closes that gap (README + DEVPOST-FINAL + JUDGES → v7.3.0/283/283, evidence round 20 + 21 committed) before re-judge round 14.
+- **Not yet proven live (honest):** (1) round-21 re-test (browser) — the 4 items: audit comment ≤60 s on a fresh Note transition, the Who-to-ask off-card, "not in any team", Setup optimistic "(just saved — confirming…)". (2) Clean-tenant install dry-run — still not done by anyone. (3) Video v8 (fresh numbers + real Jira pixels) is in preparation; v7's end card still carries the previous release's numbers.

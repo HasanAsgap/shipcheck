@@ -1,0 +1,56 @@
+{
+  "issueKey": "SHIP-1",
+  "summary": "Payment provider sandbox migration",
+  "status": "Backlog",
+  "score": 49,
+  "band": "Not ready",
+  "gates": [
+    {
+      "id": "critical-blocker",
+      "title": "1 critical blocker open",
+      "detail": "SHIP-5: Payment provider sandbox down",
+      "url": "https://aldyfitry67.atlassian.net/browse/SHIP-5",
+      "blockers": [
+        {
+          "key": "SHIP-5",
+          "summary": "Payment provider sandbox down",
+          "url": "https://aldyfitry67.atlassian.net/browse/SHIP-5"
+        }
+      ]
+    }
+  ],
+  "source": "twg+jira",
+  "identity": "user",
+  "topFindings": [
+    "blocker: 1 open blocker",
+    "blocker: Due date passed (2026-11-20)",
+    "high: 2 of 3 child issues still open",
+    "medium: No test evidence linked"
+  ],
+  "counts": {
+    "children": 3,
+    "openChildren": 2,
+    "openBlockers": 1,
+    "openPullRequests": 0,
+    "prsFromRemoteLinks": 0,
+    "prsUnknown": false,
+    "linkedPages": 1
+  },
+  "notes": [
+    "1 PR(s) read live from the GitHub API.",
+    "No runbook page linked — runbook freshness unknown."
+  ],
+  "diagnostics": {
+    "configSource": "defaults",
+    "configCustomized": false,
+    "runbookSlaHours": 2160,
+    "pages": [
+      {
+        "title": "Wiki Page",
+        "lastUpdatedKnown": false,
+        "fetchStatus": "skipped"
+      }
+    ]
+  },
+  "people": []
+}

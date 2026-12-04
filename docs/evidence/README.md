@@ -5,7 +5,16 @@ the demo site (aldyfitry67.atlassian.net). They are committed here because
 a claim without a file is not evidence: the strongest MCP-proof bar in
 this lane (SpendCheck's "29 Nov proof") has no file in its repo at all.
 
-## Current run — era-49 (5 Dec 2026, round 19, post-deploy run 47395172627)
+## Current run — era-49 (5 Dec 2026, round 21, post-deploy run 47408973670)
+
+- `mcp-live-output-SHIP-1-round21.json` — post-deploy v7.3.0, get-readiness on live SHIP-1 (49 Not ready, source "twg+jira", identity "user", 4 topFindings, gate critical-blocker SHIP-5). Raw response body, captured 5 Dec 02:35 WIB, minutes after deploy run 47408973670; provenance: the `teamsOk` field exists only since v7.3.0, and the scores match the deployed build.
+- `mcp-live-output-SBOX-1-round21.json` — post-deploy v7.3.0, SBOX-1 89 Ready; `people`: Hasan Asgap, 12 open, teamNames [], `teamsOk: true`.
+- `mcp-live-output-SBOX-12-round21.json` — post-deploy v7.3.0, SBOX-12 37 Not ready (critical-blocker SBOX-25); `people`: Hasan Asgap, 12 open, teamNames [], `teamsOk: true`.
+- `mcp-whatif-SHIP-5-round21.json` — the REAL what-if from the same session: resolve SHIP-5 → 49 → 64 (+15), gate cleared, identity "user".
+- `mcp-live-output-SHIP-1-round20.json` — post-deploy v7.2.0, all five tools on live SHIP-1 (get-readiness 49 Not ready, what-if 49 → 64, identity "user"), stamped v7.2.0 / run 47401908023.
+- `mcp-whatif-SHIP-5-round20.json` — the REAL what-if from the same session: resolve SHIP-5 → 49 → 64 (+15), gate cleared, stamped v7.2.0 / run 47401908023.
+
+## Previous run — era-49 (5 Dec 2026, round 19, post-deploy run 47395172627)
 
 - `mcp-live-output-SHIP-1-round19.json` — post-deploy v7.1.0, all five tools on live SHIP-1 (get-readiness 49 Not ready, what-if 49 → 64, identity "user").
 - `mcp-whatif-SHIP-5-round19.json` — the REAL what-if from the same session: resolve SHIP-5 → 49 → 64 (+15), gate cleared.

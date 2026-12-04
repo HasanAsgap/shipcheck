@@ -1,0 +1,47 @@
+{
+  "issueKey": "SBOX-1",
+  "summary": "Checkout revamp",
+  "status": "In Progress",
+  "score": 89,
+  "band": "Ready",
+  "gates": [],
+  "source": "twg+jira",
+  "identity": "user",
+  "topFindings": [
+    "medium: 3 of 10 child issues still open",
+    "medium: 1 assignee overloaded (>8 open items)"
+  ],
+  "counts": {
+    "children": 10,
+    "openChildren": 3,
+    "openBlockers": 0,
+    "openPullRequests": 0,
+    "prsFromRemoteLinks": 0,
+    "prsUnknown": false,
+    "linkedPages": 1
+  },
+  "notes": [
+    "No runbook page linked — runbook freshness unknown."
+  ],
+  "diagnostics": {
+    "configSource": "defaults",
+    "configCustomized": false,
+    "runbookSlaHours": 2160,
+    "pages": [
+      {
+        "title": "Decision: new checkout flow",
+        "lastUpdatedKnown": true,
+        "fetchStatus": "ok"
+      }
+    ]
+  },
+  "people": [
+    {
+      "accountId": "712020:57b019ab-cc40-4b02-9979-5e3844a8126a",
+      "displayName": "Hasan Asgap",
+      "openCount": 12,
+      "teamNames": [],
+      "teamsOk": true
+    }
+  ]
+}
