@@ -156,14 +156,14 @@ export async function postAuditComment(issueKey, adf, deps = {}) {
 //   1. The validator returns the verdict FIRST and ONLY saves a small
 //      pending record in KVS (audit-pending:<ISSUE>) before
 //      returning. It never posts. The record's issue key is also
-//      registered (audit-pending-registry) so the minute sweeper can
+//      registered (audit-pending-registry) so the five-minute sweeper can
 //      find it — KVS has no key listing.
 //   2. flushPendingAudit is the SOLE poster (claim-by-delete, claim
 //      fencing, post-verification — see below). It is invoked from
 //      THREE places, all outside the validator's 25 s budget: the
 //      drift trigger (src/trigger.js), any readiness READ of the issue
 //      (src/jira.js collectReadiness — panel, reviewer status, Rovo,
-//      MCP), and the minute sweeper (src/sweeper.js). A successful
+//      MCP), and the five-minute sweeper (src/sweeper.js). A successful
 //      transition (note / reviewer-approved) always fires
 //      updated:issue, so its comment lands within the platform's
 //      delivery delay (up to ~3 min). A refused transition (block)
@@ -172,7 +172,7 @@ export async function postAuditComment(issueKey, adf, deps = {}) {
 //      because the panel loads at 13:28 and 13:33 never flushed it.
 //      Since round 18 the comment lands on the next READ of the issue
 //      (seconds, when the user is looking at it) or on the next
-//      sweeper tick (at most ~1 min) — whichever comes first. The
+//      sweeper tick (at most ~5 min) — whichever comes first. The
 //      refusal itself is already in the Forge log
 //      (`ship-gate-decision`) and the last-run marker.
 // A pending record is cleared by the validator whenever the latest
@@ -219,7 +219,7 @@ export async function savePendingAudit(record, store = kvs) {
   try {
     if (!record || !record.issueKey) return false;
     await store.set(auditPendingKey(record.issueKey), record);
-    // Fix round 18 — the minute sweeper (src/sweeper.js) needs to FIND
+    // Fix round 18 — the five-minute sweeper (src/sweeper.js) needs to FIND
     // pending audits, and KVS has no key listing: the issue key is
     // registered here (best-effort) and removed by the sweeper once the
     // record is consumed. A lost registry entry only loses the sweep —
@@ -250,7 +250,7 @@ export async function clearPendingAudit(issueKey, store = kvs) {
   }
 }
 
-// Pending-audit registry (fix round 18) — the minute sweeper's work
+// Pending-audit registry (fix round 18) — the five-minute sweeper's work
 // list. KVS has no key listing, so the issue keys that owe a comment
 // are kept in ONE registry record (a JSON array under a single key).
 // All helpers are best-effort and never throw: a registry failure must
@@ -407,7 +407,7 @@ async function defaultDeleteFn(issueKey, commentId) {
 
 // Post one pending audit comment — the single place that does it, used
 // by the drift trigger, by readiness reads (src/jira.js) and by the
-// minute sweeper (src/sweeper.js) since fix round 18; the validator's
+// five-minute sweeper (src/sweeper.js) since fix round 18; the validator's
 // fire-and-forget attempt is gone since round 17 (it froze mid-flight
 // and caused the duplicate comments). `deps` carries an optional prebuilt `record`, a
 // `store`, an injectable `postFn` (tests), a `log` fn, a `now` clock, an

@@ -265,23 +265,35 @@ modules:
         - avi:jira:assigned:issue
         - avi:jira:created:issuelink
         - avi:jira:deleted:issuelink
-  # Minute audit sweeper (fix round 18): a refused (block) transition
-  # fires NO issue event, so before round 18 its audit comment only
-  # landed on the next touch of the issue — proven live 4 Dec 2026:
-  # 13m08s, while panel loads at 13:28 and 13:33 never flushed it.
-  # Round 18 added a flush on every readiness READ (src/jira.js) for
-  # the interactive case; this scheduled trigger is the backstop for
-  # when nobody reads the issue — every minute it flushes every
-  # registered pending audit (src/sweeper.js, registry in src/audit.js),
-  # so a block comment lands within ~1 min of the decision even with
-  # no further user action. Delivery is asynchronous by design (the
-  # comment must never be posted inside the validator's 25 s budget).
-  # A tick with an empty registry costs one KVS read and logs nothing.
-  # No new scopes: storage:app + write:jira-work are already held.
+  # Five-minute audit sweeper (fix round 18): a refused (block)
+  # transition fires NO issue event, so before round 18 its audit
+  # comment only landed on the next touch of the issue — proven live
+  # 4 Dec 2026: 13m08s, while panel loads at 13:28 and 13:33 never
+  # flushed it. Round 18 added a flush on every readiness READ
+  # (src/jira.js) for the interactive case; this scheduled trigger is
+  # the backstop for when nobody reads the issue — every five minutes
+  # it flushes every registered pending audit (src/sweeper.js,
+  # registry in src/audit.js), so a block comment lands within ~5 min
+  # of the decision even with no further user action. Delivery is
+  # asynchronous by design (the comment must never be posted inside
+  # the validator's 25 s budget). A tick with an empty registry costs
+  # one KVS read and logs nothing. No new scopes: storage:app +
+  # write:jira-work are already held.
+  # NOTE (deploy run 47352213492 failed lint): a scheduled trigger is
+  # its OWN module `scheduledTrigger` with an `interval` enum
+  # (fiveMinute | hour | day | week) — NOT a `trigger` entry with
+  # `schedule.cron` (forge lint: "trigger should NOT have additional
+  # property 'schedule'"). `fiveMinute` is the shortest interval the
+  # platform offers, so the sweeper cannot promise ≤60 s on its own —
+  # the ≤60 s guarantee rests on the flush-on-read path; the sweeper
+  # is the ~5 min backstop. First tick ~5 min after deploy; duplicate
+  # invocations are possible (platform) and harmless (claim fencing in
+  # src/audit.js makes the flush idempotent). No timeoutSeconds needed
+  # (5 keys x ~3 s << 55 s default).
+  scheduledTrigger:
     - key: shipcheck-audit-sweeper
       function: auditSweeper
-      schedule:
-        cron: '* * * * *'
+      interval: fiveMinute
 resources:
   - key: main
     path: static/shipcheck/build

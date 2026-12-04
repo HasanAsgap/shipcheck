@@ -35,7 +35,7 @@ test('sweeper: an empty registry is a silent no-op (no flush, no log)', async ()
   const l = logs();
   let flushed = 0;
   const r = await handler({}, { store: s, log: l.log, flushPendingAudit: async () => { flushed += 1; return { ok: true, outcome: 'posted' }; } });
-  assert.deepEqual(r, { ok: true, checked: 0, posted: 0, failed: 0, remaining: 0 });
+  assert.deepEqual(r, { statusCode: 204 });
   assert.equal(flushed, 0);
   assert.equal(l.lines.length, 0);
 });
@@ -50,14 +50,15 @@ test('sweeper: a posted key leaves the registry, counts once, logs once', async 
     log: l.log,
     flushPendingAudit: async (key) => { seen.push(key); return { ok: true, outcome: 'posted', id: '10025' }; },
   });
+  assert.deepEqual(r, { statusCode: 204 });
   assert.deepEqual(seen, ['SHIP-1']);
-  assert.equal(r.posted, 1);
-  assert.equal(r.checked, 1);
-  assert.equal(r.remaining, 0);
   assert.deepEqual(await readPendingRegistry(s), []);
   assert.equal(l.lines.length, 1);
   assert.equal(l.lines[0].event, 'ship-audit-sweep');
+  assert.equal(l.lines[0].checked, 1);
   assert.equal(l.lines[0].posted, 1);
+  assert.equal(l.lines[0].failed, 0);
+  assert.equal(l.lines[0].remaining, 0);
 });
 
 test('sweeper: a key with nothing pending (outcome none) is cleaned, not posted', async () => {
@@ -69,8 +70,9 @@ test('sweeper: a key with nothing pending (outcome none) is cleaned, not posted'
     log: l.log,
     flushPendingAudit: async () => ({ ok: true, outcome: 'none' }),
   });
-  assert.equal(r.posted, 0);
-  assert.equal(r.remaining, 0);
+  assert.deepEqual(r, { statusCode: 204 });
+  assert.equal(l.lines[0].posted, 0);
+  assert.equal(l.lines[0].remaining, 0);
   assert.deepEqual(await readPendingRegistry(s), []);
 });
 
@@ -83,9 +85,10 @@ test('sweeper: a failed flush keeps its registry entry for the next tick', async
     log: l.log,
     flushPendingAudit: async () => ({ ok: false, outcome: 'failed', error: 'post failed' }),
   });
-  assert.equal(r.failed, 1);
-  assert.equal(r.posted, 0);
-  assert.equal(r.remaining, 1);
+  assert.deepEqual(r, { statusCode: 204 });
+  assert.equal(l.lines[0].failed, 1);
+  assert.equal(l.lines[0].posted, 0);
+  assert.equal(l.lines[0].remaining, 1);
   assert.deepEqual(await readPendingRegistry(s), ['SHIP-1']);
 });
 
@@ -98,8 +101,9 @@ test('sweeper: a throwing flush is counted as failed, never escapes', async () =
     log: l.log,
     flushPendingAudit: async () => { throw new Error('boom'); },
   });
-  assert.equal(r.failed, 1);
-  assert.equal(r.remaining, 1);
+  assert.deepEqual(r, { statusCode: 204 });
+  assert.equal(l.lines[0].failed, 1);
+  assert.equal(l.lines[0].remaining, 1);
   assert.deepEqual(await readPendingRegistry(s), ['SHIP-1']);
 });
 
@@ -113,11 +117,12 @@ test('sweeper: at most 5 keys per tick, leftovers stay for the next tick', async
     log: l.log,
     flushPendingAudit: async () => { flushed += 1; return { ok: true, outcome: 'posted' }; },
   });
+  assert.deepEqual(r, { statusCode: 204 });
   assert.equal(SWEEP_MAX_KEYS_PER_TICK, 5);
   assert.equal(flushed, 5);
-  assert.equal(r.checked, 5);
-  assert.equal(r.posted, 5);
-  assert.equal(r.remaining, 3);
+  assert.equal(l.lines[0].checked, 5);
+  assert.equal(l.lines[0].posted, 5);
+  assert.equal(l.lines[0].remaining, 3);
   assert.equal((await readPendingRegistry(s)).length, 3);
 });
 
@@ -128,7 +133,7 @@ test('sweeper: a broken store never throws', async () => {
     log: l.log,
     flushPendingAudit: async () => ({ ok: true, outcome: 'posted' }),
   });
-  assert.deepEqual(r, { ok: true, checked: 0, posted: 0, failed: 0, remaining: 0 });
+  assert.deepEqual(r, { statusCode: 204 });
 });
 
 test('registry: add dedupes and uppercases, remove drops only its key', async () => {
