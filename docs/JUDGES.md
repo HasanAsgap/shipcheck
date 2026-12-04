@@ -454,6 +454,25 @@ property, which wins over the default (warn). The settings page shows
 which source is in effect, and after saving it prints the one REST call
 that mirrors the value into the property.
 
+**Link direction — create the link FROM the epic (fix round 13):** a
+"Blocks" link has two faces. The correct direction is from the epic:
+open the EPIC, Add link, choose "is blocked by", pick the bug. The
+same physical link created from the BUG side (open the bug, "is blocked
+by", pick the epic) looks like an outward "blocks" link on the epic —
+and before round 13 the validator only read the inward face, so that
+backwards-created link sailed through Block mode with no error at all
+(proven live on the demo site, 4 Dec 2026 08:55 WIB: SHIP-10 linked
+from the bug side, mode block, transition went through, decision
+"allow"). Since round 13 the validator, the panel, the scoring engine
+and the MCP list-blockers tool read BOTH faces (src/links.js), so a
+backwards-created link can never silently disarm the gate. Trade-off,
+stated plainly: an outward "blocks" link is ambiguous — it can also
+mean the epic genuinely blocks the other issue (the bug waits on the
+epic). Treating it as a blocker is fail-CLOSED for that key: the
+transition is refused and the error names the key, so the direction can
+be corrected (or the mode set to warn). A silent allow in Block mode is
+worse than a visible, correctable refusal.
+
 **How it enforces without a write scope:** the validator has no user, so
 it cannot read live blockers the way the panel does. It enforces TWO
 sources, from ONE live read at transition time:
@@ -462,11 +481,13 @@ sources, from ONE live read at transition time:
    found, and a blocker leaves the cache only on positive evidence of
    Done.
 2. LIVE DISCOVERY (fix round 9 — the cold-start close): the validator
-   reads the issue's live "is blocked by" links as the app and enforces
-   any open Highest/Critical blocker it finds there, even if the epic
-   was never opened before and nothing is cached. The old limit — "a
-   Highest blocker on an epic nobody has opened yet sails through" —
-   is closed.
+   reads the issue's live blocker links as the app and enforces any
+   open Highest/Critical blocker it finds there, even if the epic was
+   never opened before and nothing is cached. Since fix round 13 both
+   faces of a "Blocks" link count (see "Link direction" above) — a link
+   created from the bug side used to sail through Block mode (proven
+   live 4 Dec 2026 08:55). The old limit — "a Highest blocker on an
+   epic nobody has opened yet sails through" — is closed.
 One live read serves both purposes (confirm cached keys + discover new
 ones), so a never-opened epic no longer sails through.
 
@@ -539,7 +560,12 @@ through; that is the gap this round closes.
 priority is not readable from the link response is not treated as
 critical (fail-open for that key); a blocker linked AFTER the transition
 already passed is not caught until the next transition; the cache is
-per-project storage, never shared across projects. KVS keys are
+per-project storage, never shared across projects. An outward "blocks"
+link is treated as a blocker too (fix round 13 — the fail-closed
+trade-off in "Link direction" above): an epic that genuinely blocks an
+open Highest/Critical issue will have its own Done transition refused
+in Block mode until the link direction is corrected or the mode is set
+to warn. KVS keys are
 namespaced per purpose (`gate-mode:`, `gate-last-run:`, `risk-cache:`,
 `history:`, `project-config:` — `src/storage.test.js`, fix round 12),
 so settings for one project or purpose can never collide with
@@ -576,7 +602,11 @@ added to Administrators on SHIP on 4 Dec 2026). Exact procedure, with restore:
    last-run status once it has run.
 2. Create a fresh test epic (e.g. "Validator test epic") + a fresh
    Highest bug (e.g. "Validator test blocker"), link the bug to the
-   epic as "is blocked by".
+   epic as "is blocked by" — FROM THE EPIC SIDE: open the epic, Add
+   link, "is blocked by", pick the bug. (Since fix round 13 the
+   validator also recognises the link created from the bug side, but
+   the epic-side direction is the correct one — see "Link direction"
+   above.)
 3. Try to move the test epic to Done — expect REFUSED, the error naming
    the blocker key; the Forge log carries `ship-gate-decision` with
    `decision: "block"` and `"discovered": ["<BLOCKER-KEY>"]` (live
@@ -607,8 +637,8 @@ added to Administrators on SHIP on 4 Dec 2026). Exact procedure, with restore:
    stops the move to Done" is now PROVEN live.
 
 **Live-test status (honest):** the validator's decision core is covered
-by unit tests (136/136, including the live-discovery cases in
-`src/validator.test.js`, the mode-storage and last-run cases in
+by unit tests (142/142, including the live-discovery cases and the
+link-direction cases in `src/validator.test.js` + `src/links.test.js`, the mode-storage and last-run cases in
 `src/gatemode.test.js`, the KVS-isolation cases in
 `src/storage.test.js`, and the Bitbucket PR-read cases in
 `src/bitbucket.test.js`), `forge lint` is green in CI — and a REAL Jira
