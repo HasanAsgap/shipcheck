@@ -21,7 +21,9 @@ import {
   saveGateMode,
   recordGateRun,
   getGateLastRun,
+  formatGateLastRun,
 } from './gatemode.js';
+import { getGovEvents, issueGovKey, projectGovKey } from './govlog.js';
 
 const store = () => {
   const map = new Map();
@@ -236,4 +238,57 @@ test('gateRunInfo carries the reason only when non-empty; recordGateRun persists
   assert.equal((await getGateLastRun('SHIP', s)).reason, 'Hotfix for the outage');
   await recordGateRun('SHIP', { issueKey: 'SHIP-9', mode: 'block', decision: 'block' }, s);
   assert.equal('reason' in (await getGateLastRun('SHIP', s)), false);
+});
+
+// --- Last-run formatting + governance log (fix round 20) ---------------
+
+test('formatGateLastRun mirrors the settings page line, never "[object Object]"', () => {
+  const formatted = formatGateLastRun({ updatedAt: Date.parse('2026-12-05T01:22:06.000Z'), issueKey: 'SBOX-12', mode: 'warn', decision: 'warn' });
+  assert.match(formatted, /on SBOX-12/);
+  assert.match(formatted, /decision warn/);
+  assert.match(formatted, /\(mode warn\)/);
+  assert.match(formatted, /2026/);
+  assert.doesNotMatch(formatted, /\[object Object\]/);
+  assert.doesNotMatch(formatted, /undefined/);
+  // Legacy markers carry `at` instead of `updatedAt`; missing pieces are
+  // omitted, never printed as "undefined".
+  assert.match(formatGateLastRun({ at: '2026-12-04T15:00:00.000Z', issueKey: 'SHIP-1' }), /on SHIP-1/);
+  assert.doesNotMatch(formatGateLastRun({ at: '2026-12-04T15:00:00.000Z', issueKey: 'SHIP-1' }), /undefined/);
+  assert.equal(formatGateLastRun({}), null);
+  assert.equal(formatGateLastRun(null), null);
+  assert.equal(formatGateLastRun('2026-12-05'), null);
+});
+
+test('recordGateRun appends a validator-decision event to the issue log', async () => {
+  const s = store();
+  assert.equal(await recordGateRun('SHIP', { issueKey: 'SHIP-6', mode: 'block', decision: 'block' }, s), true);
+  const events = await getGovEvents('issue', 'SHIP-6', s);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].kind, 'validator-decision');
+  assert.equal(events[0].decision, 'block');
+  assert.equal(events[0].mode, 'block');
+  assert.equal(events[0].issueKey, 'SHIP-6');
+  assert.match(events[0].at, /^\d{4}-\d{2}-\d{2}T/);
+  // The marker itself is untouched by the log wiring.
+  assert.equal((await getGateLastRun('SHIP', s)).decision, 'block');
+  // A broken store still reports false and never throws — the log is
+  // best-effort inside the marker write, not a second failure mode.
+  assert.equal(await recordGateRun('SHIP', { issueKey: 'SHIP-6', mode: 'block', decision: 'block' }, brokenStore), false);
+  assert.equal(s.map.get(issueGovKey('SHIP-6')).length, 1);
+});
+
+test('saveGateMode + saveOverrideReason append project-log events', async () => {
+  const s = store();
+  assert.equal((await saveGateMode('SHIP', 'note', s)).ok, true);
+  assert.equal((await saveOverrideReason('SHIP', 'Hotfix for the outage', s)).ok, true);
+  const events = await getGovEvents('project', 'SHIP', s);
+  assert.equal(events.length, 2);
+  assert.equal(events[0].kind, 'mode-change');
+  assert.equal(events[0].mode, 'note');
+  assert.equal(events[1].kind, 'reason-change');
+  assert.equal(s.map.get(projectGovKey('SHIP')).length, 2);
+  // A rejected save records nothing.
+  const s2 = store();
+  assert.equal((await saveGateMode('SHIP', 'nuke', s2)).ok, false);
+  assert.deepEqual(await getGovEvents('project', 'SHIP', s2), []);
 });

@@ -16,6 +16,7 @@ import {
   isApprovalValid,
   applyReviewer,
 } from './reviewer.js';
+import { getGovEvents } from './govlog.js';
 
 const store = () => {
   const map = new Map();
@@ -233,4 +234,30 @@ test('suggestReviewers: comments without an account id are skipped, result caps 
 test('suggestReviewers: no comments and no people returns an empty list', () => {
   assert.deepEqual(suggestReviewers({ issueKey: 'SHIP-1', comments: [], people: [], assigneeAccountId: null, excludeAccountIds: [] }), []);
   assert.deepEqual(suggestReviewers({ issueKey: 'SHIP-1', comments: null, people: null, assigneeAccountId: null, excludeAccountIds: null }), []);
+});
+
+// --- Governance log wiring (fix round 20) ------------------------------
+
+test('saveApproval appends an approval event to the issue log', async () => {
+  const s = store();
+  const saved = await saveApproval('SHIP-1', approval(), s);
+  assert.equal(saved.ok, true);
+  const events = await getGovEvents('issue', 'SHIP-1', s);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].kind, 'approval');
+  assert.equal(events[0].reviewerName, 'Second Reviewer');
+  assert.equal(events[0].score, 64);
+  // The approval record itself is untouched by the log wiring.
+  assert.equal((await getApproval('SHIP-1', s)).reviewerName, 'Second Reviewer');
+});
+
+test('saveReviewerEnabled appends a reviewer-toggle event to the project log', async () => {
+  const s = store();
+  assert.equal((await saveReviewerEnabled('SHIP', true, s)).ok, true);
+  assert.equal((await saveReviewerEnabled('SHIP', false, s)).ok, true);
+  const events = await getGovEvents('project', 'SHIP', s);
+  assert.equal(events.length, 2);
+  assert.equal(events[0].kind, 'reviewer-toggle');
+  assert.equal(events[0].enabled, true);
+  assert.equal(events[1].enabled, false);
 });

@@ -107,3 +107,40 @@ test('checkSetupStatus: no project key is an error, never a throw', async () => 
   assert.equal(r.ok, false);
   assert.match(r.error, /Which project/);
 });
+
+// Fix round 20: the validator detail used to interpolate the last-run
+// marker OBJECT, printing "Last run [object Object]". It now formats
+// the marker like the settings page does.
+test('checkSetupStatus: validator detail formats the last-run marker, never "[object Object]"', async () => {
+  const r = await checkSetupStatus('SBOX', healthyDeps({
+    getGateLastRunFn: async () => ({ updatedAt: Date.parse('2026-12-05T01:22:06.000Z'), issueKey: 'SBOX-12', mode: 'warn', decision: 'warn' }),
+  }));
+  const v = r.checks.find((c) => c.id === 'validator');
+  assert.equal(v.ok, true);
+  assert.match(v.detail, /Last run /);
+  assert.match(v.detail, /SBOX-12/);
+  assert.match(v.detail, /decision warn/);
+  assert.match(v.detail, /\(mode warn\)/);
+  assert.match(v.detail, /2026/);
+  assert.doesNotMatch(v.detail, /\[object Object\]/);
+  assert.doesNotMatch(v.detail, /undefined/);
+});
+
+test('checkSetupStatus: validator detail degrades gracefully on a legacy marker shape', async () => {
+  const r = await checkSetupStatus('SHIP', healthyDeps({
+    getGateLastRunFn: async () => ({ at: '2026-12-04T15:00:00.000Z', issueKey: 'SHIP-1', result: true }),
+  }));
+  const v = r.checks.find((c) => c.id === 'validator');
+  assert.equal(v.ok, true);
+  assert.match(v.detail, /SHIP-1/);
+  assert.doesNotMatch(v.detail, /\[object Object\]/);
+  assert.doesNotMatch(v.detail, /undefined/);
+});
+
+test('checkSetupStatus: an empty last-run marker falls back to a plain sentence', async () => {
+  const r = await checkSetupStatus('SHIP', healthyDeps({ getGateLastRunFn: async () => ({}) }));
+  const v = r.checks.find((c) => c.id === 'validator');
+  assert.equal(v.ok, true);
+  assert.match(v.detail, /The validator has run here/);
+  assert.doesNotMatch(v.detail, /\[object Object\]/);
+});
