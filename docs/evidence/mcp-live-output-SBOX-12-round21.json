@@ -1,0 +1,56 @@
+{
+  "issueKey": "SBOX-12",
+  "summary": "Billing migration",
+  "status": "In Progress",
+  "score": 37,
+  "band": "Not ready",
+  "gates": [
+    {
+      "id": "critical-blocker",
+      "title": "1 critical blocker open",
+      "detail": "SBOX-25: Payment provider sandbox down",
+      "url": "https://aldyfitry67.atlassian.net/browse/SBOX-25",
+      "blockers": [
+        {
+          "key": "SBOX-25",
+          "summary": "Payment provider sandbox down",
+          "url": "https://aldyfitry67.atlassian.net/browse/SBOX-25"
+        }
+      ]
+    }
+  ],
+  "source": "twg+jira",
+  "identity": "user",
+  "topFindings": [
+    "blocker: 1 open blocker",
+    "blocker: Due date passed (2026-11-20)",
+    "medium: 6 of 12 child issues still open",
+    "medium: No linked Confluence decision or spec page",
+    "medium: No test evidence linked"
+  ],
+  "counts": {
+    "children": 12,
+    "openChildren": 6,
+    "openBlockers": 1,
+    "openPullRequests": 0,
+    "prsFromRemoteLinks": 0,
+    "prsUnknown": false,
+    "linkedPages": 0
+  },
+  "notes": [],
+  "diagnostics": {
+    "configSource": "defaults",
+    "configCustomized": false,
+    "runbookSlaHours": 2160,
+    "pages": []
+  },
+  "people": [
+    {
+      "accountId": "712020:57b019ab-cc40-4b02-9979-5e3844a8126a",
+      "displayName": "Hasan Asgap",
+      "openCount": 12,
+      "teamNames": [],
+      "teamsOk": true
+    }
+  ]
+}
