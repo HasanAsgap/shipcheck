@@ -4,8 +4,10 @@
 // epic in a CLEAN sandbox project, sets the runbook SLA to 1 hour via the
 // Jira project property, and — after the page is >1h old — the score is
 // verified live via the MCP get-readiness tool (mcp-client/
-// mcp-verify-round19.mjs), which must read 92 with a single
-// `stale-runbook` finding. Then everything is deleted again.
+// mcp-verify-round19.mjs) as a DELTA: 95 fresh (only the
+// overloaded-assignee -5) -> 87 after the page passes the 1h SLA,
+// the stale-runbook finding being the only NEW finding. Then
+// everything is deleted again.
 //
 // Modes (one arg, required):
 //   setup    create the temp epic + test child + runbook page + remotelink
@@ -153,7 +155,7 @@ async function setup() {
   console.log(`\nSetup done. The page now ages from creation; run the check AFTER it is >${SLA_HOURS}h old:`);
   console.log(`  node scripts/prove-runbook.mjs check`);
   console.log(`Then verify the score live via MCP: node mcp-client/mcp-verify-round19.mjs`);
-  console.log(`Expected: temp epic scores 92 with a single stale-runbook finding (-8).`);
+  console.log(`Expected: temp epic scores 87 — the DELTA proof. It scores 95 while the page is fresh (only the overloaded-assignee -5: the epic is assigned to Hasan Asgap, 13 open items); after the page passes the 1h SLA it drops exactly 8 to 87, with the stale-runbook finding (naming the 1h SLA) as the only NEW finding.`);
 }
 
 async function check() {
@@ -175,7 +177,7 @@ async function check() {
   }
   console.log(`Page IS older than the SLA — the -8 should fire. Verify the score live via MCP:`);
   console.log(`  node mcp-client/mcp-verify-round19.mjs`);
-  console.log(`Expected: ${epic} scores 92, single finding stale-runbook (-8).`);
+  console.log(`Expected: ${epic} scores 87 (was 95 fresh — the delta is exactly -8), with the stale-runbook finding (SLA 1 hours) as the only NEW finding besides the pre-existing overloaded-assignee -5.`);
 }
 
 async function cleanup() {
