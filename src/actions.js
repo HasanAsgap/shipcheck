@@ -12,7 +12,7 @@
 
 // Rovo puts the person chatting in payload.context.accountId, the site in
 // payload.context.cloudId, and the open work item in context.jira.issueKey.
-import { collectReadiness, collectProjectReadiness, fetchIssueAssignee, fetchReviewerProperty } from './jira.js';
+import { collectReadiness, collectProjectReadiness, fetchIssueAssignee, fetchReviewerProperty, putApprovalRequestProperty } from './jira.js';
 import { simulateWhatIf } from './scoring.js';
 import { getReviewerEnabled } from './reviewer.js';
 import { requestApproval, pickSuggestedReviewer } from './approvalRequest.js';
@@ -192,17 +192,25 @@ export async function requestReviewerApprovalAction(payload) {
       reviewerName = pick.displayName;
     }
     const requestedByName = displayNameOf(callerId) || callerId || 'the agent';
-    const res = await requestApproval({
-      issueKey: key,
-      reviewerAccountId,
-      reviewerName: reviewerName || reviewerAccountId,
-      requestedByAccountId: callerId,
-      requestedByName,
-      reason: payload?.reason,
-      score: r.readiness.score,
-      band: r.readiness.band,
-      criticalBlockers: criticalBlockerKeys(r),
-    });
+    const res = await requestApproval(
+      {
+        issueKey: key,
+        reviewerAccountId,
+        reviewerName: reviewerName || reviewerAccountId,
+        requestedByAccountId: callerId,
+        requestedByName,
+        reason: payload?.reason,
+        score: r.readiness.score,
+        band: r.readiness.band,
+        criticalBlockers: criticalBlockerKeys(r),
+      },
+      // Fix round 27: mirror the record to the Jira issue property
+      // `shipcheck-approval-request` — the panel reads a different KVS
+      // than MCP, so without the mirror it never saw the request (live
+      // 5 Dec 2026 on SBOX-35). The mirror is best-effort: a failure is
+      // reported in `mirror`, the request still stands.
+      { putIssueProperty: (ik, value) => putApprovalRequestProperty(ik, value) },
+    );
     if (!res.ok) return { error: (res.errors || ['Could not record the approval request.']).join('; ') };
     return {
       issueKey: key,
@@ -215,6 +223,7 @@ export async function requestReviewerApprovalAction(payload) {
       commentId: res.request.commentId,
       requestedAt: res.request.requestedAt,
       selfRequest: res.selfRequest,
+      mirror: res.mirror || null,
       note: res.selfRequest
         ? 'On this single-user site the requester and the reviewer are the same person — the request still never approves anything by itself; the approval must be recorded in the Jira panel.'
         : 'The request never approves anything by itself — the reviewer approves in the Jira panel, and the approval expires if a new critical blocker appears or the score drops.',

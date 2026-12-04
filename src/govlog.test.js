@@ -13,6 +13,7 @@ import {
   appendGovEvent,
   recordGovEvent,
   getGovEvents,
+  synthesizeRequestEvents,
 } from './govlog.js';
 
 const store = () => {
@@ -87,4 +88,61 @@ test('recordGovEvent never throws and refuses bad input / empty keys', async () 
   assert.equal(await recordGovEvent('issue', 'SHIP-1', { kind: 'approval' }, brokenStore), false);
   assert.deepEqual(await getGovEvents('issue', 'SHIP-1', brokenStore), []);
   assert.deepEqual(await getGovEvents('issue', '', s), []);
+});
+
+// --- synthesizeRequestEvents (fix round 27) --------------------------
+// The approval-requested gov event is logged by requestApproval, but
+// the write lands in the MCP action's KVS partition — the panel reads
+// a different KVS, so its timeline never showed it (live 5 Dec 2026
+// on SBOX-35). The resolver synthesizes the event from the request
+// record (read property-aware) when the log lacks one.
+
+test('synthesizeRequestEvents adds the approval-requested event when the log lacks it, without mutating the input', () => {
+  const events = [{ at: '2026-12-05T06:21:10.000Z', kind: 'reviewer-toggle', enabled: true }];
+  const request = {
+    issueKey: 'SBOX-35',
+    reviewerAccountId: 'acct:reviewer-1',
+    reviewerName: 'Rani Reviewer',
+    requestedAt: 1764900000000,
+    score: 65,
+    band: 'At risk',
+    status: 'pending',
+  };
+  const out = synthesizeRequestEvents(events, request);
+  assert.equal(events.length, 1);
+  assert.equal(out.length, 2);
+  const added = out[1];
+  assert.equal(added.kind, 'approval-requested');
+  assert.equal(added.at, new Date(1764900000000).toISOString());
+  assert.equal(added.reviewerAccountId, 'acct:reviewer-1');
+  assert.equal(added.reviewerName, 'Rani Reviewer');
+  assert.equal(added.score, 65);
+  assert.equal(added.band, 'At risk');
+  assert.equal(added.scope, 'issue');
+  assert.equal(added.derived, true);
+});
+
+test('synthesizeRequestEvents does not duplicate an existing approval-requested event', () => {
+  const events = [
+    { at: '2026-12-05T06:21:10.000Z', kind: 'reviewer-toggle', enabled: true },
+    { at: new Date(1764900000000).toISOString(), kind: 'approval-requested', reviewerAccountId: 'acct:reviewer-1', reviewerName: 'Rani Reviewer' },
+  ];
+  const request = { reviewerAccountId: 'acct:reviewer-1', requestedAt: 1764900000000, status: 'pending' };
+  const out = synthesizeRequestEvents(events, request);
+  assert.equal(out, events);
+  assert.equal(out.length, 2);
+});
+
+test('synthesizeRequestEvents returns the input unchanged for a null request', () => {
+  const events = [{ at: '2026-12-05T06:21:10.000Z', kind: 'reviewer-toggle', enabled: true }];
+  assert.equal(synthesizeRequestEvents(events, null), events);
+  assert.equal(synthesizeRequestEvents(events, undefined), events);
+});
+
+test('synthesizeRequestEvents still synthesizes for a resolved record — the request happened', () => {
+  const events = [];
+  const request = { reviewerAccountId: 'acct:reviewer-1', reviewerName: 'Rani Reviewer', requestedAt: 1764900000000, status: 'approved' };
+  const out = synthesizeRequestEvents(events, request);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].kind, 'approval-requested');
 });

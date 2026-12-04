@@ -64,6 +64,46 @@ export async function recordGovEvent(scope, key, event, store = kvs) {
   }
 }
 
+// Pure: the approval-requested event for a request record, synthesized
+// when the KVS log has none (fix round 27). The request IS recorded by
+// requestApproval (src/approvalRequest.js calls recordGovEvent), but the
+// write lands in the MCP action's KVS partition — the panel reads a
+// different KVS, so its timeline never showed the event (live 5 Dec
+// 2026 on SBOX-35). The resolver (src/index.js getGovTimeline) reads
+// the request record property-aware and synthesizes this event when the
+// log lacks one for the same (kind, time, reviewer): the timeline shows
+// WHAT the gate did and WHEN, even when the log write was partition-
+// invisible. The synthesized event is computed in the RESPONSE only —
+// it is never stored, so it cannot corrupt the log. Returns a NEW array
+// (never mutates the input); the input unchanged when the request is
+// null or the log already has the event.
+export function synthesizeRequestEvents(events, request) {
+  const list = Array.isArray(events) ? events : [];
+  if (!request || typeof request !== 'object') return list;
+  const at = request.requestedAt != null ? new Date(request.requestedAt) : null;
+  const atIso = at && !Number.isNaN(at.getTime()) ? at.toISOString() : null;
+  const reviewerId = typeof request.reviewerAccountId === 'string' ? request.reviewerAccountId : null;
+  const has = list.some(
+    (e) =>
+      e &&
+      e.kind === 'approval-requested' &&
+      (atIso ? String(e.at || '') === atIso : true) &&
+      (!reviewerId || !e.reviewerAccountId || String(e.reviewerAccountId) === reviewerId),
+  );
+  if (has) return list;
+  const event = {
+    at: atIso || new Date().toISOString(),
+    kind: 'approval-requested',
+    reviewerAccountId: reviewerId,
+    reviewerName: typeof request.reviewerName === 'string' ? request.reviewerName : null,
+    score: typeof request.score === 'number' ? request.score : null,
+    band: typeof request.band === 'string' ? request.band : null,
+    scope: 'issue',
+    derived: true,
+  };
+  return [...list, event];
+}
+
 // Best-effort: read a scope's log (stored oldest-first). Never throws;
 // [] on failure, on an empty key, or when nothing was ever recorded.
 export async function getGovEvents(scope, key, store = kvs) {

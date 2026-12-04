@@ -43,6 +43,7 @@ import { fetchBitbucketPr } from './bitbucket.js';
 import { issueUrl } from './urls.js';
 import { assigneeTeamsFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
 import { suggestReviewers, REVIEWER_PROPERTY_KEY, parseReviewerFlag, readReviewerEnabled } from './reviewer.js';
+import { APPROVAL_REQUEST_PROPERTY_KEY, parseApprovalRequest } from './approvalRequest.js';
 import { unwrapEntityProperty } from './props.js';
 import { recordRisk } from './riskcache.js';
 import { flushPendingAudit } from './audit.js';
@@ -251,6 +252,44 @@ export async function fetchReviewerProperty(projectKey, rc = newReadContext()) {
   // it, or parseReviewerFlag sees no `.enabled` and the flag reads as
   // disabled forever.
   return r.ok ? parseReviewerFlag(unwrapEntityProperty(r.json ?? null)) : null;
+}
+
+// Read the approval-request mirror from the Jira issue property
+// (fix round 27). NOT cached: a request is rare and a just-recorded one
+// must be visible to the panel immediately. Returns the parsed record
+// or null when absent/unreadable. The GET wrapper is unwrapped (fix
+// round 19) before parseApprovalRequest sees it.
+export async function fetchApprovalRequestProperty(issueKey, rc = newReadContext()) {
+  const key = String(issueKey || '').trim().toUpperCase();
+  if (!key) return null;
+  const r = await jiraGet(`/rest/api/3/issue/${encodeURIComponent(key)}/properties/${APPROVAL_REQUEST_PROPERTY_KEY}`, rc);
+  return r.ok ? parseApprovalRequest(unwrapEntityProperty(r.json ?? null)) : null;
+}
+
+// Write the approval-request mirror (fix round 27): the Jira issue
+// property `shipcheck-approval-request` (the record itself) — the
+// single source readable from every install. Written by requestApproval
+// (MCP side) alongside the KVS record and by resolveApprovalRequest
+// (panel side) on approval; read by readApprovalRequest when the KVS
+// value is absent. asUser-first with asApp fallback on throw (see
+// jiraPut). No new scope: Set issue property needs `write:jira-work`
+// (granular `write:issue.property:jira`), already held for audit
+// comments — unlike Set project property, which needs
+// `manage:jira-project` (fix round 26). Returns { ok: true, via } on
+// success so the caller can report which identity wrote the mirror.
+export async function putApprovalRequestProperty(issueKey, value, reqs = null) {
+  const key = String(issueKey || '').trim().toUpperCase();
+  if (!/^[A-Z]+-[0-9]+$/.test(key)) return { ok: false, error: 'Bad issue key.' };
+  const r = await jiraPut(`/rest/api/3/issue/${encodeURIComponent(key)}/properties/${APPROVAL_REQUEST_PROPERTY_KEY}`, value, reqs);
+  if (!r.ok) {
+    // Fix round 25: name WHICH identity failed — the v7.6.0 warning
+    // "(401)" could not say whether the asUser 401 never fell back or
+    // the asApp fallback 401d. The failure carries identity + status so
+    // the caller (and the next diagnosis) has the fact.
+    const where = r.identity ? ` as ${r.identity}` : '';
+    return { ok: false, error: `Issue property write failed (${r.status || r.error || 'unknown'}${where}).`, identity: r.identity || null, status: r.status || 0 };
+  }
+  return { ok: true, via: r.identity || 'user' };
 }
 
 // Write the Reviewer flag mirror (fix round 23; write path fixed round

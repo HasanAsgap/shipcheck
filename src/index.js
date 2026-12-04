@@ -36,7 +36,7 @@ import { makeResolver } from '@forge/resolver';
 import * as forgeApi from '@forge/api';
 const api = forgeApi.default;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
-import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchGateProperty, fetchReviewerProperty, putReviewerProperty, fetchIssueAssignee } from './jira.js';
+import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchGateProperty, fetchReviewerProperty, putReviewerProperty, fetchApprovalRequestProperty, putApprovalRequestProperty, fetchIssueAssignee } from './jira.js';
 import { getHistory } from './history.js';
 import { getProjectConfig, saveProjectConfig, validateConfig } from './config.js';
 import { getGithubPatStatus, saveGithubPat, clearGithubPat, validatePat } from './github.js';
@@ -44,7 +44,7 @@ import { getGateMode, saveGateMode, getGateLastRun, getOverrideReason, saveOverr
 import { getReviewerEnabled, saveReviewerEnabled, getApproval, saveApproval, buildApproval, isApprovalValid } from './reviewer.js';
 import { getApprovalRequest, resolveApprovalRequest } from './approvalRequest.js';
 import { checkSetupStatus } from './setup.js';
-import { getGovEvents } from './govlog.js';
+import { getGovEvents, synthesizeRequestEvents } from './govlog.js';
 import { isDone } from './scoring.js';
 
 // Does the VIEWING user hold `permission` (optionally scoped to a
@@ -229,10 +229,25 @@ export const handler = makeResolver({
     const approval = issueKey ? await getApproval(issueKey) : null;
     const issueEvents = issueKey ? await getGovEvents('issue', issueKey) : [];
     const projectEvents = await getGovEvents('project', projectKey);
-    const events = [
-      ...issueEvents.map((e) => ({ ...e, scope: 'issue' })),
-      ...projectEvents.map((e) => ({ ...e, scope: 'project' })),
-    ]
+    // Fix round 27: the approval request is recorded by MCP, but the
+    // gov event it logs lands in the MCP action's KVS partition — the
+    // panel reads a different KVS, so the timeline never showed it
+    // (live 5 Dec 2026 on SBOX-35). Read the request property-aware
+    // (KVS, then the `shipcheck-approval-request` issue property) and
+    // synthesize the approval-requested event when the log lacks one —
+    // the timeline shows WHAT the gate did and WHEN, even when the log
+    // write was partition-invisible. The synthesized event is computed
+    // in the response only, never stored.
+    const approvalRequest = issueKey
+      ? await getApprovalRequest(issueKey, undefined, { fetchProperty: (ik) => fetchApprovalRequestProperty(ik) })
+      : null;
+    const events = synthesizeRequestEvents(
+      [
+        ...issueEvents.map((e) => ({ ...e, scope: 'issue' })),
+        ...projectEvents.map((e) => ({ ...e, scope: 'project' })),
+      ],
+      approvalRequest,
+    )
       .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
       .slice(0, 20);
     return { ok: true, projectKey, issueKey: issueKey || null, mode, modeSource: source, overrideReason, lastRun, approval, events };
@@ -287,7 +302,7 @@ export const handler = makeResolver({
         assignee,
         validity: { valid: false, reason: 'unverified' },
         reviewerSuggestions: [],
-        approvalRequest: await getApprovalRequest(issueKey),
+        approvalRequest: await getApprovalRequest(issueKey, undefined, { fetchProperty: (ik) => fetchApprovalRequestProperty(ik) }),
         error: r.error,
       };
     }
@@ -303,7 +318,11 @@ export const handler = makeResolver({
     // approval" next to the Approve button. The request never approves
     // anything by itself; it is resolved to 'approved' by
     // recordReviewerApproval below.
-    const approvalRequest = await getApprovalRequest(issueKey);
+    // Fix round 27: read it property-aware — a request recorded by MCP
+    // lives in the MCP partition's KVS, so a KVS-only read made the
+    // panel say "No second-person approval recorded" (live 5 Dec 2026
+    // on SBOX-35).
+    const approvalRequest = await getApprovalRequest(issueKey, undefined, { fetchProperty: (ik) => fetchApprovalRequestProperty(ik) });
     // Fix round 19: the caller cannot approve their own release, so they
     // are filtered out of the shortlist here (collectReadiness does not
     // know who called). The count + sources are logged so the Teamwork
@@ -386,7 +405,12 @@ export const handler = makeResolver({
     // not undo an approval that was already stored.
     if (saved.ok) {
       try {
-        await resolveApprovalRequest(issueKey, 'approved');
+        // Fix round 27: mirror the resolved record to the issue
+        // property — a request recorded by MCP is invisible to the
+        // panel's KVS, so a KVS-only resolve left it 'pending' forever.
+        await resolveApprovalRequest(issueKey, 'approved', undefined, {
+          putIssueProperty: (ik, value) => putApprovalRequestProperty(ik, value),
+        });
       } catch {
         // The approval stands; the request row stays pending (harmless).
       }

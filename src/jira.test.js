@@ -5,7 +5,7 @@
 // /rest/api/3/search/jql.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES, jiraPut, putReviewerProperty } from './jira.js';
+import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES, jiraPut, putReviewerProperty, putApprovalRequestProperty } from './jira.js';
 
 const assignees = [
   { accountId: 'a1', displayName: 'Hasan' },
@@ -291,5 +291,45 @@ test('putReviewerProperty: a bad project key never reaches the network', async (
     asApp: async () => { called = true; return okRes(200); },
   });
   assert.equal(r.ok, false);
+  assert.equal(called, false);
+});
+
+// --- putApprovalRequestProperty (fix round 27) -----------------------
+// The approval-request mirror on the Jira ISSUE property — the single
+// source readable from every install. Same jiraPut contract as the
+// Reviewer flag mirror (asUser-first, asApp fallback on throw/401).
+// The GET side (fetchApprovalRequestProperty) rides on jiraGet, which
+// has no injectable path — it is covered by the live verification.
+
+const requestRecord = { issueKey: 'SHIP-1', reviewerAccountId: 'acct:reviewer-1', status: 'pending', requestedAt: 1764900000000 };
+
+test('putApprovalRequestProperty: surfaces which identity wrote the mirror', async () => {
+  const r = await putApprovalRequestProperty('SHIP-1', requestRecord, {
+    asUser: async () => { throw new Error('Authentication Required'); },
+    asApp: async () => okRes(200),
+  });
+  assert.deepEqual(r, { ok: true, via: 'app' });
+});
+
+test('putApprovalRequestProperty: failure names which identity failed (round 25)', async () => {
+  const r = await putApprovalRequestProperty('SHIP-1', requestRecord, {
+    asUser: async () => { throw new Error('Authentication Required'); },
+    asApp: async () => errRes(401),
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.identity, 'app');
+  assert.equal(r.status, 401);
+  assert.match(r.error, /401 as app/);
+});
+
+test('putApprovalRequestProperty: a bad issue key never reaches the network', async () => {
+  let called = false;
+  const never = {
+    asUser: async () => { called = true; return okRes(200); },
+    asApp: async () => { called = true; return okRes(200); },
+  };
+  assert.equal((await putApprovalRequestProperty('SHIP', requestRecord, never)).ok, false);
+  assert.equal((await putApprovalRequestProperty('SHIP-1x', requestRecord, never)).ok, false);
+  assert.equal((await putApprovalRequestProperty('', requestRecord, never)).ok, false);
   assert.equal(called, false);
 });
