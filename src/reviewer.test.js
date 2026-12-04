@@ -1,0 +1,188 @@
+// Unit tests for second-person approval (src/reviewer.js) — run with
+// `npm test` (node:test, no deps). The Forge KVS is replaced by a
+// Map-backed stub; the real KVS is exercised only after deploy.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  gateReviewerKey,
+  gateApprovalKey,
+  getReviewerEnabled,
+  saveReviewerEnabled,
+  parseApproval,
+  buildApproval,
+  getApproval,
+  saveApproval,
+  isApprovalValid,
+  applyReviewer,
+} from './reviewer.js';
+
+const store = () => {
+  const map = new Map();
+  return {
+    map,
+    get: async (k) => (map.has(k) ? map.get(k) : null),
+    set: async (k, v) => { map.set(k, v); },
+  };
+};
+const brokenStore = {
+  get: async () => { throw new Error('kvs down'); },
+  set: async () => { throw new Error('kvs down'); },
+};
+
+const approval = (over = {}) => ({
+  reviewerAccountId: '712020:reviewer-1',
+  reviewerName: 'Second Reviewer',
+  score: 64,
+  band: 'At risk',
+  criticalBlockers: ['SHIP-5'],
+  approvedAt: Date.now(),
+  ...over,
+});
+
+test('gateReviewerKey / gateApprovalKey namespace per project / issue', () => {
+  assert.equal(gateReviewerKey('ship'), 'gate-reviewer:SHIP');
+  assert.equal(gateApprovalKey('ship-1'), 'gate-approval:SHIP-1');
+  assert.notEqual(gateReviewerKey('SHIP'), gateApprovalKey('SHIP'));
+});
+
+test('Reviewer is disabled by default; toggle round-trips; broken store reads as disabled', async () => {
+  const s = store();
+  assert.equal(await getReviewerEnabled('SHIP', s), false);
+  const saved = await saveReviewerEnabled('SHIP', true, s);
+  assert.equal(saved.ok, true);
+  assert.equal(saved.enabled, true);
+  assert.equal(await getReviewerEnabled('SHIP', s), true);
+  await saveReviewerEnabled('SHIP', false, s);
+  assert.equal(await getReviewerEnabled('SHIP', s), false);
+  assert.equal(await getReviewerEnabled('SHIP', brokenStore), false);
+  // A truthy non-boolean does not enable it; only an explicit true does.
+  await s.set(gateReviewerKey('SHIP'), { enabled: 'yes' });
+  assert.equal(await getReviewerEnabled('SHIP', s), false);
+});
+
+test('saveReviewerEnabled reports a broken store instead of throwing', async () => {
+  const r = await saveReviewerEnabled('SHIP', true, brokenStore);
+  assert.equal(r.ok, false);
+  assert.match(r.errors[0], /Could not save/);
+});
+
+test('parseApproval normalizes, upper-cases + dedupes blocker keys, rejects no-approver', () => {
+  const p = parseApproval(approval({ criticalBlockers: ['ship-5', 'SHIP-5', ' ship-6 '] }));
+  assert.equal(p.reviewerAccountId, '712020:reviewer-1');
+  assert.deepEqual(p.criticalBlockers, ['SHIP-5', 'SHIP-6']);
+  assert.equal(parseApproval(null), null);
+  assert.equal(parseApproval({}), null);
+  assert.equal(parseApproval({ reviewerAccountId: '   ' }), null);
+  assert.equal(parseApproval({ reviewerAccountId: 'abc', score: 'high' }).score, null);
+});
+
+test('buildApproval requires an approver; defaults name to the account id', () => {
+  const bad = buildApproval({ reviewerAccountId: '  ' });
+  assert.equal(bad.ok, false);
+  const built = buildApproval({ reviewerAccountId: 'abc', score: 70, band: 'Ready', criticalBlockers: ['ship-9'] });
+  assert.equal(built.ok, true);
+  assert.equal(built.approval.reviewerName, 'abc');
+  assert.deepEqual(built.approval.criticalBlockers, ['SHIP-9']);
+  assert.equal(typeof built.approval.approvedAt, 'number');
+});
+
+test('getApproval / saveApproval round-trip; per-issue isolation; broken store', async () => {
+  const s = store();
+  assert.equal(await getApproval('SHIP-1', s), null);
+  const saved = await saveApproval('SHIP-1', approval(), s);
+  assert.equal(saved.ok, true);
+  assert.equal(saved.approval.reviewerAccountId, '712020:reviewer-1');
+  const back = await getApproval('SHIP-1', s);
+  assert.equal(back.score, 64);
+  assert.deepEqual(back.criticalBlockers, ['SHIP-5']);
+  assert.equal(await getApproval('SHIP-2', s), null);
+  // Overwriting replaces the approval (re-approval allowed anytime).
+  await saveApproval('SHIP-1', approval({ reviewerAccountId: '712020:reviewer-2', score: 70 }), s);
+  assert.equal((await getApproval('SHIP-1', s)).reviewerAccountId, '712020:reviewer-2');
+  assert.equal(await getApproval('SHIP-1', brokenStore), null);
+  assert.equal((await saveApproval('SHIP-1', approval(), brokenStore)).ok, false);
+});
+
+// --- Validity (the expiry rules) ------------------------------------------
+
+const validArgs = (over = {}) => ({
+  approval: approval(),
+  assigneeAccountId: '712020:assignee-1',
+  effectiveCriticalKeys: ['SHIP-5'],
+  currentScore: 64,
+  ...over,
+});
+
+test('isApprovalValid: happy path — second person, same blockers, score held', () => {
+  assert.deepEqual(isApprovalValid(validArgs()), { valid: true, reason: 'valid' });
+});
+
+test('isApprovalValid: no approval stored', () => {
+  assert.deepEqual(isApprovalValid(validArgs({ approval: null })), { valid: false, reason: 'no-approval' });
+  assert.deepEqual(isApprovalValid(validArgs({ approval: {} })), { valid: false, reason: 'no-approval' });
+});
+
+test('isApprovalValid: the assignee cannot approve their own epic', () => {
+  assert.deepEqual(
+    isApprovalValid(validArgs({ assigneeAccountId: '712020:reviewer-1' })),
+    { valid: false, reason: 'reviewer-is-assignee' },
+  );
+  // Unassigned epic: anyone counts as a second person (nobody to be
+  // second to), so the approval stands.
+  assert.deepEqual(isApprovalValid(validArgs({ assigneeAccountId: null })), { valid: true, reason: 'valid' });
+});
+
+test('isApprovalValid: a NEW critical blocker since approval expires it', () => {
+  assert.deepEqual(
+    isApprovalValid(validArgs({ effectiveCriticalKeys: ['SHIP-5', 'SHIP-6'] })),
+    { valid: false, reason: 'new-blockers' },
+  );
+  // Fewer blockers than at approval time is fine (risk went down).
+  assert.deepEqual(isApprovalValid(validArgs({ effectiveCriticalKeys: [] })), { valid: true, reason: 'valid' });
+});
+
+test('isApprovalValid: a score drop since approval expires it; a rise does not', () => {
+  assert.deepEqual(isApprovalValid(validArgs({ currentScore: 63 })), { valid: false, reason: 'score-dropped' });
+  assert.deepEqual(isApprovalValid(validArgs({ currentScore: 70 })), { valid: true, reason: 'valid' });
+  // Unknown current score: the score check is skipped, the blocker-set
+  // check still decides (never fail-closed on missing data).
+  assert.deepEqual(isApprovalValid(validArgs({ currentScore: null })), { valid: true, reason: 'valid' });
+});
+
+// --- applyReviewer (the gate override) ------------------------------------
+
+test('applyReviewer: a valid approval turns a block into reviewer-approved', () => {
+  const block = { result: false, decision: 'block', blockers: ['SHIP-5'], errorMessage: 'ShipCheck: SHIP-5 still blocks this release.' };
+  const { decision, approvalCheck } = applyReviewer({
+    decision: block,
+    enabled: true,
+    ...validArgs(),
+  });
+  assert.equal(decision.result, true);
+  assert.equal(decision.decision, 'reviewer-approved');
+  assert.deepEqual(decision.blockers, ['SHIP-5']);
+  assert.equal(decision.errorMessage, undefined);
+  assert.deepEqual(approvalCheck, { valid: true, reason: 'valid' });
+});
+
+test('applyReviewer: an expired approval keeps the block, and says why', () => {
+  const block = { result: false, decision: 'block', blockers: ['SHIP-5'], errorMessage: 'ShipCheck: SHIP-5 still blocks this release.' };
+  const { decision, approvalCheck } = applyReviewer({
+    decision: block,
+    enabled: true,
+    ...validArgs({ currentScore: 40 }),
+  });
+  assert.equal(decision, block);
+  assert.deepEqual(approvalCheck, { valid: false, reason: 'score-dropped' });
+});
+
+test('applyReviewer: disabled Reviewer never consults the approval; non-block decisions pass through', () => {
+  const block = { result: false, decision: 'block', blockers: ['SHIP-5'] };
+  const off = applyReviewer({ decision: block, enabled: false, ...validArgs() });
+  assert.equal(off.decision, block);
+  assert.equal(off.approvalCheck, null);
+  const note = { result: true, decision: 'note', blockers: ['SHIP-5'] };
+  const noted = applyReviewer({ decision: note, enabled: true, ...validArgs() });
+  assert.equal(noted.decision, note);
+  assert.equal(noted.approvalCheck, null);
+});

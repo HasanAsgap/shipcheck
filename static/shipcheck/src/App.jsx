@@ -331,10 +331,16 @@ function GateSettings({ projectKey }) {
   const [reasonDraft, setReasonDraft] = useState('');
   const [reasonStatus, setReasonStatus] = useState('');
   const [reasonSaving, setReasonSaving] = useState(false);
+  // Reviewer mode (fix round 15): second-person approval for block
+  // mode, enabled per project by an admin.
+  const [reviewerEnabled, setReviewerEnabled] = useState(false);
+  const [reviewerDraft, setReviewerDraft] = useState(false);
+  const [reviewerStatus, setReviewerStatus] = useState('');
+  const [reviewerSaving, setReviewerSaving] = useState(false);
   useEffect(() => {
     let cancelled = false;
     invoke('getGateMode', { projectKey })
-      .then((res) => { if (!cancelled && res?.ok) { setMode(res.mode); setDraft(res.mode); setSource(res.source || ''); if (res?.lastRun) setLastRun(res.lastRun); if (res?.overrideReason?.reason) { setReason(res.overrideReason.reason); setReasonDraft(res.overrideReason.reason); } } })
+      .then((res) => { if (!cancelled && res?.ok) { setMode(res.mode); setDraft(res.mode); setSource(res.source || ''); if (res?.lastRun) setLastRun(res.lastRun); if (res?.overrideReason?.reason) { setReason(res.overrideReason.reason); setReasonDraft(res.overrideReason.reason); } if (res?.reviewer) { setReviewerEnabled(!!res.reviewer.enabled); setReviewerDraft(!!res.reviewer.enabled); } } })
       .catch(() => { if (!cancelled) setStatus('Could not load the ship gate settings.'); });
     return () => { cancelled = true; };
   }, [projectKey]);
@@ -373,6 +379,22 @@ function GateSettings({ projectKey }) {
     } catch (e) {
       setReasonStatus(`Could not save: ${String(e?.message || e)}`);
     } finally { setReasonSaving(false); }
+  };
+  const saveReviewer = async () => {
+    setReviewerSaving(true);
+    setReviewerStatus('');
+    try {
+      const res = await invoke('saveReviewerEnabled', { projectKey, enabled: reviewerDraft });
+      if (res?.ok) {
+        setReviewerEnabled(res.enabled);
+        setReviewerDraft(res.enabled);
+        setReviewerStatus(res.enabled ? 'Saved — block mode now needs a second-person approval to ship with critical blockers open.' : 'Saved — Reviewer is off; block mode refuses the transition until the blockers are resolved.');
+      } else {
+        setReviewerStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);
+      }
+    } catch (e) {
+      setReviewerStatus(`Could not save: ${String(e?.message || e)}`);
+    } finally { setReviewerSaving(false); }
   };
   const sourceNote = source === 'kvs'
     ? 'The current mode was set on this page.'
@@ -441,7 +463,29 @@ function GateSettings({ projectKey }) {
         {lastRun?.reason ? (
           <p className="muted">Last override ({lastRun.issueKey}, {lastRun.decision}): “{lastRun.reason}”</p>
         ) : null}
-        <p className="muted">An automatic audit comment on the epic itself is not possible yet — the app has no write permission for Jira issues. The reason above is the audit trail until that changes (see Known limits).</p>
+        <p className="muted">The app now posts an automatic audit comment on the epic for “note”, “block” and “reviewer-approved” decisions (write:jira-work — audit trail only, the comment never changes a gate decision).</p>
+      </div>
+      <div className="card" style={{ marginTop: '12px' }}>
+        <h3>Reviewer — second-person approval</h3>
+        <p className="subtitle">
+          When enabled, block mode refuses the transition while a critical blocker is open UNLESS a second person
+          (anyone except the epic’s assignee) approved this release in the ShipCheck panel. The approval expires
+          if a new critical blocker appears or the readiness score drops below the score at approval time — the
+          gate re-checks it live at every transition. Approvals are recorded per epic, in the app’s storage.
+        </p>
+        <label className="settings-row">
+          <span><strong>Require a second-person approval</strong> — block mode lets the ship through only on a valid approval (decision “reviewer-approved”, recorded in the Forge logs and as an audit comment on the epic).</span>
+          <input type="checkbox" checked={reviewerDraft} onChange={(e) => setReviewerDraft(e.target.checked)} />
+        </label>
+        <div className="settings-actions">
+          <button className="btn" onClick={saveReviewer} disabled={reviewerSaving || reviewerDraft === reviewerEnabled}>Save reviewer setting</button>
+          {reviewerStatus ? <span className="muted">{reviewerStatus}</span> : null}
+        </div>
+        {reviewerEnabled ? (
+          <p className="muted">Reviewer is ON for this project — the panel on each epic shows the approval status and the approve button.</p>
+        ) : (
+          <p className="muted">Reviewer is OFF — block mode behaves as before (refuse until the blockers are resolved, or set the gate to warn).</p>
+        )}
       </div>
       <p className="muted">The gate only runs when the validator is added to a workflow transition (see above) — without that step it never runs and nothing is logged. Once it runs, it always fails open: if the risk data cannot be read, the ship goes through and the failure is logged — a broken check never freezes a release. Only a project admin can change this setting.</p>
     </div>
@@ -603,6 +647,70 @@ function PeopleSection({ people }) {
         ))}
       </ul>
       <p className="muted">Teams come from the Teamwork Graph; “team unknown” means the graph could not read that membership, not that the person has no team. This section never changes the score.</p>
+    </div>
+  );
+}
+
+// Second-person approval panel (fix round 15): shows the Reviewer
+// status for one epic and lets a second person approve the release.
+// Rendered only when Reviewer is enabled for the project; the panel
+// itself never decides anything — the validator re-checks the approval
+// live at transition time.
+function ReviewerPanel({ issueKey, projectKey }) {
+  const [status, setStatus] = useState(null);
+  const [message, setMessage] = useState('');
+  const [approving, setApproving] = useState(false);
+  const load = () => {
+    invoke('getReviewerStatus', { projectKey, issueKey })
+      .then((res) => { if (res?.ok) setStatus(res); else setMessage((res?.errors || ['Could not load the reviewer status.']).join('; ')); })
+      .catch(() => setMessage('Could not load the reviewer status.'));
+  };
+  useEffect(() => { load(); }, [issueKey, projectKey]);
+  if (!status || !status.enabled) return null;
+  const openCritical = status.criticalBlockers || [];
+  const approval = status.approval;
+  const validity = status.validity || {};
+  const approve = async () => {
+    setApproving(true);
+    setMessage('');
+    try {
+      const res = await invoke('recordReviewerApproval', { issueKey });
+      if (res?.ok) {
+        setMessage(`Approved — ${res.approval?.reviewerName || 'you'} approved this release at score ${res.approval?.score}.`);
+        load();
+      } else {
+        setMessage(`Could not approve: ${(res?.errors || ['unknown error']).join('; ')}`);
+      }
+    } catch (e) {
+      setMessage(`Could not approve: ${String(e?.message || e)}`);
+    } finally { setApproving(false); }
+  };
+  return (
+    <div className="card">
+      <h2>Second-person approval — {issueKey}</h2>
+      {approval && validity.valid ? (
+        <p className="subtitle">Approved by {approval.reviewerName} — score {approval.score} ({approval.band}) at approval time. The gate lets this ship through in block mode unless a new critical blocker appears or the score drops below {approval.score}.</p>
+      ) : approval && validity.reason === 'unverified' ? (
+        <p className="subtitle">Approval by {approval.reviewerName} could not be verified right now — the score check failed. The gate re-checks it live at transition time.</p>
+      ) : approval ? (
+        <p className="subtitle">Approval by {approval.reviewerName} has expired ({validity.reason === 'score-dropped' ? 'the score dropped since approval' : validity.reason === 'new-blockers' ? 'a new critical blocker appeared since approval' : validity.reason === 'reviewer-is-assignee' ? 'the approver is now the assignee' : 'it no longer counts'}). A fresh approval is needed.</p>
+      ) : (
+        <p className="subtitle">No second-person approval recorded for this release.</p>
+      )}
+      {openCritical.length > 0 ? (
+        <p className="muted">Open critical blockers: {openCritical.join(', ')}.</p>
+      ) : (
+        <p className="muted">No critical blockers open — no approval needed to ship.</p>
+      )}
+      {openCritical.length > 0 ? (
+        <div className="settings-actions">
+          <button className="btn" onClick={approve} disabled={approving}>Approve this release as second reviewer</button>
+          {message ? <span className="muted">{message}</span> : null}
+        </div>
+      ) : message ? (
+        <p className="muted">{message}</p>
+      ) : null}
+      {status.error ? <p className="muted">Score check unavailable right now ({status.error}) — the approval shown above may be stale.</p> : null}
     </div>
   );
 }
@@ -817,6 +925,7 @@ export default function App() {
         identity={d.identity}
         people={d.people}
       />
+      <ReviewerPanel issueKey={d.issueKey} projectKey={d.config?.projectKey} />
       <DependencyGraph input={d.input} onOpenIssue={openIssue} />
       <WhatIfPanel input={d.input} readiness={d.readiness} weights={d.config?.weights} bands={d.config?.bands} />
       <TrendPanel issueKey={d.issueKey} />

@@ -362,6 +362,20 @@ export async function resolveIssueKey(issueId) {
   return typeof key === 'string' && key.trim() ? key.trim().toUpperCase() : null;
 }
 
+// The epic's current assignee (fix round 15 — Reviewer mode needs to
+// know who holds the epic, so the approver can be checked as a second
+// person). Read asUser-first (the resolver runs with a user); returns
+// { accountId, displayName } or null when unassigned/unreadable.
+export async function fetchIssueAssignee(issueKey, rc = newReadContext()) {
+  const key = String(issueKey || '').trim().toUpperCase();
+  if (!key) return null;
+  const r = await jiraGet(`/rest/api/3/issue/${encodeURIComponent(key)}?fields=assignee`, rc);
+  if (!r.ok) return null;
+  const a = r.json?.fields?.assignee;
+  if (!a?.accountId) return null;
+  return { accountId: a.accountId, displayName: a.displayName || a.accountId };
+}
+
 function confluencePageIdFromUrl(url) {
   if (!url) return null;
   const m = String(url).match(/\/pages\/(\d+)(?:\/|$)/);

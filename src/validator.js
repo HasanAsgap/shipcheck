@@ -64,17 +64,21 @@
 //           reason once on the settings page (stored in KVS, no new
 //           scope — src/gatemode.js) and the validator attaches it to
 //           the 'note' decision in the Forge log entry and in the
-//           last-run marker. The team can still record the reason as a
-//           comment on the epic; an auto audit comment on the epic
-//           itself still needs write:jira-work, which the app does not
-//           hold (see the round-14 report for that decision analysis).
-//           A project admin can pair it with a transition screen
-//           carrying a "Ship note" field so the reason is captured on
-//           the issue itself at transition time.
+//           last-run marker. (Fix round 15) the audit trail ALSO lands
+//           on the epic itself: an auto audit comment is posted for
+//           'note' decisions (write:jira-work, src/audit.js) —
+//           best-effort, never gating, deduped by signature. A project
+//           admin can still pair it with a transition screen carrying a
+//           "Ship note" field so the reason is captured on the issue
+//           itself at transition time.
 //   block — the transition is refused while a confirmed critical blocker
 //           is open. The error names the blocker key and tells the user
 //           how to proceed (resolve it, or ask a project admin to set the
 //           gate to warn — on the project settings page, no curl needed).
+//           (Fix round 15) with Reviewer enabled, a valid second-person
+//           approval lets the transition through instead (decision
+//           'reviewer-approved') — see src/reviewer.js. The refusal is
+//           also recorded as an auto audit comment on the epic.
 // The mode is set on the ShipCheck project settings page
 // (jira:projectSettingsPage, stored in Forge KVS) or with one REST call
 // on the project property (see docs/JUDGES.md §9). No write scope.
@@ -82,7 +86,11 @@
 // FAIL-OPEN, always: any failure — no cached risk AND the live read
 // failed, mode unreadable, unexpected error — lets the ship through and
 // logs `ship-gate-fail-open`. A broken check never freezes a release
-// (same rule as Shipcast).
+// (same rule as Shipcast). ONE narrow carve-out (fix round 15): the
+// Reviewer override is an ALLOW, and an approval that cannot be read
+// is not an approval — so a failed approval check keeps the block
+// instead of letting the ship through. The block itself still stands
+// on live data; only the override needs verification.
 
 import * as forgeApi from '@forge/api';
 const api = forgeApi.default;
@@ -90,6 +98,8 @@ const route = forgeApi.route;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
 import { readRiskCache, recordRisk, isRiskEntryFresh } from './riskcache.js';
 import { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode, getGateMode, getOverrideReason, recordGateRun } from './gatemode.js';
+import { getReviewerEnabled, getApproval, applyReviewer } from './reviewer.js';
+import { buildAuditComment, auditSignature, postAuditComment } from './audit.js';
 import { isDone } from './scoring.js';
 import { blockerLinkIssue, blockerLinks } from './links.js';
 
@@ -223,14 +233,17 @@ async function readGateMode(projectKey) {
   }
 }
 
-// One live read of the issue's links, as the app. Returns the issue JSON
-// or null when the read fails (caller fails open). Used ONLY to confirm
-// cached keys and discover new critical blockers — never to re-score.
+// One live read of the issue's links + assignee, as the app. Returns
+// the issue JSON or null when the read fails (caller fails open). Used
+// ONLY to confirm cached keys and discover new critical blockers —
+// never to re-score. The assignee (fix round 15) is read in the same
+// call: the Reviewer override needs to know who currently holds the
+// epic, so the approver can be checked as a second person.
 async function readIssueLinks(issueKey) {
   try {
     const res = await api
       .asApp()
-      .requestJira(assumeTrustedRoute(`/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=issuelinks`));
+      .requestJira(assumeTrustedRoute(`/rest/api/3/issue/${encodeURIComponent(issueKey)}?fields=issuelinks,assignee`));
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -294,7 +307,7 @@ export async function validateShipTransition(event) {
       log('ship-gate-fail-open', { issueKey, mode, reason: 'live issue read failed' });
       return { result: true };
     }
-    const { decision, discovered, effective } = evaluateGateRead({ mode, riskEntry, issueJson });
+    let { decision, discovered, effective } = evaluateGateRead({ mode, riskEntry, issueJson });
     // Record discovered risk (key only — no summary, see the header) so
     // the next transition is enforced even if the live read later fails.
     // Best-effort: a cache failure never changes the decision.
@@ -308,6 +321,39 @@ export async function validateShipTransition(event) {
         );
       } catch {
         // Ignore — the decision below uses the live data, not the cache.
+      }
+    }
+    // Fix round 15: Reviewer override. In block mode a refused
+    // transition goes through ONLY on a valid second-person approval
+    // (src/reviewer.js). An approval that cannot be read is not an
+    // approval — the block stands. That is a deliberate, narrow
+    // carve-out from fail-open (see the header): the override is an
+    // ALLOW, and an unverifiable ALLOW must not bypass the gate.
+    // Every other failure still fails open.
+    let reviewerEnabled = false;
+    let reviewerApproval = null;
+    let approvalCheck = null;
+    if (decision.decision === 'block') {
+      try {
+        reviewerEnabled = await getReviewerEnabled(projectKey);
+        if (reviewerEnabled) {
+          const approval = await getApproval(issueKey);
+          const assigneeAccountId = issueJson?.fields?.assignee?.accountId || null;
+          const currentScore = typeof riskEntry?.score === 'number' ? riskEntry.score : null;
+          const applied = applyReviewer({
+            decision,
+            enabled: true,
+            approval,
+            assigneeAccountId,
+            effectiveCriticalKeys: effective.map((b) => b.key),
+            currentScore,
+          });
+          decision = applied.decision;
+          approvalCheck = applied.approvalCheck;
+          if (applied.decision.decision === 'reviewer-approved') reviewerApproval = approval;
+        }
+      } catch {
+        // The block stands — see the comment above.
       }
     }
     // Fix round 14: a 'note' decision carries the stored override reason
@@ -332,14 +378,65 @@ export async function validateShipTransition(event) {
       ...(decision.reason ? { reason: decision.reason } : {}),
       ...(overrideReason ? { overrideReason } : {}),
       ...(discovered.length > 0 ? { discovered } : {}),
+      ...(approvalCheck ? { approval: approvalCheck.reason } : {}),
+      ...(reviewerApproval ? { reviewer: reviewerApproval.reviewerName || reviewerApproval.reviewerAccountId } : {}),
     });
     await noteGateRun(projectKey, {
       issueKey,
       mode,
       decision: decision.decision,
       ...(overrideReason ? { reason: overrideReason } : {}),
+      ...(reviewerApproval ? { reviewer: reviewerApproval.reviewerName || reviewerApproval.reviewerAccountId } : {}),
     });
-    return { result: decision.result, ...(decision.errorMessage ? { errorMessage: decision.errorMessage } : {}) };
+    // Fix round 15: auto audit comment on the epic itself — best-effort,
+    // never gating, deduped by signature (src/audit.js). Only the
+    // decisions that matter get one: 'note' (shipped with blockers),
+    // 'block' (refused), 'reviewer-approved' (shipped on a second
+    // person's approval). A failed post is logged and changes nothing.
+    if (decision.decision === 'note' || decision.decision === 'block' || decision.decision === 'reviewer-approved') {
+      try {
+        const adf = buildAuditComment({
+          issueKey,
+          mode,
+          decision: decision.decision,
+          score: typeof riskEntry?.score === 'number' ? riskEntry.score : null,
+          band: typeof riskEntry?.band === 'string' ? riskEntry.band : null,
+          blockers: decision.blockers || [],
+          ...(overrideReason ? { overrideReason } : {}),
+          ...(reviewerApproval ? { approval: reviewerApproval } : {}),
+        });
+        const signature = auditSignature({
+          issueKey,
+          mode,
+          decision: decision.decision,
+          blockers: decision.blockers || [],
+          approval: reviewerApproval,
+        });
+        const posted = await postAuditComment(issueKey, adf, { signature });
+        log(
+          posted.ok ? (posted.skipped ? 'ship-audit-comment-skipped' : 'ship-audit-comment-posted') : 'ship-audit-comment-failed',
+          {
+            issueKey,
+            decision: decision.decision,
+            ...(posted.id ? { commentId: posted.id } : {}),
+            ...(posted.error ? { error: posted.error } : {}),
+          },
+        );
+      } catch {
+        log('ship-audit-comment-failed', { issueKey, decision: decision.decision, error: 'unexpected' });
+      }
+    }
+    return {
+      result: decision.result,
+      ...(decision.errorMessage
+        ? {
+            errorMessage:
+              reviewerEnabled && decision.decision === 'block'
+                ? `${decision.errorMessage} Or ask a second reviewer to approve this release in the ShipCheck panel.`
+                : decision.errorMessage,
+          }
+        : {}),
+    };
   } catch (e) {
     log('ship-gate-fail-open', { issueKey, error: String(e?.message || e).slice(0, 160) });
     await noteGateRun(issueKey ? issueKey.split('-')[0] : '', { issueKey, mode, decision: 'fail-open' });
