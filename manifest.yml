@@ -363,6 +363,21 @@ permissions:
     # until then comment posts fail to "no comment", never to a
     # blocked release.
     - write:jira-work
+    # manage:jira-project (fix round 26): the Reviewer-flag mirror
+    # (src/jira.js putReviewerProperty — PUT /rest/api/3/project/{key}/
+    # properties/shipcheck-reviewer) and its DELETE. The official Jira
+    # REST reference requires classic scope `manage:jira-project`
+    # (granular: write:project.property:jira) for Set/Delete project
+    # property — `write:jira-work` covers issue comments but NOT
+    # project properties. Without it every Forge token (asUser, asApp,
+    # @forge/bridge requestJira) 401s with "scope does not match"
+    # (proven live 5 Dec 2026, rounds 23–25: resolver 401 as app,
+    # browser session HTTP 401, MCP probe still source:"defaults").
+    # Adding a scope requires the site admin to re-consent once after
+    # deploy (deploy.yml installs with --confirm-scopes + approves
+    # MAJOR_VERSION_RULE); until then the mirror stays unwritten and
+    # the guard stays fail-CLOSED (Reviewer reads OFF from MCP).
+    - manage:jira-project
     - read:jira-user
     - read:confluence-content.summary
     - read:confluence-space.summary
