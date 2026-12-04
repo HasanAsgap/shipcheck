@@ -72,6 +72,49 @@ export async function getGateMode(projectKey, deps = {}) {
   return { mode: DEFAULT_GATE_MODE, source: 'defaults' };
 }
 
+// Ship-gate last-run marker (fix round 11): proof that Jira has EVER
+// invoked the validator on this project. Declaring the
+// jira:workflowValidator module in the manifest only REGISTERS the
+// validator in Jira — a project admin must still ADD it to a workflow
+// transition (Project settings > Workflows) before Jira ever calls it.
+// Before round 11 nobody had done that on the demo site: the 4 Dec 2026
+// live test (block mode, SHIP-6 + Highest blocker SHIP-7) sailed to Done
+// with zero `ship-gate-decision` log lines — the function was never
+// invoked, so the gate could not block anything. A missing marker means
+// "not attached to any transition yet", not "broken": the settings page
+// shows it, so an admin can tell the two apart without reading logs.
+
+export const gateLastRunKey = (projectKey) =>
+  `gate-last-run:${String(projectKey || '').trim().toUpperCase()}`;
+
+// Best-effort: record that the validator ran (mode + decision + issue).
+// Never throws; a storage failure must never change the gate decision.
+export async function recordGateRun(projectKey, info, store = kvs) {
+  try {
+    await store.set(gateLastRunKey(projectKey), {
+      updatedAt: Date.now(),
+      issueKey: String(info?.issueKey || ''),
+      mode: String(info?.mode || ''),
+      decision: String(info?.decision || ''),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Read the last-run marker (null when the validator has never run here).
+// Never throws.
+export async function getGateLastRun(projectKey, store = kvs) {
+  try {
+    const v = await store.get(gateLastRunKey(projectKey));
+    if (v == null || typeof v !== 'object') return null;
+    return v;
+  } catch {
+    return null;
+  }
+}
+
 // Validate + persist a mode from the settings page. Rejects unknown modes
 // (never silently defaults a save). Returns { ok, mode, source,
 // propertyBody, mirror } on success so the page can show the one-REST-call

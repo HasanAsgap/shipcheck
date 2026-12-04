@@ -150,12 +150,22 @@ modules:
       handler: trigger.handler
     - key: validateShipTransition
       handler: validator.validateShipTransition
-  # Ship gate (fix round 8): a workflow validator on the transition to
-  # Done. Modes off / warn (default) / block, set per project in the Jira
-  # project property `shipcheck-ship-gate` (read with read:jira-work — no
-  # write scope). The validator enforces the add-only risk cache
-  # (src/riskcache.js) and fails OPEN on any error — a broken check never
-  # freezes a release. See src/validator.js + docs/JUDGES.md §9.
+  # Ship gate (fix round 8; attachment requirement found round 11): a
+  # workflow validator on the transition to Done. Declaring this module
+  # only REGISTERS the validator in Jira — a project admin must still ADD
+  # it to the Done transition (Project settings > Workflows > edit the
+  # workflow > select the transition to Done > Validators > add
+  # "ShipCheck ship gate" > Publish) before Jira ever invokes it. The
+  # 4 Dec 2026 live test proved a declared-but-unattached validator never
+  # runs: a block-mode transition sailed to Done with zero
+  # `ship-gate-decision` log lines. Every invocation records a last-run
+  # marker in KVS (src/gatemode.js) so the settings page can show whether
+  # the gate has ever run on a project. Modes off / warn (default) /
+  # block, set per project in the Jira project property
+  # `shipcheck-ship-gate` (read with read:jira-work — no write scope).
+  # The validator enforces the add-only risk cache (src/riskcache.js)
+  # and fails OPEN on any error — a broken check never freezes a release.
+  # See src/validator.js + docs/JUDGES.md §9.
   jira:workflowValidator:
     - key: shipcheck-ship-gate
       name: ShipCheck ship gate

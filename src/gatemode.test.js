@@ -8,10 +8,13 @@ import {
   GATE_MODES,
   DEFAULT_GATE_MODE,
   gateModeKey,
+  gateLastRunKey,
   parseGateMode,
   resolveGateMode,
   getGateMode,
   saveGateMode,
+  recordGateRun,
+  getGateLastRun,
 } from './gatemode.js';
 
 const store = () => {
@@ -112,4 +115,33 @@ test('saveGateMode reports a broken store instead of throwing', async () => {
   const r = await saveGateMode('SHIP', 'warn', brokenStore);
   assert.equal(r.ok, false);
   assert.match(r.errors[0], /Could not save/);
+});
+
+// --- Last-run marker (fix round 11: proof the validator ever ran) ------
+
+test('gateLastRunKey namespaces the marker per project', () => {
+  assert.equal(gateLastRunKey('ship'), 'gate-last-run:SHIP');
+  assert.equal(gateLastRunKey('  SHIP-1 '), 'gate-last-run:SHIP-1');
+  assert.notEqual(gateLastRunKey('SHIP'), gateModeKey('SHIP'));
+});
+
+test('recordGateRun + getGateLastRun round-trip; null when never run', async () => {
+  const s = store();
+  assert.equal(await getGateLastRun('SHIP', s), null);
+  const ok = await recordGateRun('SHIP', { issueKey: 'SHIP-6', mode: 'block', decision: 'block' }, s);
+  assert.equal(ok, true);
+  const run = await getGateLastRun('SHIP', s);
+  assert.equal(run.issueKey, 'SHIP-6');
+  assert.equal(run.mode, 'block');
+  assert.equal(run.decision, 'block');
+  assert.equal(typeof run.updatedAt, 'number');
+  // A second run overwrites the marker; another project is separate.
+  await recordGateRun('SHIP', { issueKey: 'SHIP-1', mode: 'warn', decision: 'warn' }, s);
+  assert.equal((await getGateLastRun('SHIP', s)).issueKey, 'SHIP-1');
+  assert.equal(await getGateLastRun('OTHER', s), null);
+});
+
+test('recordGateRun / getGateLastRun never throw on a broken store', async () => {
+  assert.equal(await recordGateRun('SHIP', { issueKey: 'SHIP-6', mode: 'block', decision: 'block' }, brokenStore), false);
+  assert.equal(await getGateLastRun('SHIP', brokenStore), null);
 });

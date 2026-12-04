@@ -36,7 +36,7 @@ import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchG
 import { getHistory } from './history.js';
 import { getProjectConfig, saveProjectConfig, validateConfig } from './config.js';
 import { getGithubPatStatus, saveGithubPat, clearGithubPat, validatePat } from './github.js';
-import { getGateMode, saveGateMode, GATE_MODES } from './gatemode.js';
+import { getGateMode, saveGateMode, getGateLastRun, GATE_MODES } from './gatemode.js';
 
 // Does the VIEWING user hold `permission` (optionally scoped to a
 // project)? Checked as the user — never as the app. Any failure (no user
@@ -131,7 +131,11 @@ export const handler = makeResolver({
     const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
     if (!projectKey) return { ok: false, error: 'Which project? Give me a key such as SHIP.' };
     const { mode, source } = await getGateMode(projectKey, { fetchProperty: (pk) => fetchGateProperty(pk) });
-    return { ok: true, projectKey, mode, source, modes: GATE_MODES };
+    // Fix round 11: also report whether the validator has EVER run here —
+    // a null lastRun means it is not attached to any workflow transition
+    // yet, so the gate cannot block anything whatever the mode says.
+    const lastRun = await getGateLastRun(projectKey);
+    return { ok: true, projectKey, mode, source, modes: GATE_MODES, lastRun };
   },
   saveGateMode: async ({ payload }) => {
     const projectKey = String(payload?.projectKey || '').trim().toUpperCase();
