@@ -119,7 +119,8 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
     if (finding) findings.push(finding);
   };
 
-  // 1. Open blockers — the strongest signal. Each open "is blocked by" link.
+  // 1. Open blockers — the strongest signal. Each open blocker link
+  // (either face of a "Blocks" link — see src/links.js, fix round 13).
   const openBlockers = blockers.filter((b) => !isDone(b.status));
   // The blockers shown in the finding/gate detail (max 3), with their deep
   // links when known — the panel renders each key as a real anchor, so the

@@ -59,8 +59,9 @@ export async function getReadinessAction(payload) {
   }
 }
 
-// Pure: the list-blockers MCP contract. Every linked "is blocked by"
-// issue, with its full fields — key, summary, status, priority and real
+// Pure: the list-blockers MCP contract. Every linked blocker issue
+// (either face of a "Blocks" link — see src/links.js, fix round 13),
+// with its full fields — key, summary, status, priority and real
 // Jira deep link — never a prose summary.
 export function blockersResponse(r) {
   return {

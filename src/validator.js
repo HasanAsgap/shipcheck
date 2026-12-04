@@ -25,10 +25,14 @@
 //      Highest/Critical blockers it found; a blocker leaves the cache
 //      only on positive evidence of Done.
 //   2. LIVE DISCOVERY at transition time (fix round 9 — the cold-start
-//      close). The validator reads the issue's live "is blocked by" links
-//      as the app and enforces any open Highest/Critical blocker it finds
+//      close). The validator reads the issue's live blocker links as the
+//      app and enforces any open Highest/Critical blocker it finds
 //      there, even if the epic was never opened before and nothing is
-//      cached. One live read serves both purposes (confirm cached keys +
+//      cached. Since fix round 13 BOTH faces of a "Blocks" link count
+//      (src/links.js): a link created from the bug side looks like an
+//      outward "blocks" link on the epic, and ignoring it once let a
+//      Block-mode transition sail through (proven live 4 Dec 2026
+//      08:55). One live read serves both purposes (confirm cached keys +
 //      discover new ones), so a never-opened epic no longer sails through.
 //
 // NO-LEAK RULE (the reason discovery is key-only — and, since fix
@@ -82,6 +86,7 @@ const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
 import { readRiskCache, recordRisk, isRiskEntryFresh } from './riskcache.js';
 import { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode, getGateMode, recordGateRun } from './gatemode.js';
 import { isDone } from './scoring.js';
+import { blockerLinkIssue, blockerLinks } from './links.js';
 
 // Re-exported so existing imports keep working (src/validator.test.js).
 export { GATE_PROPERTY_KEY, GATE_MODES, DEFAULT_GATE_MODE, parseGateMode };
@@ -137,46 +142,47 @@ export function decideShipGate({ mode, riskEntry, confirmedBlockers = [] }) {
   };
 }
 
-// The cached critical-blocker keys that are STILL linked as "is blocked by"
+// The cached critical-blocker keys that are STILL linked as a blocker
 // AND still open, from one live issue read. Pure over the issue JSON:
 // `issueJson` is the /rest/api/3/issue response (fields.issuelinks).
+// Both faces of a "Blocks" link count (fix round 13, src/links.js): a
+// link created from the bug side looks like an outward "blocks" link on
+// the epic, and ignoring it let a Block-mode transition sail through
+// (proven live 4 Dec 2026 08:55).
 export function confirmedOpenBlockers(issueJson, cachedKeys) {
   const wanted = new Set((cachedKeys || []).map((k) => String(k).trim().toUpperCase()));
   if (wanted.size === 0) return [];
-  const links = Array.isArray(issueJson?.fields?.issuelinks) ? issueJson.fields.issuelinks : [];
   const stillOpen = [];
-  for (const l of links) {
-    if (l?.type?.inward !== 'is blocked by' || !l.inwardIssue) continue;
-    const key = String(l.inwardIssue.key || '').trim().toUpperCase();
+  for (const { issue } of blockerLinks(issueJson)) {
+    const key = String(issue.key || '').trim().toUpperCase();
     if (!wanted.has(key)) continue;
-    if (isDone(l.inwardIssue.fields?.status)) continue;
+    if (isDone(issue.fields?.status)) continue;
     stillOpen.push(key);
   }
   return [...new Set(stillOpen)];
 }
 
 function priorityName(link) {
-  const pr = link?.inwardIssue?.fields?.priority;
+  const pr = blockerLinkIssue(link)?.fields?.priority;
   return String(typeof pr === 'string' ? pr : pr?.name || '').trim();
 }
 
-// Pure: the open Highest/Critical "is blocked by" links on the issue, read
+// Pure: the open Highest/Critical blocker links on the issue, read
 // live at transition time — the cold-start discovery (fix round 9).
+// Both faces of a "Blocks" link count (fix round 13, src/links.js).
 // Entries carry NO summary (see the header: key-only, no leak). A link
 // whose priority is missing or not Highest/Critical is skipped, so an
 // unreadable priority fails open for that key. Returns
 // [{ key, summary: '', status, priority, critical: true }].
 export function liveOpenCriticalBlockers(issueJson) {
-  const links = Array.isArray(issueJson?.fields?.issuelinks) ? issueJson.fields.issuelinks : [];
   const found = new Map();
-  for (const l of links) {
-    if (l?.type?.inward !== 'is blocked by' || !l.inwardIssue) continue;
-    if (isDone(l.inwardIssue.fields?.status)) continue;
-    const priority = priorityName(l);
+  for (const { link, issue } of blockerLinks(issueJson)) {
+    if (isDone(issue.fields?.status)) continue;
+    const priority = priorityName(link);
     if (!/^(highest|critical)$/i.test(priority)) continue;
-    const key = String(l.inwardIssue.key || '').trim().toUpperCase();
+    const key = String(issue.key || '').trim().toUpperCase();
     if (!key || found.has(key)) continue;
-    const status = l.inwardIssue.fields?.status;
+    const status = issue.fields?.status;
     found.set(key, {
       key,
       summary: '',
