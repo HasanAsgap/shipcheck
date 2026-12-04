@@ -82,12 +82,6 @@ export async function twgAll(opName, query, variables, field, maxPages = 4) {
 }
 
 export const Q = {
-  assignedWork: `query OP($userId: ID!, $first: Int, $after: String) {
-    atlassianUserAssignedJiraWorkItems(userId: $userId, first: $first, after: $after) {
-      edges { node { ... on JiraWorkItem { key summary webUrl status { name } } } }
-      pageInfo { hasNextPage endCursor }
-    }
-  }`,
   userTeams: `query OP($userId: ID!, $first: Int, $after: String) {
     atlassianUserInTeams(userId: $userId, first: $first, after: $after) {
       edges { node { ... on AtlassianTeam { id displayName } } }
@@ -113,43 +107,6 @@ export const Q = {
     }
   }`,
 };
-
-const DONE_RE = /^(done|closed|resolved)$/i;
-
-// Open assigned-work counts per assignee, from the graph (permission-filtered).
-// Returns { load: [{ accountId, displayName, openCount }], notes: [string] }.
-// The queryFn is injectable so unit tests can stub it (the live path is
-// twgAll, over the existing Q.assignedWork query).
-//
-// Fix round 17 — score stability: an INCOMPLETE read (the assignee has
-// more assigned items than the page window returned, or a page came
-// back rate-limited/empty) is NEVER scored. Its partial count is not
-// evidence of anything — live 4 Dec 2026 the same epic read 89, then
-// 94, exactly one assignee crossing the >8 overload line, because a
-// truncated window undercounted their open items. An incomplete read
-// leaves that assignee out of `load` (with a note); the caller fills
-// the gap with the exact JQL count (src/jira.js), so the score uses
-// complete counts only.
-export async function assigneeLoadFromGraph(assignees, notes, queryFn = twgAll) {
-  const load = [];
-  for (const a of assignees) {
-    if (!a.accountId) continue;
-    const r = await queryFn('assignedWork', Q.assignedWork, { userId: userAri(a.accountId) }, 'atlassianUserAssignedJiraWorkItems', 2);
-    if (!r.ok) {
-      notes.push(`Teamwork Graph could not read assigned work for ${a.displayName || a.accountId}: ${r.error}`);
-      continue;
-    }
-    if (!r.complete) {
-      notes.push(
-        `Assigned-work list for ${a.displayName || a.accountId} is incomplete (Teamwork Graph returned a partial page window) — open count left to the JQL fallback, never scored from a truncated list.`,
-      );
-      continue;
-    }
-    const openCount = r.nodes.filter((n) => n.status?.name && !DONE_RE.test(n.status.name)).length;
-    load.push({ accountId: a.accountId, displayName: a.displayName || a.accountId, openCount });
-  }
-  return { load, notes };
-}
 
 // Teams each assignee belongs to, from the graph (fix round 14, P1-8 —
 // ReleaseReady parity: "who holds the open work"). Display only — never

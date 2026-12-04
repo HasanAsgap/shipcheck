@@ -14,9 +14,11 @@ import {
   auditSignature,
   postAuditComment,
   auditPendingKey,
+  auditPendingRegistryKey,
   buildPendingAudit,
   savePendingAudit,
   readPendingAudit,
+  readPendingRegistry,
   clearPendingAudit,
   flushPendingAudit,
   PENDING_AUDIT_MAX_AGE_MS,
@@ -218,6 +220,18 @@ test('save/read/clear pending: round-trip, and a broken store never throws', asy
   assert.equal(await savePendingAudit(record, brokenStore), false);
   assert.equal(await readPendingAudit('SHIP-1', brokenStore), null);
   assert.equal(await clearPendingAudit('SHIP-1', brokenStore), false);
+});
+
+test('savePendingAudit registers the issue key for the minute sweeper (round 18)', async () => {
+  const s = store();
+  const record = buildPendingAudit({ ...base(), decision: 'block' });
+  assert.equal(await savePendingAudit(record, s), true);
+  assert.deepEqual(await readPendingRegistry(s), ['SHIP-1']);
+  // Saving again does not duplicate the entry.
+  assert.equal(await savePendingAudit(record, s), true);
+  assert.deepEqual(await readPendingRegistry(s), ['SHIP-1']);
+  // A decision that owes no comment builds no record — nothing registers.
+  assert.equal(buildPendingAudit({ ...base(), decision: 'allow' }), null);
 });
 
 const captureLog = () => {

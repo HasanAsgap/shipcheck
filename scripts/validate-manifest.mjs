@@ -21,6 +21,7 @@ const moduleSrc = {
   index: readFileSync(new URL('../src/index.js', import.meta.url), 'utf8'),
   actions: readFileSync(new URL('../src/actions.js', import.meta.url), 'utf8'),
   trigger: readFileSync(new URL('../src/trigger.js', import.meta.url), 'utf8'),
+  sweeper: readFileSync(new URL('../src/sweeper.js', import.meta.url), 'utf8'),
   validator: readFileSync(new URL('../src/validator.js', import.meta.url), 'utf8'),
 };
 
