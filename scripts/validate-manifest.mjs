@@ -2,9 +2,11 @@
 // requires login (no offline mode). Run with `npm run validate`.
 // Checks structure + cross-references only; it does NOT replace forge lint,
 // which must still be run after login (see README.md "Still blocked").
-// It DOES mirror the three forge lint rules that killed deploy run 47243448983
-// (fix round 12): function keys <= 23 chars, action descriptions <= 255 chars,
-// and every rovo:skill tool documented in SKILL.md — so CI catches them.
+// It DOES mirror the four forge lint rules that killed deploy runs
+// 47243448983 (fix round 12: function keys <= 23 chars, action
+// descriptions <= 255 chars, every rovo:skill tool documented in SKILL.md)
+// and 47425979931 (fix round 22: actionVerb must be one of CREATE, UPDATE,
+// DELETE, TRIGGER, GET — POST is not valid) — so CI catches them.
 import { readFileSync, existsSync } from 'node:fs';
 import { load as yamlLoad } from 'js-yaml';
 
@@ -47,6 +49,11 @@ for (const [key, a] of actions) {
   check(typeof a.function === 'string' && typeof a.description === 'string' && typeof a.actionVerb === 'string' && typeof a.key === 'string', `action '${key}': missing a required property (function/description/actionVerb/key)`);
   if (typeof a.description === 'string') {
     check(a.description.length <= 255, `action '${key}' description is ${a.description.length} chars — forge lint caps at 255`);
+  }
+  // Forge lint rule (fix round 22 — deploy run 47425979931 died on POST):
+  // actionVerb must be one of CREATE, UPDATE, DELETE, TRIGGER, GET.
+  if (typeof a.actionVerb === 'string') {
+    check(['CREATE', 'UPDATE', 'DELETE', 'TRIGGER', 'GET'].includes(a.actionVerb), `action '${key}' actionVerb '${a.actionVerb}' is not one of CREATE | UPDATE | DELETE | TRIGGER | GET`);
   }
 }
 
