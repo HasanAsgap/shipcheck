@@ -15,6 +15,14 @@
 //                    never point this at a project with live demo data
 //                    you want to keep, it creates ~25 issues in it.
 //
+// Idempotent (fix round 14): epics/blocker are looked up by summary
+// first and reused when they already exist, so a re-run after a
+// mid-script failure only does the missing steps instead of creating
+// duplicates. Proven live 4 Dec 2026: the first SBOX run created the
+// project + 25 issues + the Confluence page and died only at the link
+// step (wrong endpoint case — see linkBlockedBy); the re-run reused
+// everything and created just the link.
+//
 // Usage:
 //   node scripts/seed-demo.mjs --dry-run   # print the planned calls, send nothing
 //   node scripts/seed-demo.mjs             # create everything, print a summary
@@ -133,12 +141,34 @@ async function createChildren(epicKey, specs) {
 }
 
 async function linkBlockedBy(blockedKey, blockerKey) {
-  await call('POST', '/rest/api/3/issuelink', {
+  // NOTE: the endpoint is `issueLink` (capital L) — the lowercase
+  // `issuelink` answers 404 ("No endpoint POST /rest/api/3/issuelink"),
+  // proven by the first live SBOX run 4 Dec 2026 (run 47322928165: the
+  // project + all 25 issues + the Confluence page were created, only
+  // this link failed). Jira REST paths are case-sensitive here.
+  await call('POST', '/rest/api/3/issueLink', {
     type: { name: 'Blocks' },
     inwardIssue: { key: blockedKey },
     outwardIssue: { key: blockerKey },
   });
   console.log(`${blockedKey} is blocked by ${blockerKey}.`);
+}
+
+// Find an existing issue by exact summary (idempotency: a re-run after a
+// mid-script failure reuses what is already there instead of creating
+// duplicates). JQL `summary ~` is a text search, so the exact match is
+// checked in code. Returns the key or null. Never throws.
+async function findIssueBySummary(summary, issuetypeName) {
+  const jql = `project = ${PROJECT_KEY} AND issuetype = "${issuetypeName}" AND summary ~ "${summary.replace(/"/g, '')}"`;
+  try {
+    const r = await call('GET', `/rest/api/3/search/jql?jql=${encodeURIComponent(jql)}&fields=summary&maxResults=10`);
+    if (DRY) return null;
+    const hit = (r.issues || []).find((i) => (i.fields?.summary || '') === summary);
+    return hit ? hit.key : null;
+  } catch (e) {
+    console.log(`Could not search for "${summary}": ${e.message} (will create it)`);
+    return null;
+  }
 }
 
 async function createDecisionPage() {
@@ -205,23 +235,41 @@ async function main() {
   const me = await myself();
   await ensureProject(me);
 
-  const epic12 = await createIssue({
-    project: { key: PROJECT_KEY }, summary: 'Checkout revamp', issuetype: { name: 'Epic' }, duedate: '2026-12-10',
-  });
-  await transitionTo(epic12, 'In Progress');
-  await createChildren(epic12, SHIP12_CHILDREN);
-  const pageUrl = await createDecisionPage();
-  await linkPageToIssue(epic12, pageUrl);
+  // Idempotent: a re-run after a mid-script failure (e.g. the first live
+  // SBOX run, which died at the link step) reuses the epics/blocker that
+  // already exist instead of creating duplicates.
+  let epic12 = await findIssueBySummary('Checkout revamp', 'Epic');
+  if (epic12) {
+    console.log(`Reusing existing epic ${epic12} ("Checkout revamp") — children and decision page already there, skipping.`);
+  } else {
+    epic12 = await createIssue({
+      project: { key: PROJECT_KEY }, summary: 'Checkout revamp', issuetype: { name: 'Epic' }, duedate: '2026-12-10',
+    });
+    await transitionTo(epic12, 'In Progress');
+    await createChildren(epic12, SHIP12_CHILDREN);
+    const pageUrl = await createDecisionPage();
+    await linkPageToIssue(epic12, pageUrl);
+  }
 
-  const epic27 = await createIssue({
-    project: { key: PROJECT_KEY }, summary: 'Billing migration', issuetype: { name: 'Epic' }, duedate: '2026-11-20',
-  });
-  await transitionTo(epic27, 'In Progress');
-  await createChildren(epic27, SHIP27_CHILDREN);
-  const blocker = await createIssue({
-    project: { key: PROJECT_KEY }, summary: 'Payment provider sandbox down', issuetype: { name: 'Task' },
-    priority: { name: 'Highest' },
-  });
+  let epic27 = await findIssueBySummary('Billing migration', 'Epic');
+  if (epic27) {
+    console.log(`Reusing existing epic ${epic27} ("Billing migration") — children already there, skipping.`);
+  } else {
+    epic27 = await createIssue({
+      project: { key: PROJECT_KEY }, summary: 'Billing migration', issuetype: { name: 'Epic' }, duedate: '2026-11-20',
+    });
+    await transitionTo(epic27, 'In Progress');
+    await createChildren(epic27, SHIP27_CHILDREN);
+  }
+  let blocker = await findIssueBySummary('Payment provider sandbox down', 'Task');
+  if (blocker) {
+    console.log(`Reusing existing blocker ${blocker}.`);
+  } else {
+    blocker = await createIssue({
+      project: { key: PROJECT_KEY }, summary: 'Payment provider sandbox down', issuetype: { name: 'Task' },
+      priority: { name: 'Highest' },
+    });
+  }
   await linkBlockedBy(epic27, blocker);
 
   console.log('\nDone. Issues created: ' + created.join(', '));
