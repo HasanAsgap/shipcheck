@@ -5,7 +5,14 @@ the demo site (aldyfitry67.atlassian.net). They are committed here because
 a claim without a file is not evidence: the strongest MCP-proof bar in
 this lane (SpendCheck's "29 Nov proof") has no file in its repo at all.
 
-## Current run — era-49 (5 Dec 2026, round 27, post-deploy run 47449128699)
+## Current run — era-49 (6 Dec 2026, round 28, post-deploy run 47542228372)
+
+- `mcp-live-output-SHIP-1-round28.json` — post-deploy v8.2.0, get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", structured findings 4 entries (first id open-blockers); the request-reviewer-approval guard refused with the exact "not enabled" error (Reviewer off for SHIP, no comment posted).
+- `mcp-live-output-SBOX-1-round28.json` — post-deploy v8.2.0, SBOX-1 89 Ready; `reviewer: {enabled:true, source:"property"}` (the round-26 mirror intact).
+- `mcp-live-output-SBOX-12-round28.json` — post-deploy v8.2.0, SBOX-12 37 Not ready; `reviewer: {enabled:true, source:"property"}` (the round-26 mirror intact).
+- `mcp-whatif-SHIP-5-round28.json` — the REAL what-if from the same session: resolve SHIP-5 → 49 → 64 (+15), gate cleared, identity "user". Verifier: `mcp-client/mcp-verify-round28.mjs` (`[verify] PASSED`).
+
+## Previous run — era-49 (5 Dec 2026, round 27, post-deploy run 47449128699)
 
 - `mcp-live-output-SHIP-1-round27.json` — post-deploy v7.9.0, get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", structured findings 4 entries (first id open-blockers); the request-reviewer-approval guard refused with the exact "not enabled" error (Reviewer off for SHIP, no comment posted).
 - `mcp-live-output-SBOX-1-round27.json` — post-deploy v7.9.0, SBOX-1 89 Ready; `reviewer: {enabled:true, source:"property"}` (the round-26 mirror intact).
