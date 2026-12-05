@@ -12,6 +12,8 @@ this lane (SpendCheck's "29 Nov proof") has no file in its repo at all.
 - `mcp-live-output-SBOX-12-round27.json` — post-deploy v7.9.0, SBOX-12 37 Not ready; `reviewer: {enabled:true, source:"property"}` (the round-26 mirror intact).
 - `mcp-whatif-SHIP-5-round27.json` — the REAL what-if from the same session: resolve SHIP-5 → 49 → 64 (+15), gate cleared, identity "user".
 - `mcp-request-live-round27.json` — the happy-path `--request` on disposable epic SBOX-37: status "requested", reviewer Hasan Asgap, score 65 "At risk", commentId 10037, mirror {ok:true, via:"user"}; the GovTimeline + panel display were verified in the browser; SBOX-37/SBOX-38 deleted after, baselines intact.
+- `mcp-live-output-SBOX-39-9d.json` — §9d TWG multi-user demo (5 Dec, same deploy v7.9.0 / run 47449128699): get-readiness on disposable epic SBOX-39 → score 65 "At risk", source "twg+jira", `people[]` = 3 entries (Hasan Asgap 13 open, Test User 2 1, Test User 1 1), all `teamsOk: true` + `teamNames: ["ShipCheck Demo"]`; `reviewer: {enabled:true, source:"property"}`. The two other people are TEST accounts (aldyfitry67+test1/2@gmail.com), not colleagues.
+- `mcp-request-live-9d.json` — §9d: the `--request` to a genuinely second person (Test User 1) on SBOX-39: status "requested", commentId 10038, `selfRequest: false`, mirror {ok:true, via:"user"}; the GovTimeline + panel display were verified in the browser (11.30.54); SBOX-39/40/41 deleted after, baselines intact. Probe scripts: local `mcp-client/probe-sbox39-9d.mjs` + `request-sbox39-9d.mjs` (that directory is not committed — it holds the MCP OAuth tokens).
 
 ## Previous run — era-49 (5 Dec 2026, round 22, post-deploy run 47427210872)
 

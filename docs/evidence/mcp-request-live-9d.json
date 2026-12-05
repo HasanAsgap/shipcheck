@@ -1,0 +1,26 @@
+{
+  "run_at": "2026-12-05T04:30:53.892Z",
+  "issueKey": "SBOX-39",
+  "deploy_run": "47449128699",
+  "version": "v7.9.0",
+  "response": {
+    "issueKey": "SBOX-39",
+    "status": "requested",
+    "requestedReviewer": {
+      "accountId": "712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273",
+      "name": "Test User 1"
+    },
+    "requestedBy": "the agent",
+    "score": 65,
+    "band": "At risk",
+    "criticalBlockers": [],
+    "commentId": "10038",
+    "requestedAt": 1796445054327,
+    "selfRequest": false,
+    "mirror": {
+      "ok": true,
+      "via": "user"
+    },
+    "note": "The request never approves anything by itself — the reviewer approves in the Jira panel, and the approval expires if a new critical blocker appears or the score drops."
+  }
+}
