@@ -5,7 +5,15 @@ the demo site (aldyfitry67.atlassian.net). They are committed here because
 a claim without a file is not evidence: the strongest MCP-proof bar in
 this lane (SpendCheck's "29 Nov proof") has no file in its repo at all.
 
-## Current run — era-49 (5 Dec 2026, round 22, post-deploy run 47427210872)
+## Current run — era-49 (5 Dec 2026, round 27, post-deploy run 47449128699)
+
+- `mcp-live-output-SHIP-1-round27.json` — post-deploy v7.9.0, get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", structured findings 4 entries (first id open-blockers); the request-reviewer-approval guard refused with the exact "not enabled" error (Reviewer off for SHIP, no comment posted).
+- `mcp-live-output-SBOX-1-round27.json` — post-deploy v7.9.0, SBOX-1 89 Ready; `reviewer: {enabled:true, source:"property"}` (the round-26 mirror intact).
+- `mcp-live-output-SBOX-12-round27.json` — post-deploy v7.9.0, SBOX-12 37 Not ready; `reviewer: {enabled:true, source:"property"}` (the round-26 mirror intact).
+- `mcp-whatif-SHIP-5-round27.json` — the REAL what-if from the same session: resolve SHIP-5 → 49 → 64 (+15), gate cleared, identity "user".
+- `mcp-request-live-round27.json` — the happy-path `--request` on disposable epic SBOX-37: status "requested", reviewer Hasan Asgap, score 65 "At risk", commentId 10037, mirror {ok:true, via:"user"}; the GovTimeline + panel display were verified in the browser; SBOX-37/SBOX-38 deleted after, baselines intact.
+
+## Previous run — era-49 (5 Dec 2026, round 22, post-deploy run 47427210872)
 
 - `mcp-live-output-SHIP-1-round22.json` — post-deploy v7.4.0, all six tools on live SHIP-1 (49 Not ready, source "twg+jira", identity "user", 4 topFindings, gate critical-blocker SHIP-5, structured findings 4 entries with first id open-blockers; the request-reviewer-approval guard refused with the exact "not enabled" error — Reviewer off for SHIP, no comment posted). Raw response body, captured 5 Dec ~04:21 WIB, minutes after deploy run 47427210872; provenance: the `findings` field exists only since v7.4.0, and the scores match the deployed build.
 - `mcp-whatif-SHIP-5-round22.json` — the REAL what-if from the same session: resolve SHIP-5 → 49 → 64 (+15), gate cleared, identity "user".
