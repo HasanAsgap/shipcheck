@@ -1,0 +1,120 @@
+{
+  "run_at": "2026-12-04T23:48:16.069Z",
+  "deploy_run": "47449128699",
+  "version": "v7.9.0",
+  "issueKey": "SBOX-12",
+  "response": {
+    "issueKey": "SBOX-12",
+    "summary": "Billing migration",
+    "status": "In Progress",
+    "score": 37,
+    "band": "Not ready",
+    "gates": [
+      {
+        "id": "critical-blocker",
+        "title": "1 critical blocker open",
+        "detail": "SBOX-25: Payment provider sandbox down",
+        "url": "https://aldyfitry67.atlassian.net/browse/SBOX-25",
+        "blockers": [
+          {
+            "key": "SBOX-25",
+            "summary": "Payment provider sandbox down",
+            "url": "https://aldyfitry67.atlassian.net/browse/SBOX-25"
+          }
+        ]
+      }
+    ],
+    "source": "twg+jira",
+    "identity": "user",
+    "topFindings": [
+      "blocker: 1 open blocker",
+      "blocker: Due date passed (2026-11-20)",
+      "medium: 6 of 12 child issues still open",
+      "medium: No linked Confluence decision or spec page",
+      "medium: No test evidence linked"
+    ],
+    "findings": [
+      {
+        "id": "open-blockers",
+        "severity": "blocker",
+        "title": "1 open blocker",
+        "detail": "SBOX-25: Payment provider sandbox down",
+        "url": "https://aldyfitry67.atlassian.net/browse/SBOX-25",
+        "action": "Resolve or re-scope SBOX-25 before shipping."
+      },
+      {
+        "id": "due-overdue",
+        "severity": "blocker",
+        "title": "Due date passed (2026-11-20)",
+        "detail": "Was due 15 day(s) ago and is still open.",
+        "url": "https://aldyfitry67.atlassian.net/browse/SBOX-12",
+        "action": "Re-plan the date or cut scope to meet it."
+      },
+      {
+        "id": "open-children",
+        "severity": "medium",
+        "title": "6 of 12 child issues still open",
+        "detail": "SBOX-24, SBOX-23, SBOX-22",
+        "url": "https://aldyfitry67.atlassian.net/browse/SBOX-24",
+        "action": "Close, defer or split the remaining child issues."
+      },
+      {
+        "id": "no-decision-page",
+        "severity": "medium",
+        "title": "No linked Confluence decision or spec page",
+        "detail": "Nothing in the graph links this work to a written decision.",
+        "url": "https://aldyfitry67.atlassian.net/browse/SBOX-12",
+        "action": "Link the decision/spec page, or write one."
+      },
+      {
+        "id": "no-test-evidence",
+        "severity": "medium",
+        "title": "No test evidence linked",
+        "detail": "No child issue or page mentions testing/QA.",
+        "url": "https://aldyfitry67.atlassian.net/browse/SBOX-12",
+        "action": "Add a test plan or link the test results."
+      },
+      {
+        "id": "assignee-overload",
+        "severity": "medium",
+        "title": "1 assignee overloaded (>8 open items)",
+        "detail": "Hasan Asgap: 12 open",
+        "url": "https://aldyfitry67.atlassian.net/browse/SBOX-12",
+        "action": "Rebalance work before the release."
+      }
+    ],
+    "counts": {
+      "children": 12,
+      "openChildren": 6,
+      "openBlockers": 1,
+      "openPullRequests": 0,
+      "prsFromRemoteLinks": 0,
+      "prsUnknown": false,
+      "linkedPages": 0
+    },
+    "notes": [],
+    "diagnostics": {
+      "configSource": "defaults",
+      "configCustomized": false,
+      "runbookSlaHours": 2160,
+      "pages": []
+    },
+    "reviewer": {
+      "enabled": true,
+      "source": "property"
+    },
+    "gateMode": {
+      "mode": "warn",
+      "source": "defaults"
+    },
+    "people": [
+      {
+        "accountId": "712020:57b019ab-cc40-4b02-9979-5e3844a8126a",
+        "displayName": "Hasan Asgap",
+        "openCount": 12,
+        "teamNames": [],
+        "teamsOk": true
+      }
+    ]
+  }
+}
