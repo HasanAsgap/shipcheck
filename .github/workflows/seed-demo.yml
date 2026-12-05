@@ -20,11 +20,23 @@
 # project only (default SBOX). Run it twice: first with dry_run=true
 # (prints the planned calls, sends nothing) to prove the token and the
 # API path work, then with dry_run=false to create the data.
+#
+# Site: the `site` input (round 28) selects WHICH Jira site gets seeded.
+# Default is the demo site; pass the clean-test site to seed there
+# (the seeder creates the project if it does not exist yet, so a fresh
+# SBOX project appears on the clean site). The input must be an
+# https://*.atlassian.net URL — anything else is refused before any
+# API call. The Jira API token is the same account's token in both
+# cases (aldyfitry67@gmail.com owns both sites).
 name: Seed demo project
 
 on:
   workflow_dispatch:
     inputs:
+      site:
+        description: 'Jira site base URL to seed (demo default; clean site: https://shipcheck-clean-test.atlassian.net)'
+        required: true
+        default: 'https://aldyfitry67.atlassian.net'
       project_key:
         description: 'Clean sandbox project key to seed (NEVER SHIP)'
         required: true
@@ -43,6 +55,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - name: Validate site input
+        run: |
+          case "${{ inputs.site }}" in
+            https://*.atlassian.net) ;;
+            *) echo "Refusing site '${{ inputs.site }}': must be https://<site>.atlassian.net." >&2; exit 1 ;;
+          esac
       - name: Refuse the live demo project
         run: |
           if [ "${{ inputs.project_key }}" = "SHIP" ]; then
@@ -51,7 +69,7 @@ jobs:
           fi
       - name: Seed demo project
         env:
-          JIRA_SITE: https://aldyfitry67.atlassian.net
+          JIRA_SITE: ${{ inputs.site }}
           JIRA_EMAIL: ${{ secrets.FORGE_EMAIL }}
           JIRA_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
           SEED_PROJECT_KEY: ${{ inputs.project_key }}
