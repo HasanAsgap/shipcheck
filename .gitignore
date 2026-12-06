@@ -1,4 +1,6 @@
 node_modules/
+.mcp-tokens.json
+.mcp-oauth-state.json
 static/shipcheck/build/
 static/shipcheck/node_modules/
 .DS_Store
