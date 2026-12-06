@@ -4,7 +4,7 @@
 // live instead (docs/evidence/).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compactReadiness, blockersResponse, missingResponse, releaseReadinessResponse, criticalBlockerKeys, cutResponse } from './actions.js';
+import { compactReadiness, blockersResponse, missingResponse, releaseReadinessResponse, criticalBlockerKeys, cutResponse, subtaskResponse } from './actions.js';
 
 const SITE = 'https://aldyfitry67.atlassian.net';
 const fakeR = {
@@ -260,4 +260,49 @@ test('cutResponse shapes the cut result flat for MCP (fix round 29)', () => {
   assert.equal(dry.dryRun, true);
   assert.equal(dry.executed, false);
   assert.deepEqual(dry.moved, []);
+});
+
+test('subtaskResponse shapes the refinement result flat for MCP (fix ronde 12)', () => {
+  const res = subtaskResponse({
+    issueKey: 'SBOX-1',
+    subtaskTypeId: '10003',
+    subtaskTypeName: 'Sub-task',
+    subtasks: [
+      { itemKey: 'SBOX-11', kind: 'child', parentKey: 'SBOX-11', parentIsEpic: false, summary: 'Refine SBOX-11: Child SBOX-11', itemUrl: null },
+      { itemKey: 'SBOX-40', kind: 'blocker', parentKey: 'SBOX-1', parentIsEpic: true, summary: 'Refine SBOX-40: Blocker SBOX-40', itemUrl: 'https://aldyfitry67.atlassian.net/browse/SBOX-40' },
+    ],
+    created: [
+      { key: 'SBOX-12', itemKey: 'SBOX-11', kind: 'child', parentKey: 'SBOX-11', summary: 'Refine SBOX-11: Child SBOX-11' },
+      { key: 'SBOX-13', itemKey: 'SBOX-40', kind: 'blocker', parentKey: 'SBOX-1', summary: 'Refine SBOX-40: Blocker SBOX-40' },
+    ],
+    failed: [],
+    beforeScore: 74,
+    beforeBand: 'Not ready',
+    planAfterScore: 95,
+    planAfterBand: 'Ready',
+    // Epic-parented blocker sub-task dropped the live score 74 → 73;
+    // the response must carry the LIVE number, not the plan's 95.
+    afterScore: 73,
+    afterBand: 'Not ready',
+    warnsEpicParent: true,
+    dryRun: false,
+    executed: true,
+    commentPosted: true,
+    note: 'Created 2 refinement sub-task(s). Live score 74 → 73.',
+  });
+  assert.equal(res.issueKey, 'SBOX-1');
+  assert.equal(res.subtaskTypeName, 'Sub-task');
+  assert.equal(res.planAfterScore, 95);
+  assert.equal(res.afterScore, 73);
+  assert.equal(res.warnsEpicParent, true);
+  assert.equal(res.executed, true);
+  assert.deepEqual(res.created.map((c) => c.key), ['SBOX-12', 'SBOX-13']);
+  assert.equal(res.subtasks[1].itemUrl, 'https://aldyfitry67.atlassian.net/browse/SBOX-40');
+  // A dry-run result keeps the same shape with executed:false and the
+  // plan score as afterScore (same convention as cutResponse).
+  const dry = subtaskResponse({ issueKey: 'SBOX-1', subtaskTypeId: '10003', dryRun: true, beforeScore: 74, planAfterScore: 89, afterScore: 89, note: 'Dry run.' });
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.executed, false);
+  assert.equal(dry.planAfterScore, 89);
+  assert.deepEqual(dry.created, []);
 });

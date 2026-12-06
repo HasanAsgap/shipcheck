@@ -897,6 +897,117 @@ function CutPanel({ issueKey, input, onCutDone }) {
   );
 }
 
+// One-click refinement sub-task (fix ronde 12 — bedah 4 Des P1-7,
+// ShipReady parity). The WhatIfPanel only SIMULATES resolving the open
+// blockers and children; this card turns the unsafe ones into real
+// tracked work: one refinement sub-task per selected item, so the work
+// the what-if assumed away does not vanish. Guarded two-step like the
+// cut: "Preview" is a dry run (writes nothing); "Execute" needs a
+// project admin (enforced server-side). Parent is the item itself for
+// a child (score-neutral); the epic for a blocker — a new open child
+// of the epic, so the preview warns the live score may drop until the
+// sub-task is done, and the result reports the live re-read, never the
+// plan's score. Rendered on the live panel only — demo data has no
+// Jira to write to.
+function RefinementPanel({ issueKey, input, onRefined }) {
+  const [selected, setSelected] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  if (!input) return null;
+  const openChildren = (input.children || []).filter((c) => !isDone(c.status));
+  const openBlockers = (input.blockers || []).filter((b) => !isDone(b.status));
+  const items = [
+    ...openChildren.map((c) => ({ key: c.key, kind: 'child', summary: c.summary || '' })),
+    ...openBlockers.map((b) => ({ key: b.key, kind: 'blocker', summary: b.summary || '' })),
+  ];
+  if (items.length === 0) return null;
+  const picked = selected === null ? items.map((i) => i.key) : selected;
+  const toggle = (key) => {
+    const base = selected === null ? items.map((i) => i.key) : selected;
+    setSelected(base.includes(key) ? base.filter((k) => k !== key) : [...base, key]);
+    setPreview(null);
+  };
+  const runPreview = async () => {
+    if (picked.length === 0) return;
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const res = await invoke('previewRefinementSubtask', { issueKey, itemKeys: picked });
+      if (!res.ok) throw new Error(res.error || 'Preview failed.');
+      setPreview(res);
+    } catch (e) {
+      setError(String(e?.message || e));
+      setPreview(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const runExecute = async () => {
+    if (!preview) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await invoke('createRefinementSubtask', {
+        issueKey,
+        itemKeys: preview.subtasks.map((s) => s.itemKey),
+        dryRun: false,
+        confirm: true,
+      });
+      if (!res.ok) throw new Error(res.error || 'Create failed.');
+      setResult(res);
+      setPreview(null);
+      if (typeof onRefined === 'function') onRefined();
+    } catch (e) {
+      setError(String(e?.message || e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card">
+      <h2>Refine what cannot be cut — one click per item</h2>
+      <p className="subtitle">
+        The simulation assumes these items away. This creates a real refinement sub-task for each selected item instead —
+        under the item itself for a child, under the epic for a blocker. A project admin must execute it; the creation is
+        announced on the epic with an audit comment.
+      </p>
+      <div className="whatif-opts">
+        {items.map((it) => (
+          <label key={it.key} className="whatif-opt">
+            <input type="checkbox" checked={picked.includes(it.key)} onChange={() => toggle(it.key)} />
+            {it.kind === 'blocker' ? 'Blocker' : 'Child'} {it.key}{it.summary ? ` — ${it.summary}` : ''}
+          </label>
+        ))}
+      </div>
+      <div className="cut-row">
+        <button className="btn" disabled={busy || picked.length === 0} onClick={runPreview}>Preview sub-tasks</button>
+        {preview ? (
+          <button className="btn" disabled={busy} onClick={runExecute}>Create {preview.subtasks.length} sub-task{preview.subtasks.length === 1 ? '' : 's'}</button>
+        ) : null}
+      </div>
+      {preview ? (
+        <p className="muted">
+          Preview: {preview.subtasks.map((s) => `${s.summary} (under ${s.parentKey})`).join('; ')}
+          {preview.warnsEpicParent ? ' — a sub-task under the epic is a new open child, so the live score may drop until it is done' : ''}
+          {'. '}What-if plan {preview.beforeScore} → {preview.planAfterScore} if the items are resolved. Nothing has been written yet.
+        </p>
+      ) : null}
+      {result ? (
+        <p className="muted">
+          Created: {result.created.map((c) => c.key).join(', ')}
+          {result.afterScore != null ? ` — live score now ${result.afterScore} (plan ${result.planAfterScore} if the items are resolved)` : ''}
+          {result.failed && result.failed.length > 0 ? ` Partial: ${result.failed.map((f) => f.itemKey).join(', ')} were not created.` : ''}
+          {result.note ? ` ${result.note}` : ''}
+        </p>
+      ) : null}
+      {error ? <p className="muted">Refinement failed: {error}</p> : null}
+    </div>
+  );
+}
+
 // Who holds the open work (fix round 14, P1-8 — ReleaseReady parity).
 // Display only: name + open-item count + team names from the Teamwork
 // Graph. Never a scoring input. Renders only when the backend supplied
@@ -1356,6 +1467,7 @@ export default function App() {
       <DependencyGraph input={d.input} onOpenIssue={openIssue} />
       <WhatIfPanel input={d.input} readiness={d.readiness} weights={d.config?.weights} bands={d.config?.bands} />
       <CutPanel issueKey={d.issueKey} input={d.input} onCutDone={loadLive} />
+      <RefinementPanel issueKey={d.issueKey} input={d.input} onRefined={loadLive} />
       <TrendPanel issueKey={d.issueKey} />
     </div>
   );
