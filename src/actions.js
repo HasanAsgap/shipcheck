@@ -91,8 +91,19 @@ export function compactReadiness(r) {
     // displayName, openCount, teamNames, teamsOk }] — display only,
     // never scored. teamsOk (fix round 21) is true when the graph read
     // actually happened for that person, so "no teams" means "in no
-    // team", not "unknown".
+    // team", not "unknown". Fix round 12 adds openReleaseKeys +
+    // releaseWorkOk per person (the open child keys of THIS release the
+    // graph attributes to them) and peopleStatus { attempted, ok, error }
+    // for the whole read — a failed graph read is reported honestly,
+    // never as an empty list.
     people: Array.isArray(r.people) ? r.people : [],
+    peopleStatus: r.peopleStatus && typeof r.peopleStatus === 'object'
+      ? {
+        attempted: r.peopleStatus.attempted === true,
+        ok: r.peopleStatus.ok === true,
+        error: typeof r.peopleStatus.error === 'string' ? r.peopleStatus.error : null,
+      }
+      : { attempted: false, ok: false, error: null },
   };
 }
 

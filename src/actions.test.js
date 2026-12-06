@@ -100,6 +100,25 @@ test('compactReadiness carries the people list (fix round 14, P1-8)', () => {
   assert.deepEqual(compactReadiness(fakeR).people, []);
 });
 
+test('compactReadiness carries peopleStatus, defaulting to not-attempted (fix round 12)', () => {
+  const withStatus = {
+    ...fakeR,
+    people: [
+      { accountId: 'a1', displayName: 'Ana', openCount: 3, teamNames: ['Checkout'], openReleaseKeys: ['SHIP-5'], releaseWorkOk: true },
+    ],
+    peopleStatus: { attempted: true, ok: false, error: 'User is not permitted to query this organization' },
+  };
+  assert.deepEqual(compactReadiness(withStatus).peopleStatus, {
+    attempted: true,
+    ok: false,
+    error: 'User is not permitted to query this organization',
+  });
+  assert.deepEqual(compactReadiness(withStatus).people[0].openReleaseKeys, ['SHIP-5']);
+  // A readiness without peopleStatus (older callers) maps to not-attempted,
+  // never to a silent "read OK, nothing found".
+  assert.deepEqual(compactReadiness(fakeR).peopleStatus, { attempted: false, ok: false, error: null });
+});
+
 test('compactReadiness diagnostics expose the applied config + page freshness (fix round 19c)', () => {
   const withDiag = {
     ...fakeR,
