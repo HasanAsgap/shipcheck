@@ -669,6 +669,25 @@ function confluencePageIdFromUrl(url) {
   return m ? m[1] : null;
 }
 
+// Does a Confluence storage-format body (XHTML) contain a rollback
+// section? Presence check, not a quality check: any "rollback" /
+// "roll back" / "roll-back" heading or mention counts. Tags are stripped
+// first so a match inside markup cannot fire; a few entities are decoded
+// so "roll&amp;back" style text is still seen. Exported for unit tests.
+// A page that only says "no rollback is needed" still matches — the
+// check proves the runbook ADDRESSES rollback, not that the procedure
+// is good; that limit is stated in the finding's action, not hidden.
+export function pageHasRollbackSection(storageValue) {
+  if (typeof storageValue !== 'string' || !storageValue) return false;
+  const text = storageValue
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ');
+  return /\broll[\s-]?back\b/i.test(text);
+}
+
 // Exported for unit tests (src/jira.test.js stubs the fetchers).
 export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
   const jiraGetFn = typeof deps.jiraGetFn === 'function' ? deps.jiraGetFn : jiraGet;
@@ -705,7 +724,34 @@ export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
             pageFetch = 'error';
           }
         }
-        pages.push({ id: pageId || url, title: rl.object?.title || 'Confluence page', url, lastUpdated, pageFetch });
+        // Fix round 12 — rollback-section read (the second half of the
+        // runbook check). Only for runbook-titled pages, and only when
+        // the metadata read above succeeded: the body comes from a
+        // SECOND call to the SAME v2 endpoint with
+        // ?body-format=storage (without it v2 returns "body": {}), under
+        // the read:page:confluence scope the app already holds — no new
+        // scope, no new egress. The metadata call above is left
+        // byte-identical on purpose (the round-19 proof depends on it).
+        // Fail-safe: any failure leaves hasRollbackSection null and a
+        // VISIBLE note — the engine then treats rollback as unknown,
+        // never as present and never as absent.
+        const pageOut = { id: pageId || url, title: rl.object?.title || 'Confluence page', url, lastUpdated, pageFetch };
+        if (pageId && /runbook/i.test(pageOut.title) && pageFetch !== 'skipped' && !pageFetch.startsWith('http-') && pageFetch !== 'error') {
+          try {
+            const br = await confluenceGetFn(`/wiki/api/v2/pages/${pageId}?body-format=storage`, rc);
+            const bodyValue = br.ok ? br.json?.body?.storage?.value : null;
+            if (typeof bodyValue === 'string') {
+              pageOut.hasRollbackSection = pageHasRollbackSection(bodyValue);
+            } else {
+              pageOut.hasRollbackSection = null;
+              notes.push(`Runbook page "${pageOut.title}" body could not be read — rollback section unknown.`);
+            }
+          } catch {
+            pageOut.hasRollbackSection = null;
+            notes.push(`Runbook page "${pageOut.title}" body could not be read — rollback section unknown.`);
+          }
+        }
+        pages.push(pageOut);
       }
     }
   } catch (e) {
