@@ -1,0 +1,40 @@
+{
+  "run_at": "2026-12-06T22:46:15.951Z",
+  "deploy_run": "47711705511",
+  "version": "v8.5.0",
+  "issueKey": "SHIP-1",
+  "response": {
+    "issueKey": "SHIP-1",
+    "score": 49,
+    "band": "Not ready",
+    "missing": [
+      {
+        "severity": "blocker",
+        "title": "Due date passed (2026-11-20)",
+        "detail": "Was due 17 day(s) ago and is still open.",
+        "action": "Re-plan the date or cut scope to meet it.",
+        "url": "https://aldyfitry67.atlassian.net/browse/SHIP-1"
+      },
+      {
+        "severity": "high",
+        "title": "2 of 3 child issues still open",
+        "detail": "SHIP-2, SHIP-3",
+        "action": "Close, defer or split the remaining child issues.",
+        "url": "https://aldyfitry67.atlassian.net/browse/SHIP-2"
+      },
+      {
+        "severity": "medium",
+        "title": "No test evidence linked",
+        "detail": "No child issue or page mentions testing/QA.",
+        "action": "Add a test plan or link the test results.",
+        "url": "https://aldyfitry67.atlassian.net/browse/SHIP-1"
+      }
+    ],
+    "linkedGoals": [],
+    "identity": "user",
+    "notes": [
+      "1 PR(s) read live from the GitHub API.",
+      "No runbook page linked — runbook freshness unknown."
+    ]
+  }
+}
