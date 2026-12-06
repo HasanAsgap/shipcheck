@@ -12,7 +12,7 @@
 
 // Rovo puts the person chatting in payload.context.accountId, the site in
 // payload.context.cloudId, and the open work item in context.jira.issueKey.
-import { collectReadiness, collectProjectReadiness, fetchIssueAssignee, fetchReviewerProperty, putApprovalRequestProperty } from './jira.js';
+import { collectReadiness, collectProjectReadiness, fetchIssueAssignee, fetchReviewerProperty, putApprovalRequestProperty, fetchUserDisplayName } from './jira.js';
 import { simulateWhatIf } from './scoring.js';
 import { getReviewerEnabled } from './reviewer.js';
 import { requestApproval, pickSuggestedReviewer } from './approvalRequest.js';
@@ -179,6 +179,15 @@ export async function requestReviewerApprovalAction(payload) {
         };
       }
       reviewerName = displayNameOf(reviewerAccountId);
+      // Fix ronde 11 (polish, juri ronde 15): an explicit reviewerAccountId
+      // is usually NOT in the people/suggestions lists, so the name fell
+      // back to the raw accountId in requestedReviewer.name (live 6 Dec
+      // 2026 on SBOX-1: 712020:8a552c05-... = "Test User 1" showed as the
+      // accountId). Resolve it via the Jira user API (asUser); a failed
+      // lookup falls back to the accountId and never fails the request.
+      if (!reviewerName) {
+        reviewerName = await fetchUserDisplayName(reviewerAccountId).catch(() => null);
+      }
     } else {
       const pick = pickSuggestedReviewer({
         suggestions,
