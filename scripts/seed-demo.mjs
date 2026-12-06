@@ -141,6 +141,25 @@ async function createChildren(epicKey, specs) {
 }
 
 async function linkBlockedBy(blockedKey, blockerKey) {
+  // Idempotent (Confluence-401 fix, 6 Dec 2026): a re-run must NOT create
+  // a second identical "Blocks" link. The scorer deducts 15 points PER
+  // open blocker link (src/scoring.js blockerEach, no dedupe in
+  // fetchBlockers), so a duplicate would drop the blocked epic's score
+  // (SBOX-12 37 -> 22) and corrupt the baseline. Check first, using the
+  // same both-faces rule as src/links.js blockerLinkIssue().
+  try {
+    const issue = await call('GET', `/rest/api/3/issue/${blockedKey}?fields=issuelinks`);
+    const links = DRY ? [] : (issue.fields?.issuelinks || []);
+    const already = links.some((l) =>
+      (l.type?.inward === 'is blocked by' && l.inwardIssue?.key === blockerKey) ||
+      (l.type?.outward === 'blocks' && l.outwardIssue?.key === blockerKey));
+    if (already) {
+      console.log(`${blockedKey} is already blocked by ${blockerKey}, skipping duplicate link.`);
+      return;
+    }
+  } catch (e) {
+    console.log(`Could not check existing links on ${blockedKey}: ${e.message} (will create the link)`);
+  }
   // NOTE: the endpoint is `issueLink` (capital L) — the lowercase
   // `issuelink` answers 404 ("No endpoint POST /rest/api/3/issuelink"),
   // proven by the first live SBOX run 4 Dec 2026 (run 47322928165: the
