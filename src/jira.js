@@ -638,6 +638,31 @@ export async function fetchIssueAssignee(issueKey, rc = newReadContext()) {
   return { accountId: a.accountId, displayName: a.displayName || a.accountId };
 }
 
+// The reviewer's display name for an explicit accountId (fix ronde 11 —
+// the ronde-15 polish: the MCP request-reviewer-approval response showed
+// the RAW accountId in requestedReviewer.name when the caller passed
+// reviewerAccountId explicitly, because the name lookup in src/actions.js
+// only searched the people/suggestions already in the readiness result.
+// The Jira user endpoint answers asUser-first with the same identity
+// rules as jiraGet. A lookup failure is NEVER an error here — the caller
+// falls back to the accountId, so resolving a name can never break the
+// request itself. Returns the displayName string, or null when the id is
+// blank, the lookup fails, or the user has no display name.
+// `deps.jiraGetFn` is the test seam (same pattern as fetchLinkedPages).
+export async function fetchUserDisplayName(accountId, deps = {}) {
+  const id = String(accountId || '').trim();
+  if (!id) return null;
+  const get = typeof deps.jiraGetFn === 'function' ? deps.jiraGetFn : jiraGet;
+  try {
+    const r = await get(`/rest/api/3/user?accountId=${encodeURIComponent(id)}`);
+    if (!r?.ok) return null;
+    const name = r.json?.displayName;
+    return typeof name === 'string' && name.trim() ? name.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 function confluencePageIdFromUrl(url) {
   if (!url) return null;
   const m = String(url).match(/\/pages\/(\d+)(?:\/|$)/);
