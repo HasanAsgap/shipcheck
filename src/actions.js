@@ -60,6 +60,14 @@ export function compactReadiness(r) {
     })),
     counts: r.readiness.counts,
     notes: r.readiness.notes,
+    // Per-source coverage map (fix ronde 12, src/coverage.js): one
+    // { source, label, status, detail } row per source (Jira,
+    // Confluence, Bitbucket, GitHub, Teamwork Graph). A score built
+    // from 1 of 5 sources is now distinguishable from a score built
+    // from all 5 — the map says which reads actually happened. Display
+    // only; it never changes the score. Older callers without a map
+    // get an empty list, never a crash.
+    coverage: Array.isArray(r.coverage) ? r.coverage : [],
     // Self-verifying diagnostics (fix round 19c — the live -8 proof):
     // which config actually applied (project-property vs kvs vs defaults)
     // and whether each linked page's last-updated is KNOWN to the engine.

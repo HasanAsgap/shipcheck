@@ -218,5 +218,12 @@ export async function workItemContextFromGraph(issueAri, notes) {
     comments: comments.nodes.map((c) => ({ createdAt: c.createdAt, authorName: c.author?.name || null, authorAccountId: c.author?.accountId || null })),
     goals: goals.nodes.map((g) => ({ name: g.name, url: g.url })),
     twgOk: comments.ok || goals.ok,
+    // Fix ronde 12 (coverage map): the per-query outcome, so the map can
+    // tell "comments read, goals refused" apart from "graph unreadable".
+    // twgOk stays for back-compat; these fields are additive only.
+    commentsOk: comments.ok,
+    goalsOk: goals.ok,
+    commentsError: comments.ok ? null : comments.error || 'unknown',
+    goalsError: goals.ok ? null : goals.error || 'unknown',
   };
 }

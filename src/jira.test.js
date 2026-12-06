@@ -135,7 +135,7 @@ const PAGE_URL = 'https://aldyfitry67.atlassian.net/wiki/spaces/~x/pages/2129924
 test('fetchLinkedPages: requests the v2 page WITHOUT expansions and records lastUpdated (fix round 19e)', async () => {
   const requested = [];
   const notes = [];
-  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+  const { pages, read } = await fetchLinkedPages(linkedIssue, notes, {}, {
     jiraGetFn: async () => remoteLinks(PAGE_URL),
     confluenceGetFn: async (path) => {
       requested.push(path);
@@ -154,6 +154,10 @@ test('fetchLinkedPages: requests the v2 page WITHOUT expansions and records last
   // Fix round 19f: v2 names the version timestamp `createdAt` (v1:
   // `when`) — the fixture uses createdAt; a `when` fallback is also
   // accepted (see the second test below).
+  // Fix ronde 12: fetchLinkedPages returns { pages, read } — read.ok
+  // says whether the remote-link list itself was readable (the
+  // coverage map needs it). The runbook-titled page also gets the
+  // second body call (?body-format=storage) for the rollback check.
   assert.deepEqual(requested, ['/wiki/api/v2/pages/2129924', '/wiki/api/v2/pages/2129924?body-format=storage']);
   assert.equal(requested[0].includes('expand='), false);
   assert.equal(requested[0].includes('/rest/api/content'), false);
@@ -161,12 +165,13 @@ test('fetchLinkedPages: requests the v2 page WITHOUT expansions and records last
   assert.equal(pages[0].lastUpdated, '2026-12-04T16:41:51.334Z');
   assert.equal(pages[0].pageFetch, 'ok');
   assert.equal(pages[0].hasRollbackSection, true);
+  assert.deepEqual(read, { ok: true, status: null });
   assert.equal(notes.length, 0);
 });
 
 test('fetchLinkedPages: a v2 response with version.when (v1 shape) is also accepted', async () => {
   const notes = [];
-  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+  const { pages } = await fetchLinkedPages(linkedIssue, notes, {}, {
     jiraGetFn: async () => remoteLinks(PAGE_URL),
     confluenceGetFn: async (path) => {
       if (path.includes('body-format=storage')) {
@@ -183,7 +188,7 @@ test('fetchLinkedPages: a v2 response with version.when (v1 shape) is also accep
 
 test('fetchLinkedPages: a refused Confluence GET records http-<status>, never throws, link still counts', async () => {
   const notes = [];
-  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+  const { pages } = await fetchLinkedPages(linkedIssue, notes, {}, {
     jiraGetFn: async () => remoteLinks(PAGE_URL),
     confluenceGetFn: async () => ({ ok: false, status: 403, json: null }),
   });
@@ -194,7 +199,7 @@ test('fetchLinkedPages: a refused Confluence GET records http-<status>, never th
 
 test('fetchLinkedPages: an ok response without version records no-version', async () => {
   const notes = [];
-  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+  const { pages } = await fetchLinkedPages(linkedIssue, notes, {}, {
     jiraGetFn: async () => remoteLinks(PAGE_URL),
     confluenceGetFn: async (path) => {
       // Fix round 12: the body read still runs (metadata was ok) but the
@@ -226,7 +231,7 @@ test('pageHasRollbackSection matches a heading, spaced and hyphenated forms, but
 test('fetchLinkedPages: a non-runbook page gets NO body call and no rollback field', async () => {
   const requested = [];
   const notes = [];
-  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+  const { pages } = await fetchLinkedPages(linkedIssue, notes, {}, {
     jiraGetFn: async () => ({ ok: true, json: [{ object: { url: PAGE_URL, title: 'Decision: ship it' } }] }),
     confluenceGetFn: async (path) => {
       requested.push(path);
@@ -241,7 +246,7 @@ test('fetchLinkedPages: a non-runbook page gets NO body call and no rollback fie
 
 test('fetchLinkedPages: a refused body GET leaves rollback unknown with a visible note, never throws', async () => {
   const notes = [];
-  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+  const { pages } = await fetchLinkedPages(linkedIssue, notes, {}, {
     jiraGetFn: async () => remoteLinks(PAGE_URL),
     confluenceGetFn: async (path) => {
       if (path.includes('body-format=storage')) return { ok: false, status: 403, json: null };
@@ -259,7 +264,7 @@ test('fetchLinkedPages: a refused body GET leaves rollback unknown with a visibl
 test('fetchLinkedPages: a refused metadata GET skips the body call entirely', async () => {
   const requested = [];
   const notes = [];
-  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+  const { pages } = await fetchLinkedPages(linkedIssue, notes, {}, {
     jiraGetFn: async () => remoteLinks(PAGE_URL),
     confluenceGetFn: async (path) => {
       requested.push(path);
@@ -269,6 +274,39 @@ test('fetchLinkedPages: a refused metadata GET skips the body call entirely', as
   assert.deepEqual(requested, ['/wiki/api/v2/pages/2129924']);
   assert.equal(pages[0].pageFetch, 'http-403');
   assert.equal('hasRollbackSection' in pages[0], false);
+  assert.equal(notes.length, 0);
+});
+
+// --- fetchLinkedPages: read status for the coverage map (fix ronde 12) ---
+
+test('fetchLinkedPages: a refused remote-link list reports read { ok:false, status } and no pages', async () => {
+  const notes = [];
+  const { pages, read } = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => ({ ok: false, status: 403, json: null }),
+    confluenceGetFn: async () => { throw new Error('must not be called'); },
+  });
+  assert.deepEqual(pages, []);
+  assert.deepEqual(read, { ok: false, status: 403 });
+});
+
+test('fetchLinkedPages: a throwing remote-link read reports read { ok:false, status:null } with a note', async () => {
+  const notes = [];
+  const { pages, read } = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => { throw new Error('boom'); },
+  });
+  assert.deepEqual(pages, []);
+  assert.deepEqual(read, { ok: false, status: null });
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /could not be read/);
+});
+
+test('fetchLinkedPages: a readable list with no Confluence links reports read ok and zero pages', async () => {
+  const notes = [];
+  const { pages, read } = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => ({ ok: true, json: [{ object: { url: 'https://example.com/other-page', title: 'Other' } }] }),
+  });
+  assert.deepEqual(pages, []);
+  assert.deepEqual(read, { ok: true, status: null });
   assert.equal(notes.length, 0);
 });
 
