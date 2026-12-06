@@ -42,6 +42,10 @@ h2 { font-size: 16px; margin: 0; }
 .source { font-size: 12px; color: #8993A4; margin-top: 12px; }
 .notes { font-size: 12px; color: #8993A4; margin: 4px 0 0; padding-left: 18px; }
 .demo-banner { background: #FFF7D6; border: 1px solid #E2A63D; border-radius: 8px; padding: 10px 12px; font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.warn-banner { background: #FFF7D6; border: 1px solid #E2A63D; border-radius: 8px; padding: 10px 12px; font-size: 13px; margin: 8px 0; }
+.warn-banner strong { color: #7A4A00; }
+.cut-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.cut-row input[type="text"] { border: 1px solid #DFE1E6; border-radius: 6px; padding: 6px 8px; font-size: 13px; }
 .tabs { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .tab { border: 1px solid #DFE1E6; background: #fff; border-radius: 20px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
 .tab.active { background: #172B4D; color: #fff; border-color: #172B4D; }

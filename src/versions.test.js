@@ -2,7 +2,7 @@
 // with `npm test` (node:test, no deps).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupEpicsByVersion, UNRELEASED } from './versions.js';
+import { groupEpicsByVersion, childInScope, scopeChildren, UNRELEASED } from './versions.js';
 
 const row = (key, score, band, openBlockers = 0, openChildren = 0, versions = undefined) => ({
   key, summary: key, score, band, openBlockers, openChildren, ...(versions !== undefined ? { versions } : {}),
@@ -51,4 +51,40 @@ test('the group band is the worst epic band, not the band of the worst score', (
 test('empty input groups nothing', () => {
   assert.deepEqual(groupEpicsByVersion([]), []);
   assert.deepEqual(groupEpicsByVersion(null), []);
+});
+
+// Release-scope rule (fix round 29): unversioned children are always
+// in scope; a versioned child is in scope only when one of its versions
+// is also one of the epic's.
+test('childInScope: unversioned child always in scope', () => {
+  assert.equal(childInScope([], []), true);
+  assert.equal(childInScope(['1.0'], []), true);
+  assert.equal(childInScope(['1.0'], null), true);
+  assert.equal(childInScope([], undefined), true);
+});
+
+test('childInScope: versioned child needs a shared version with the epic', () => {
+  assert.equal(childInScope(['1.0'], ['1.0']), true);
+  assert.equal(childInScope(['1.0', '2.0'], ['2.0']), true);
+  // Cut to another release: child names a version the epic does not.
+  assert.equal(childInScope([], ['1.0']), false);
+  assert.equal(childInScope(['1.0'], ['2.0']), false);
+  assert.equal(childInScope(['1.0'], ['1.0', '2.0']), true);
+});
+
+test('scopeChildren splits in-scope from deferred and keeps order', () => {
+  const children = [
+    { key: 'SBOX-11', versions: ['1.0'] },
+    { key: 'SBOX-10', versions: [] },
+    { key: 'SBOX-9', versions: ['1.0'] },
+    { key: 'SBOX-8', versions: ['0.9'] },
+  ];
+  const { inScope, deferred } = scopeChildren([], children);
+  assert.deepEqual(inScope.map((c) => c.key), ['SBOX-10']);
+  assert.deepEqual(deferred.map((c) => c.key), ['SBOX-11', 'SBOX-9', 'SBOX-8']);
+  // Same children, epic on 1.0: only the 0.9 child is deferred.
+  const scoped = scopeChildren(['1.0'], children);
+  assert.deepEqual(scoped.inScope.map((c) => c.key), ['SBOX-11', 'SBOX-10', 'SBOX-9']);
+  assert.deepEqual(scoped.deferred.map((c) => c.key), ['SBOX-8']);
+  assert.deepEqual(scopeChildren([], []), { inScope: [], deferred: [] });
 });

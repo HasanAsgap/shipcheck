@@ -4,7 +4,7 @@
 // live instead (docs/evidence/).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compactReadiness, blockersResponse, missingResponse, releaseReadinessResponse, criticalBlockerKeys } from './actions.js';
+import { compactReadiness, blockersResponse, missingResponse, releaseReadinessResponse, criticalBlockerKeys, cutResponse } from './actions.js';
 
 const SITE = 'https://aldyfitry67.atlassian.net';
 const fakeR = {
@@ -228,4 +228,36 @@ test('compactReadiness carries the Reviewer flag + gate mode as MCP sees them (f
   // Absent on older readiness objects → honest defaults, never throw.
   assert.deepEqual(compactReadiness(fakeR).reviewer, { enabled: false, source: 'unknown' });
   assert.deepEqual(compactReadiness(fakeR).gateMode, { mode: 'warn', source: 'unknown' });
+});
+
+test('cutResponse shapes the cut result flat for MCP (fix round 29)', () => {
+  const res = cutResponse({
+    issueKey: 'SBOX-1',
+    mode: 'cut',
+    targetVersion: '1.0',
+    versionCreated: true,
+    children: [{ key: 'SBOX-11', summary: 'Child', previousVersions: [] }],
+    moved: [{ key: 'SBOX-11', versions: ['1.0'] }],
+    failed: [],
+    beforeScore: 89,
+    beforeBand: 'Ready',
+    afterScore: 95,
+    afterBand: 'Ready',
+    scoreMatchesPlan: true,
+    dryRun: false,
+    executed: true,
+    commentPosted: true,
+    note: 'Cut executed live.',
+  });
+  assert.equal(res.issueKey, 'SBOX-1');
+  assert.equal(res.afterScore, 95);
+  assert.equal(res.scoreMatchesPlan, true);
+  assert.equal(res.executed, true);
+  assert.equal(res.versionCreated, true);
+  assert.deepEqual(res.moved, [{ key: 'SBOX-11', versions: ['1.0'] }]);
+  // A dry-run result keeps the same shape with executed:false.
+  const dry = cutResponse({ issueKey: 'SBOX-1', mode: 'cut', targetVersion: '1.0', dryRun: true, beforeScore: 89, afterScore: 95, note: 'Dry run.' });
+  assert.equal(dry.dryRun, true);
+  assert.equal(dry.executed, false);
+  assert.deepEqual(dry.moved, []);
 });

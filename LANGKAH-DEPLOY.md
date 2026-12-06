@@ -22,8 +22,12 @@ npm -v
 
 Harus tampil Node v24.x dan npm 10.x.
 
-2. Extract file `shipcheck-deploy-package.zip` ke sebuah folder, lalu
-masuk ke folder itu di terminal.
+2. Clone repo lalu masuk ke foldernya:
+
+```
+git clone https://github.com/HasanAsgap/shipcheck.git
+cd shipcheck
+```
 
 3. Pasang Forge CLI:
 

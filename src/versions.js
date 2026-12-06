@@ -1,4 +1,5 @@
-// Release / Version Roll-up (fix round 9).
+// Release / Version Roll-up (fix round 9) + release-scope rule
+// (fix round 29).
 //
 // The dashboard ranks every epic by score. A release manager thinks in
 // versions, not epics: this module groups the dashboard rows by their
@@ -15,8 +16,48 @@
 // open critical blocker) while its score is still high. Open blockers /
 // open children are summed so a release hiding one blocked epic cannot
 // look green.
+//
+// RELEASE-SCOPE RULE (fix round 29 — the What-If cut): a child issue
+// belongs to the epic's release iff the child has NO fixVersions at all
+// (unplanned work counts against the epic) OR at least one of its
+// fixVersions is also one of the epic's fixVersions (the child really
+// ships in that release). A child moved to another version — the cut
+// the What-If tool performs — is OUT of scope for this epic and stops
+// counting against its score; it is reported as deferred, never hidden.
+// The rule is applied in collectReadiness (src/jira.js) so every
+// surface — panel, MCP, reviewer, validator — sees the same scope.
+// An epic with no fixVersions of its own counts only unversioned
+// children as in-scope: the moment a child carries ANY version, it
+// names a release the epic does not, and it is deferred.
 
 export const UNRELEASED = 'Unreleased';
+
+// Pure: does a child issue belong to the epic's release? (fix round 29)
+// epicVersions / childVersions are arrays of version NAME strings
+// (possibly empty / missing). Unversioned children are in scope; a
+// versioned child is in scope only when one of its versions is also one
+// of the epic's. A child whose versions name a different release is out
+// of scope — that is exactly what the What-If cut records.
+export function childInScope(epicVersions, childVersions) {
+  const child = (Array.isArray(childVersions) ? childVersions : []).map((v) => String(v || '').trim()).filter(Boolean);
+  if (child.length === 0) return true;
+  const epic = new Set((Array.isArray(epicVersions) ? epicVersions : []).map((v) => String(v || '').trim()).filter(Boolean));
+  return child.some((v) => epic.has(v));
+}
+
+// Pure: split an epic's children into in-scope and deferred under the
+// release-scope rule above. Returns { inScope, deferred } — the caller
+// scores only inScope and reports deferred (with their versions) so the
+// cut is visible, never hidden.
+export function scopeChildren(epicVersions, children) {
+  const inScope = [];
+  const deferred = [];
+  for (const c of Array.isArray(children) ? children : []) {
+    if (childInScope(epicVersions, c?.versions)) inScope.push(c);
+    else deferred.push(c);
+  }
+  return { inScope, deferred };
+}
 
 const BAND_ORDER = { 'Not ready': 0, 'At risk': 1, Ready: 2 };
 

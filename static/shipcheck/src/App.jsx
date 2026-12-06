@@ -769,6 +769,134 @@ function WhatIfPanel({ input, readiness, weights, bands }) {
   );
 }
 
+// The What-If cut as a real write (fix round 29). The WhatIfPanel
+// above only SIMULATES — this card moves the open children to a
+// fixVersion for real and re-scores live. Guarded two-step: "Preview
+// cut" is a dry run (writes nothing); "Execute cut" needs a project
+// admin (enforced server-side) and moves the children. Restore is the
+// exact inverse for deferred children. Rendered on the live panel
+// only — demo data has no Jira to write to.
+function CutPanel({ issueKey, input, onCutDone }) {
+  const [target, setTarget] = useState('');
+  const [preview, setPreview] = useState(null);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  if (!input) return null;
+  const openChildren = (input.children || []).filter((c) => !isDone(c.status));
+  const deferred = Array.isArray(input.deferredChildren) ? input.deferredChildren : [];
+  if (openChildren.length === 0 && deferred.length === 0) return null;
+  const runPreview = async (restore, version) => {
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const res = await invoke('previewCutChildren', {
+        issueKey,
+        targetVersion: (version ?? target).trim() || undefined,
+        restore: restore === true,
+      });
+      if (!res.ok) throw new Error(res.error || 'Preview failed.');
+      setPreview({ ...res, restore: restore === true });
+    } catch (e) {
+      setError(String(e?.message || e));
+      setPreview(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const runExecute = async () => {
+    if (!preview) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await invoke('cutChildrenToVersion', {
+        issueKey,
+        targetVersion: preview.targetVersion,
+        dryRun: false,
+        confirm: true,
+        restore: preview.restore === true,
+      });
+      if (!res.ok) throw new Error(res.error || 'Cut failed.');
+      setResult(res);
+      setPreview(null);
+      if (typeof onCutDone === 'function') onCutDone();
+    } catch (e) {
+      setError(String(e?.message || e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const deferredVersions = [...new Set(deferred.flatMap((c) => c.versions || []))];
+  return (
+    <div className="card">
+      <h2>Cut to next version — make the What-If real</h2>
+      <p className="subtitle">
+        The simulation above only predicts. This moves the open children to a fixVersion for real and re-scores live —
+        children cut to another version stop counting against this epic. A project admin must execute it; the cut is
+        announced on the epic with an audit comment.
+      </p>
+      {openChildren.length > 0 ? (
+        <div>
+          <p className="muted">Open children: {openChildren.map((c) => c.key).join(', ')}</p>
+          <div className="cut-row">
+            <label>
+              Target version{' '}
+              <input
+                type="text"
+                value={target}
+                placeholder="1.0 (created if missing)"
+                onChange={(e) => setTarget(e.target.value)}
+              />
+            </label>
+            <button className="btn" disabled={busy} onClick={() => runPreview(false)}>Preview cut</button>
+            {preview && !preview.restore ? (
+              <button className="btn" disabled={busy} onClick={runExecute}>Execute cut — {preview.beforeScore} → {preview.afterScore}</button>
+            ) : null}
+          </div>
+          {preview && !preview.restore ? (
+            <p className="muted">
+              Preview: {preview.children.map((c) => c.key).join(', ')} → “{preview.targetVersion}”
+              {preview.versionExists ? '' : ' (version will be created)'} — score {preview.beforeScore} → {preview.afterScore}.
+              Nothing has been written yet.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {deferred.length > 0 ? (
+        <div>
+          <p className="muted">
+            Cut children (out of scope for this release): {deferred.map((c) => `${c.key} (→ ${(c.versions || []).join(', ')})`).join(', ')}
+          </p>
+          <div className="cut-row">
+            {deferredVersions.map((v) => (
+              <span key={v}>
+                <button className="btn" disabled={busy} onClick={() => runPreview(true, v)}>Preview restore from “{v}”</button>
+                {' '}
+              </span>
+            ))}
+            {preview && preview.restore ? (
+              <button className="btn" disabled={busy} onClick={runExecute}>Execute restore — {preview.beforeScore} → re-score live</button>
+            ) : null}
+          </div>
+          {preview && preview.restore ? (
+            <p className="muted">Preview restore: {preview.children.map((c) => c.key).join(', ')} back into this release. Nothing has been written yet.</p>
+          ) : null}
+        </div>
+      ) : null}
+      {result ? (
+        <p className="muted">
+          {result.mode === 'restore' ? 'Restore executed' : 'Cut executed'}: {result.afterScore != null ? `score ${result.beforeScore} → ${result.afterScore}` : 're-read pending'}
+          {result.scoreMatchesPlan === false ? ' — the live re-read does not match the preview yet (Jira search can lag a version change); reload the panel to confirm.' : ''}
+          {result.failed && result.failed.length > 0 ? ` Partial: ${result.failed.map((f) => f.key).join(', ')} were left untouched.` : ''}
+          {result.note ? ` ${result.note}` : ''}
+        </p>
+      ) : null}
+      {error ? <p className="muted">Cut failed: {error}</p> : null}
+    </div>
+  );
+}
+
 // Who holds the open work (fix round 14, P1-8 — ReleaseReady parity).
 // Display only: name + open-item count + team names from the Teamwork
 // Graph. Never a scoring input. Renders only when the backend supplied
@@ -978,8 +1106,13 @@ function GovTimeline({ issueKey, projectKey }) {
           Latest decision on this project: {lastRunWhen ? `${lastRunWhen} on ` : ''}{data.lastRun.issueKey} — {data.lastRun.decision} (mode {data.lastRun.mode})
           {data.lastRun.reason ? ` — “${data.lastRun.reason}”` : ''}.
         </p>
+      ) : data.mode !== 'off' ? (
+        <div className="warn-banner">
+          <strong>⚠ The validator has never run on this project — the ship gate is not attached yet.</strong>
+          {' '}Mode is {data.mode}, but until a project admin adds the validator to the Done transition (Project settings → Workflows → Done transition → Validators → “ShipCheck ship gate” → Publish), the gate cannot block anything and no decision will be recorded here.
+        </div>
       ) : (
-        <p className="muted">The validator has never run on this project yet.</p>
+        <p className="muted">The validator has never run on this project yet (gate mode is off).</p>
       )}
       {data.approval ? (
         <p className="muted">Current approval: {data.approval.reviewerName} at score {data.approval.score} ({data.approval.band}).</p>
@@ -1222,6 +1355,7 @@ export default function App() {
       <GovTimeline issueKey={d.issueKey} projectKey={d.config?.projectKey} />
       <DependencyGraph input={d.input} onOpenIssue={openIssue} />
       <WhatIfPanel input={d.input} readiness={d.readiness} weights={d.config?.weights} bands={d.config?.bands} />
+      <CutPanel issueKey={d.issueKey} input={d.input} onCutDone={loadLive} />
       <TrendPanel issueKey={d.issueKey} />
     </div>
   );
