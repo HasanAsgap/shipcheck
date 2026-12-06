@@ -176,6 +176,22 @@ async function createDecisionPage() {
     const spaces = await call('GET', '/wiki/rest/api/space?limit=1');
     const spaceKey = DRY ? 'DEMO' : spaces.results?.[0]?.key;
     if (!spaceKey) { console.log('No Confluence space found, skipping decision page.'); return null; }
+    // Idempotent (Confluence-401 fix, 6 Dec 2026): reuse an existing page
+    // with the same title instead of creating a duplicate on re-run.
+    if (!DRY) {
+      try {
+        const found = await call('GET', '/wiki/rest/api/content/search?cql=' +
+          encodeURIComponent('type=page AND title="Decision: new checkout flow"'));
+        const hit = found.results?.[0];
+        if (hit) {
+          const pageUrl = `${SITE}/wiki${hit._links?.webui || ''}`;
+          console.log(`Reusing existing Confluence page "Decision: new checkout flow" (${pageUrl}).`);
+          return pageUrl;
+        }
+      } catch (e) {
+        console.log(`Could not search existing decision pages: ${e.message} (will create one)`);
+      }
+    }
     const page = await call('POST', '/wiki/rest/api/content', {
       type: 'page', title: 'Decision: new checkout flow', space: { key: spaceKey },
       body: { storage: { value: '<p>Decision: rebuild checkout as a single-page flow with the new payment form. Approved.</p>', representation: 'storage' } },
@@ -240,15 +256,31 @@ async function main() {
   // already exist instead of creating duplicates.
   let epic12 = await findIssueBySummary('Checkout revamp', 'Epic');
   if (epic12) {
-    console.log(`Reusing existing epic ${epic12} ("Checkout revamp") — children and decision page already there, skipping.`);
+    console.log(`Reusing existing epic ${epic12} ("Checkout revamp") — children already there, skipping.`);
   } else {
     epic12 = await createIssue({
       project: { key: PROJECT_KEY }, summary: 'Checkout revamp', issuetype: { name: 'Epic' }, duedate: '2026-12-10',
     });
     await transitionTo(epic12, 'In Progress');
     await createChildren(epic12, SHIP12_CHILDREN);
+  }
+
+  // Idempotent (Confluence-401 fix, 6 Dec 2026): the decision page used
+  // to be created only inside the `else` branch above, so a re-run that
+  // reused the epic (e.g. SBOX-1 on the clean site, whose first run
+  // failed at the Confluence step with 401) never touched Confluence at
+  // all. Now the page is ensured on EVERY run: check the epic's remote
+  // links first, and only create + link when no Confluence link exists.
+  // createDecisionPage() itself reuses an existing same-title page, so
+  // no duplicate pages or links are created on re-run.
+  const existingLinks = await call('GET', `/rest/api/3/issue/${epic12}/remotelink`);
+  const linkList = Array.isArray(existingLinks) ? existingLinks : [];
+  const hasConfLink = linkList.some((l) => /atlassian\.net\/wiki/i.test(l.object?.url || ''));
+  if (!hasConfLink) {
     const pageUrl = await createDecisionPage();
     await linkPageToIssue(epic12, pageUrl);
+  } else {
+    console.log(`Confluence decision page already linked to ${epic12}, skipping.`);
   }
 
   let epic27 = await findIssueBySummary('Billing migration', 'Epic');
