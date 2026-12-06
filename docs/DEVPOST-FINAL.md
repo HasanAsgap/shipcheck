@@ -220,8 +220,9 @@ PATH B — MCP (for the Best app with Atlassian MCP bonus):
    prediction is the same engine as simulate-what-if resolveChildren
    (evidence docs/evidence/mcp-whatif-sbox1-cut-round30.json). Only a
    second call with dryRun false AND confirm true executes the cut; the
-   executed cut + restore (SBOX-1 89 → 95 → 89) is evidenced post-deploy
-   in docs/evidence/mcp-cut-live-round33.json — the demo baseline SBOX-1
+   executed cut + restore (SBOX-1 89 → 95 → 89) ran live 6 Dec 2026
+   under v8.3.0 (deploy run 47669643595) and is evidenced in
+   docs/evidence/mcp-cut-live-round33.json — the demo baseline SBOX-1
    89 is restored after the demo cut, so a judge re-reading SBOX-1 still
    sees 89.
 4. Compare with the Jira panel: the MCP answers and the panel score are

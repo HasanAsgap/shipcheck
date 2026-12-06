@@ -1,0 +1,180 @@
+{
+  "run_at": "2026-12-06T16:02:36.736Z",
+  "deploy_run": "47669643595",
+  "version": "v8.3.0",
+  "tools": [
+    "get-readiness",
+    "list-blockers",
+    "list-missing-context",
+    "simulate-what-if",
+    "get-release-readiness",
+    "request-reviewer-approval",
+    "cut-open-children-to-version"
+  ],
+  "cut": {
+    "issueKey": "SBOX-1",
+    "childKeys": [
+      "SBOX-11",
+      "SBOX-10",
+      "SBOX-9"
+    ],
+    "targetVersion": "1.0",
+    "beforeScore": 89,
+    "beforeBand": "Ready",
+    "preview": {
+      "issueKey": "SBOX-1",
+      "mode": "cut",
+      "targetVersion": "1.0",
+      "versionCreated": false,
+      "children": [
+        {
+          "key": "SBOX-11",
+          "summary": "Checkout analytics events",
+          "previousVersions": []
+        },
+        {
+          "key": "SBOX-10",
+          "summary": "Payment error states",
+          "previousVersions": []
+        },
+        {
+          "key": "SBOX-9",
+          "summary": "Mobile checkout layout",
+          "previousVersions": []
+        }
+      ],
+      "moved": [],
+      "failed": [],
+      "beforeScore": 89,
+      "beforeBand": "Ready",
+      "afterScore": 95,
+      "afterBand": "Ready",
+      "scoreMatchesPlan": false,
+      "dryRun": true,
+      "executed": false,
+      "commentPosted": false,
+      "note": "Dry run — nothing was written. Run again with dryRun:false and confirm:true to execute."
+    },
+    "execute": {
+      "issueKey": "SBOX-1",
+      "mode": "cut",
+      "targetVersion": "1.0",
+      "versionCreated": true,
+      "children": [
+        {
+          "key": "SBOX-11",
+          "summary": "Checkout analytics events",
+          "previousVersions": []
+        },
+        {
+          "key": "SBOX-10",
+          "summary": "Payment error states",
+          "previousVersions": []
+        },
+        {
+          "key": "SBOX-9",
+          "summary": "Mobile checkout layout",
+          "previousVersions": []
+        }
+      ],
+      "moved": [
+        {
+          "key": "SBOX-11",
+          "versions": [
+            "1.0"
+          ]
+        },
+        {
+          "key": "SBOX-10",
+          "versions": [
+            "1.0"
+          ]
+        },
+        {
+          "key": "SBOX-9",
+          "versions": [
+            "1.0"
+          ]
+        }
+      ],
+      "failed": [],
+      "beforeScore": 89,
+      "beforeBand": "Ready",
+      "afterScore": 95,
+      "afterBand": "Ready",
+      "scoreMatchesPlan": true,
+      "dryRun": false,
+      "executed": true,
+      "commentPosted": true,
+      "note": "Cut executed live: 3 child issue(s) moved to \"1.0\", score 89 → 95."
+    },
+    "rereadScore": 95,
+    "rereadAttempts": 1,
+    "afterScore": 95
+  },
+  "restore": {
+    "issueKey": "SBOX-1",
+    "targetVersion": "1.0",
+    "execute": {
+      "issueKey": "SBOX-1",
+      "mode": "restore",
+      "targetVersion": "1.0",
+      "versionCreated": false,
+      "children": [
+        {
+          "key": "SBOX-9",
+          "summary": "",
+          "previousVersions": [
+            "1.0"
+          ]
+        },
+        {
+          "key": "SBOX-10",
+          "summary": "",
+          "previousVersions": [
+            "1.0"
+          ]
+        },
+        {
+          "key": "SBOX-11",
+          "summary": "",
+          "previousVersions": [
+            "1.0"
+          ]
+        }
+      ],
+      "moved": [
+        {
+          "key": "SBOX-9",
+          "versions": []
+        },
+        {
+          "key": "SBOX-10",
+          "versions": []
+        },
+        {
+          "key": "SBOX-11",
+          "versions": []
+        }
+      ],
+      "failed": [],
+      "beforeScore": 95,
+      "beforeBand": "Ready",
+      "afterScore": 89,
+      "afterBand": "Ready",
+      "scoreMatchesPlan": true,
+      "dryRun": false,
+      "executed": true,
+      "commentPosted": true,
+      "note": "Restore executed live: 3 child issue(s) back in scope, score 95 → 89."
+    },
+    "rereadScore": 89,
+    "rereadAttempts": 1,
+    "afterScore": 89
+  },
+  "baselines": {
+    "SHIP-1": 49,
+    "SBOX-1": 89,
+    "SBOX-12": 37
+  }
+}
