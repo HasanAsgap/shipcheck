@@ -1132,7 +1132,7 @@ function GovTimeline({ issueKey, projectKey }) {
   );
 }
 
-function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl, config, identity, people }) {
+function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl, config, identity, people, coverage }) {
   const counts = readiness.counts || {};
   return (
     <div className="card">
@@ -1174,10 +1174,22 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpen
         </ul>
       )}
       <PeopleSection people={people} />
-      <p className="source">
-        Source: {demo ? 'Demo data (sample, not your Jira)' : source === 'twg+jira' ? 'Jira (score) + Teamwork Graph (teams, comments, goals — display only)' : 'Jira only — Teamwork Graph unavailable, score from Jira data alone'}
-        {!demo && identity ? ` · Read as ${identity === 'user' ? 'you (permission-filtered)' : 'the app (no user context — may include items you cannot see)'}` : ''}
-      </p>
+      {coverage && coverage.length > 0 ? (
+        <div>
+          <p className="source"><strong>Source coverage</strong> — what each source actually returned for this score. A source that could not be read never changes the score; it is reported here instead of silently falling back to Jira-only.</p>
+          <ul className="notes">
+            {coverage.map((c) => (
+              <li key={c.source}><strong>{c.label}</strong> — {c.status}{c.detail ? `: ${c.detail}` : ''}</li>
+            ))}
+          </ul>
+          {!demo && identity ? <p className="source">Read as {identity === 'user' ? 'you (permission-filtered)' : 'the app (no user context — may include items you cannot see)'}</p> : null}
+        </div>
+      ) : (
+        <p className="source">
+          Source: {demo ? 'Demo data (sample, not your Jira)' : source === 'twg+jira' ? 'Jira (score) + Teamwork Graph (teams, comments, goals — display only)' : 'Jira only — Teamwork Graph unavailable, score from Jira data alone'}
+          {!demo && identity ? ` · Read as ${identity === 'user' ? 'you (permission-filtered)' : 'the app (no user context — may include items you cannot see)'}` : ''}
+        </p>
+      )}
       {config?.customized ? (
         <p className="source">
           Scored with {config.projectKey}’s custom weights (Ready ≥ {config.bands?.readyAt}, At risk ≥ {config.bands?.atRiskAt}).
@@ -1350,6 +1362,7 @@ export default function App() {
         config={d.config}
         identity={d.identity}
         people={d.people}
+        coverage={d.coverage}
       />
       <ReviewerPanel issueKey={d.issueKey} projectKey={d.config?.projectKey} context={{ cloudId: state.cloudId || null, siteUrl: state.siteUrl || null }} />
       <GovTimeline issueKey={d.issueKey} projectKey={d.config?.projectKey} />

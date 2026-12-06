@@ -100,6 +100,19 @@ test('compactReadiness carries the people list (fix round 14, P1-8)', () => {
   assert.deepEqual(compactReadiness(fakeR).people, []);
 });
 
+test('compactReadiness carries the per-source coverage map (fix ronde 12)', () => {
+  const coverage = [
+    { source: 'jira', label: 'Jira', status: 'read', detail: '3 child issue(s); 1 blocker(s); 0 open SEV-1/2 incident(s) checked' },
+    { source: 'confluence', label: 'Confluence', status: 'read', detail: '1 page(s) linked' },
+    { source: 'bitbucket', label: 'Bitbucket', status: 'empty', detail: 'no Bitbucket PR links on this issue' },
+    { source: 'github', label: 'GitHub', status: 'read', detail: '1 of 1 linked PR(s) read live' },
+    { source: 'teamwork-graph', label: 'Teamwork Graph', status: 'unknown', detail: 'not read in this call (no Teamwork Graph context)' },
+  ];
+  assert.deepEqual(compactReadiness({ ...fakeR, coverage }).coverage, coverage);
+  // A readiness without a map (older callers) maps to an empty list.
+  assert.deepEqual(compactReadiness(fakeR).coverage, []);
+});
+
 test('compactReadiness diagnostics expose the applied config + page freshness (fix round 19c)', () => {
   const withDiag = {
     ...fakeR,
