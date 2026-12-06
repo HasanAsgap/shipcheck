@@ -34,7 +34,7 @@ import * as forgeApi from '@forge/api';
 const api = forgeApi.default;
 // assumeTrustedRoute is used ONLY in jiraGet below (see its comment).
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
-import { computeReadiness } from './scoring.js';
+import { computeReadiness, isDone } from './scoring.js';
 import { buildCoverageMap, summarizeCoverage } from './coverage.js';
 import { recordSnapshot } from './history.js';
 import { getProjectConfig, PROJECT_CONFIG_PROPERTY_KEY } from './config.js';
@@ -42,7 +42,7 @@ import { parsePrSignalsFromRemoteLinks } from './prs.js';
 import { fetchGithubPr, getGithubPat, parseGithubPrUrl } from './github.js';
 import { fetchBitbucketPr, parseBitbucketPrUrl } from './bitbucket.js';
 import { issueUrl } from './urls.js';
-import { assigneeTeamsFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
+import { assigneeTeamsFromGraph, openReleaseWorkFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
 import { suggestReviewers, REVIEWER_PROPERTY_KEY, parseReviewerFlag, readReviewerEnabled } from './reviewer.js';
 import { APPROVAL_REQUEST_PROPERTY_KEY, parseApprovalRequest } from './approvalRequest.js';
 import { unwrapEntityProperty } from './props.js';
@@ -697,6 +697,25 @@ function confluencePageIdFromUrl(url) {
   return m ? m[1] : null;
 }
 
+// Does a Confluence storage-format body (XHTML) contain a rollback
+// section? Presence check, not a quality check: any "rollback" /
+// "roll back" / "roll-back" heading or mention counts. Tags are stripped
+// first so a match inside markup cannot fire; a few entities are decoded
+// so "roll&amp;back" style text is still seen. Exported for unit tests.
+// A page that only says "no rollback is needed" still matches — the
+// check proves the runbook ADDRESSES rollback, not that the procedure
+// is good; that limit is stated in the finding's action, not hidden.
+export function pageHasRollbackSection(storageValue) {
+  if (typeof storageValue !== 'string' || !storageValue) return false;
+  const text = storageValue
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ');
+  return /\broll[\s-]?back\b/i.test(text);
+}
+
 // Exported for unit tests (src/jira.test.js stubs the fetchers).
 // Returns { pages, read }: `read` says whether the remote-link LIST
 // itself could be read ({ ok, status }) — fix ronde 12, the coverage
@@ -741,7 +760,34 @@ export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
             pageFetch = 'error';
           }
         }
-        pages.push({ id: pageId || url, title: rl.object?.title || 'Confluence page', url, lastUpdated, pageFetch });
+        // Fix round 12 — rollback-section read (the second half of the
+        // runbook check). Only for runbook-titled pages, and only when
+        // the metadata read above succeeded: the body comes from a
+        // SECOND call to the SAME v2 endpoint with
+        // ?body-format=storage (without it v2 returns "body": {}), under
+        // the read:page:confluence scope the app already holds — no new
+        // scope, no new egress. The metadata call above is left
+        // byte-identical on purpose (the round-19 proof depends on it).
+        // Fail-safe: any failure leaves hasRollbackSection null and a
+        // VISIBLE note — the engine then treats rollback as unknown,
+        // never as present and never as absent.
+        const pageOut = { id: pageId || url, title: rl.object?.title || 'Confluence page', url, lastUpdated, pageFetch };
+        if (pageId && /runbook/i.test(pageOut.title) && pageFetch !== 'skipped' && !pageFetch.startsWith('http-') && pageFetch !== 'error') {
+          try {
+            const br = await confluenceGetFn(`/wiki/api/v2/pages/${pageId}?body-format=storage`, rc);
+            const bodyValue = br.ok ? br.json?.body?.storage?.value : null;
+            if (typeof bodyValue === 'string') {
+              pageOut.hasRollbackSection = pageHasRollbackSection(bodyValue);
+            } else {
+              pageOut.hasRollbackSection = null;
+              notes.push(`Runbook page "${pageOut.title}" body could not be read — rollback section unknown.`);
+            }
+          } catch {
+            pageOut.hasRollbackSection = null;
+            notes.push(`Runbook page "${pageOut.title}" body could not be read — rollback section unknown.`);
+          }
+        }
+        pages.push(pageOut);
       }
     } else {
       // The list itself was refused — record the status for the
@@ -933,12 +979,30 @@ export async function collectReadiness(issueKey, context = {}) {
   // only — never a scoring input. When the graph cannot be read (no
   // cloudId, or the teams query fails) the person still shows with their
   // open count and no teams; the panel renders whatever is known.
+  // Fix round 12: the same people, plus the open work in THIS release the
+  // graph attributes to each of them (openReleaseKeys) and whether that
+  // read happened at all (peopleStatus). attempted=false means no graph
+  // read was tried (no cloudId); ok=false with an error means the graph
+  // did not answer — e.g. the clean site's "User is not permitted to
+  // query this organization" — and the panel must show that status
+  // honestly, never an empty list dressed as complete.
   let people = [];
+  let peopleStatus = { attempted: false, ok: false, error: null };
   if (context.cloudId && assignees.length > 0) {
     const { teamsByAccount, failedAccountIds } = await assigneeTeamsFromGraph(assignees.map((a) => a.accountId), notes);
     // Fix ronde 12: team-membership read failures are Teamwork Graph
     // evidence too (the map's detail names them).
     twgEvidence.teamsFailed = failedAccountIds.length;
+    // The release's open child keys as Jira REST knows them — the graph
+    // attributes these keys to people; it never decides open/closed
+    // (fix round 18: one source of truth for open-ness).
+    const openReleaseKeys = children.filter((c) => !isDone(c.status)).map((c) => c.key);
+    const releaseWork = await openReleaseWorkFromGraph(assignees.map((a) => a.accountId), openReleaseKeys, notes);
+    peopleStatus = {
+      attempted: true,
+      ok: releaseWork.failedAccountIds.length === 0,
+      error: releaseWork.error,
+    };
     people = assignees.map((a) => ({
       accountId: a.accountId,
       displayName: a.displayName || a.accountId,
@@ -950,6 +1014,11 @@ export async function collectReadiness(issueKey, context = {}) {
       // panel can print "not in any team" instead of the misleading
       // "team unknown" when the read succeeded.
       teamsOk: !failedAccountIds.includes(a.accountId),
+      // Fix round 12: the open child keys of THIS release the graph
+      // attributes to this person. releaseWorkOk false means the read
+      // failed for this person — [] then means "unknown", never "none".
+      openReleaseKeys: releaseWork.openReleaseKeysByAccount.get(a.accountId) || [],
+      releaseWorkOk: !releaseWork.failedAccountIds.includes(a.accountId),
     }));
   } else if (assignees.length > 0) {
     people = assignees.map((a) => ({
@@ -959,6 +1028,8 @@ export async function collectReadiness(issueKey, context = {}) {
       teamNames: [],
       // No Teamwork Graph read happened at all here (no cloudId).
       teamsOk: false,
+      openReleaseKeys: [],
+      releaseWorkOk: false,
     }));
   }
 
@@ -1101,7 +1172,13 @@ export async function collectReadiness(issueKey, context = {}) {
     goals,
     // Who holds the open work (fix round 14, P1-8): [{ accountId,
     // displayName, openCount, teamNames }] — display only, never scored.
+    // Fix round 12 adds openReleaseKeys + releaseWorkOk per person (the
+    // open child keys of THIS release the graph attributes to them) and
+    // peopleStatus { attempted, ok, error } for the whole read — the
+    // panel shows a failed graph read honestly instead of an empty list
+    // dressed as complete.
     people,
+    peopleStatus,
     // Who could review this epic (fix round 19): recent Teamwork Graph
     // commenters first, then people holding open work — display only.
     reviewerSuggestions,

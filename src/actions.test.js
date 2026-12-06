@@ -62,6 +62,58 @@ test('blockersResponse tolerates a missing input (no blockers linked)', () => {
   const r = blockersResponse({ ...fakeR, input: undefined, readiness: { ...fakeR.readiness, counts: { ...fakeR.readiness.counts, openBlockers: 0 } } });
   assert.deepEqual(r.blockers, []);
   assert.equal(r.openBlockerCount, 0);
+  assert.deepEqual(r.incidents, []);
+  assert.equal(r.openIncidentCount, 0);
+});
+
+// --- Colliding SEV-1/2 incidents in list-blockers (fix round 12) ----
+
+const fakeRWithIncidents = {
+  ...fakeR,
+  readiness: {
+    ...fakeR.readiness,
+    incidents: [
+      { key: 'SHIP-50', summary: 'SEV-1 incident', severity: 'SEV-1', status: 'In Progress', components: ['checkout'], labels: ['sev-1'], url: `${SITE}/browse/SHIP-50` },
+      { key: 'SHIP-51', summary: 'SEV-2 incident', severity: 'SEV-2', status: 'In Progress', components: [], labels: ['sev-2', 'payments'], url: `${SITE}/browse/SHIP-51` },
+    ],
+  },
+};
+
+test('blockersResponse lists the colliding SEV-1/2 incidents beside the blockers', () => {
+  const r = blockersResponse(fakeRWithIncidents);
+  assert.equal(r.openIncidentCount, 2);
+  assert.deepEqual(r.incidents, [
+    { key: 'SHIP-50', summary: 'SEV-1 incident', severity: 'SEV-1', status: 'In Progress', components: ['checkout'], labels: ['sev-1'], url: `${SITE}/browse/SHIP-50` },
+    { key: 'SHIP-51', summary: 'SEV-2 incident', severity: 'SEV-2', status: 'In Progress', components: [], labels: ['sev-2', 'payments'], url: `${SITE}/browse/SHIP-51` },
+  ]);
+  // The blocker list itself is untouched by the incident addition.
+  assert.equal(r.blockers.length, 2);
+  assert.equal(r.openBlockerCount, 1);
+});
+
+test('blockersResponse degrades to an empty incident list for pre-round-12 results', () => {
+  const r = blockersResponse(fakeR); // fakeR.readiness carries no incidents field
+  assert.deepEqual(r.incidents, []);
+  assert.equal(r.openIncidentCount, 0);
+});
+
+test('compactReadiness diagnostics report the runbook rollback state per page', () => {
+  const r = compactReadiness({
+    ...fakeR,
+    input: {
+      ...fakeR.input,
+      pages: [
+        { title: 'Decision: ship it', lastUpdated: '2026-11-20T00:00:00.000Z', pageFetch: 'ok' },
+        { title: 'Runbook: checkout deploy', lastUpdated: '2026-11-20T00:00:00.000Z', pageFetch: 'ok', hasRollbackSection: false },
+        { title: 'Runbook: billing deploy', lastUpdated: null, pageFetch: 'http-403', hasRollbackSection: null },
+      ],
+    },
+  });
+  assert.deepEqual(r.diagnostics.pages, [
+    { title: 'Decision: ship it', lastUpdatedKnown: true, fetchStatus: 'ok', hasRollbackSection: null },
+    { title: 'Runbook: checkout deploy', lastUpdatedKnown: true, fetchStatus: 'ok', hasRollbackSection: false },
+    { title: 'Runbook: billing deploy', lastUpdatedKnown: false, fetchStatus: 'http-403', hasRollbackSection: null },
+  ]);
 });
 
 test('missingResponse drops the blocker finding and keeps real URLs', () => {
@@ -113,6 +165,25 @@ test('compactReadiness carries the per-source coverage map (fix ronde 12)', () =
   assert.deepEqual(compactReadiness(fakeR).coverage, []);
 });
 
+test('compactReadiness carries peopleStatus, defaulting to not-attempted (fix round 12)', () => {
+  const withStatus = {
+    ...fakeR,
+    people: [
+      { accountId: 'a1', displayName: 'Ana', openCount: 3, teamNames: ['Checkout'], openReleaseKeys: ['SHIP-5'], releaseWorkOk: true },
+    ],
+    peopleStatus: { attempted: true, ok: false, error: 'User is not permitted to query this organization' },
+  };
+  assert.deepEqual(compactReadiness(withStatus).peopleStatus, {
+    attempted: true,
+    ok: false,
+    error: 'User is not permitted to query this organization',
+  });
+  assert.deepEqual(compactReadiness(withStatus).people[0].openReleaseKeys, ['SHIP-5']);
+  // A readiness without peopleStatus (older callers) maps to not-attempted,
+  // never to a silent "read OK, nothing found".
+  assert.deepEqual(compactReadiness(fakeR).peopleStatus, { attempted: false, ok: false, error: null });
+});
+
 test('compactReadiness diagnostics expose the applied config + page freshness (fix round 19c)', () => {
   const withDiag = {
     ...fakeR,
@@ -130,8 +201,10 @@ test('compactReadiness diagnostics expose the applied config + page freshness (f
     configCustomized: true,
     runbookSlaHours: 1,
     pages: [
-      { title: 'Runbook: checkout rollback (ShipCheck proof)', lastUpdatedKnown: true, fetchStatus: 'ok' },
-      { title: 'Decision log', lastUpdatedKnown: false, fetchStatus: 'http-403' },
+      // Fix round 12: hasRollbackSection rides along (null here — neither
+      // fixture page carries a body-read result).
+      { title: 'Runbook: checkout rollback (ShipCheck proof)', lastUpdatedKnown: true, fetchStatus: 'ok', hasRollbackSection: null },
+      { title: 'Decision log', lastUpdatedKnown: false, fetchStatus: 'http-403', hasRollbackSection: null },
     ],
   });
   // Missing config/input degrade to unknown/null/[] — never throw.
