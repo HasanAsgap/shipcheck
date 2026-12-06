@@ -1,0 +1,81 @@
+{
+  "run_at": "2026-12-06T14:43:00.659Z",
+  "deploy_run": "47542228372",
+  "version": "v8.2.0",
+  "issueKey": "SBOX-1",
+  "response": {
+    "issueKey": "SBOX-1",
+    "summary": "Checkout revamp",
+    "status": "In Progress",
+    "score": 89,
+    "band": "Ready",
+    "gates": [],
+    "source": "twg+jira",
+    "identity": "user",
+    "topFindings": [
+      "medium: 3 of 10 child issues still open",
+      "medium: 1 assignee overloaded (>8 open items)"
+    ],
+    "findings": [
+      {
+        "id": "open-children",
+        "severity": "medium",
+        "title": "3 of 10 child issues still open",
+        "detail": "SBOX-11, SBOX-10, SBOX-9",
+        "url": "https://aldyfitry67.atlassian.net/browse/SBOX-11",
+        "action": "Close, defer or split the remaining child issues."
+      },
+      {
+        "id": "assignee-overload",
+        "severity": "medium",
+        "title": "1 assignee overloaded (>8 open items)",
+        "detail": "Hasan Asgap: 12 open",
+        "url": "https://aldyfitry67.atlassian.net/browse/SBOX-1",
+        "action": "Rebalance work before the release."
+      }
+    ],
+    "counts": {
+      "children": 10,
+      "openChildren": 3,
+      "openBlockers": 0,
+      "openPullRequests": 0,
+      "prsFromRemoteLinks": 0,
+      "prsUnknown": false,
+      "linkedPages": 1
+    },
+    "notes": [
+      "No runbook page linked — runbook freshness unknown."
+    ],
+    "diagnostics": {
+      "configSource": "defaults",
+      "configCustomized": false,
+      "runbookSlaHours": 2160,
+      "pages": [
+        {
+          "title": "Decision: new checkout flow",
+          "lastUpdatedKnown": true,
+          "fetchStatus": "ok"
+        }
+      ]
+    },
+    "reviewer": {
+      "enabled": true,
+      "source": "property"
+    },
+    "gateMode": {
+      "mode": "warn",
+      "source": "defaults"
+    },
+    "people": [
+      {
+        "accountId": "712020:57b019ab-cc40-4b02-9979-5e3844a8126a",
+        "displayName": "Hasan Asgap",
+        "openCount": 12,
+        "teamNames": [
+          "ShipCheck Demo"
+        ],
+        "teamsOk": true
+      }
+    ]
+  }
+}
