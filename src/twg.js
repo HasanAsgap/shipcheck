@@ -94,6 +94,12 @@ export const Q = {
       pageInfo { hasNextPage endCursor }
     }
   }`,
+  assignedWork: `query OP($userId: ID!, $first: Int, $after: String) {
+    atlassianUserAssignedJiraWorkItems(userId: $userId, first: $first, after: $after) {
+      edges { node { ... on JiraWorkItem { key } } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }`,
   workItemComments: `query OP($id: ID!, $since: String!, $first: Int, $after: String) {
     jiraWorkItemComments(id: $id, since: $since, first: $first, after: $after) {
       edges { node { ... on JiraWorkItemComment { createdAt author { name ... on AtlassianUser { accountId } } } } }
@@ -145,6 +151,59 @@ export async function assigneeTeamsFromGraph(accountIds, notes, queryFn = twgAll
   }
   return { teamsByAccount, failedAccountIds: failures };
 }
+// Open work in THIS release, per assignee, from the graph (fix round 12,
+// P1-8 — ReleaseReady parity: "who has open work in this release + tim
+// mereka"). Display only — never a scoring input. The caller passes the
+// release's OPEN child keys as Jira REST knows them; the graph only
+// attributes those keys to people, it never decides open/closed itself
+// (fix round 18: the graph counts by status NAME while JQL counts by
+// statusCategory, so letting the graph judge open-ness would re-open the
+// 89/94 split). The queryFn is injectable so unit tests can stub it
+// (the live path is twgAll, over the existing Q.assignedWork query,
+// `atlassianUserAssignedJiraWorkItems` — curated, needs only the
+// read:graph:issue:jira + read:graph:user:atlassian scopes the app
+// already has; `key` is a documented JiraWorkItem field in Atlassian's
+// object reference). A truncated page (complete: false) counts as a
+// failure for that person: a partial list presented as complete would
+// hide release work. The result is { openReleaseKeysByAccount,
+// failedAccountIds, error } — error is the first failure's message (the
+// caller surfaces it, e.g. the clean-site "User is not permitted to
+// query this organization"), null when every read succeeded.
+export async function openReleaseWorkFromGraph(accountIds, openReleaseKeys, notes, queryFn = twgAll) {
+  const wanted = new Set(
+    (Array.isArray(openReleaseKeys) ? openReleaseKeys : [])
+      .map((k) => String(k || '').trim().toUpperCase())
+      .filter(Boolean),
+  );
+  const openReleaseKeysByAccount = new Map();
+  const failures = [];
+  let firstError = null;
+  for (const accountId of accountIds) {
+    if (!accountId) continue;
+    const r = await queryFn('assignedWork', Q.assignedWork, { userId: userAri(accountId) }, 'atlassianUserAssignedJiraWorkItems', 4);
+    if (!r.ok || !r.complete) {
+      failures.push(accountId);
+      if (!firstError) firstError = r.error || 'incomplete-read';
+      continue;
+    }
+    const keys = [
+      ...new Set(
+        r.nodes
+          .map((n) => (typeof n?.key === 'string' ? n.key.trim().toUpperCase() : null))
+          .filter(Boolean)
+          .filter((k) => wanted.has(k)),
+      ),
+    ];
+    openReleaseKeysByAccount.set(accountId, keys);
+  }
+  if (failures.length > 0) {
+    notes.push(
+      `Teamwork Graph could not read assigned work for ${failures.length} ${failures.length > 1 ? 'people' : 'person'}${firstError ? ` (${firstError})` : ''} — their open work in this release is unknown, not empty.`,
+    );
+  }
+  return { openReleaseKeysByAccount, failedAccountIds: failures, error: firstError };
+}
+
 export async function workItemContextFromGraph(issueAri, notes) {
   const [comments, goals] = await Promise.all([
     twgAll('workItemComments', Q.workItemComments, { id: issueAri, since: 'P90D' }, 'jiraWorkItemComments'),
