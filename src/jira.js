@@ -34,14 +34,15 @@ import * as forgeApi from '@forge/api';
 const api = forgeApi.default;
 // assumeTrustedRoute is used ONLY in jiraGet below (see its comment).
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
-import { computeReadiness } from './scoring.js';
+import { computeReadiness, isDone } from './scoring.js';
+import { buildCoverageMap, summarizeCoverage } from './coverage.js';
 import { recordSnapshot } from './history.js';
 import { getProjectConfig, PROJECT_CONFIG_PROPERTY_KEY } from './config.js';
 import { parsePrSignalsFromRemoteLinks } from './prs.js';
-import { fetchGithubPr, getGithubPat } from './github.js';
-import { fetchBitbucketPr } from './bitbucket.js';
+import { fetchGithubPr, getGithubPat, parseGithubPrUrl } from './github.js';
+import { fetchBitbucketPr, parseBitbucketPrUrl } from './bitbucket.js';
 import { issueUrl } from './urls.js';
-import { assigneeTeamsFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
+import { assigneeTeamsFromGraph, openReleaseWorkFromGraph, workItemContextFromGraph, workItemAri } from './twg.js';
 import { suggestReviewers, REVIEWER_PROPERTY_KEY, parseReviewerFlag, readReviewerEnabled } from './reviewer.js';
 import { APPROVAL_REQUEST_PROPERTY_KEY, parseApprovalRequest } from './approvalRequest.js';
 import { unwrapEntityProperty } from './props.js';
@@ -527,9 +528,11 @@ async function fetchChildren(key, notes, rc, siteUrl) {
   }
   if (!r.ok) {
     notes.push(`Child issues could not be read: ${r.error}`);
-    return [];
+    // Fix ronde 12: the caller needs to know the read failed (the
+    // coverage map reports it) — [] alone means "no children".
+    return { items: [], ok: false };
   }
-  return r.issues.map((i) => toChild(i, siteUrl));
+  return { items: r.issues.map((i) => toChild(i, siteUrl)), ok: true };
 }
 
 async function fetchOpenIncidents(projectKey, notes, rc, siteUrl) {
@@ -538,7 +541,8 @@ async function fetchOpenIncidents(projectKey, notes, rc, siteUrl) {
   // collision check. The severity is read from the labels themselves.
   // Best-effort: a failed fetch means [] + a note, never a silent pass —
   // the engine then cannot deduct, and the panel says so.
-  if (!projectKey) return [];
+  // No project key: nothing to check (not a failed read).
+  if (!projectKey) return { items: [], ok: true };
   const r = await jqlSearch(
     `project = ${projectKey} AND statusCategory != Done AND labels in (sev-1, sev-2) ORDER BY updated DESC`,
     'summary,status,labels,components',
@@ -547,9 +551,11 @@ async function fetchOpenIncidents(projectKey, notes, rc, siteUrl) {
   );
   if (!r.ok) {
     notes.push(`Open SEV-1/2 incidents could not be checked: ${r.error} — the incident check is unavailable, not passed.`);
-    return [];
+    // Fix ronde 12: the caller needs to know the read failed (the
+    // coverage map reports it) — [] alone means "no incidents".
+    return { items: [], ok: false };
   }
-  return r.issues.map((i) => {
+  return { items: r.issues.map((i) => {
     const f = i.fields || {};
     const labels = Array.isArray(f.labels) ? f.labels : [];
     const sev = labels.find((l) => /^sev-1$/i.test(l)) ? 'SEV-1' : labels.find((l) => /^sev-2$/i.test(l)) ? 'SEV-2' : 'SEV-?';
@@ -562,7 +568,7 @@ async function fetchOpenIncidents(projectKey, notes, rc, siteUrl) {
       labels,
       url: issueUrl(siteUrl, i.key),
     };
-  });
+  }), ok: true };
 }
 
 async function fetchBlockers(issue, notes, siteUrl) {
@@ -582,7 +588,7 @@ async function fetchPullRequests(issueId, issueKey, notes, rc) {
   // "Only /rest/api/3 paths are supported"). Two wasted requests per
   // readiness computation are gone; the live PR read is layers C + D only.
   // The caller must know the difference between "no PRs" and "could not
-  // read PRs", so this returns { list, failed }: failed is true only when
+  // read PRs", so this returns { list, failed, sources }: failed is true only when
   // PR links exist but NONE could be verified — an issue with no PR links
   // at all is genuinely "0 PRs", not "unavailable".
   //
@@ -605,12 +611,17 @@ async function fetchPullRequests(issueId, issueKey, notes, rc) {
   // remote-link UNKNOWN signal — never guessed. The GitHub-only note text
   // is kept byte-identical when only GitHub PRs are judged (it is quoted
   // in docs, the video and the MCP evidence).
+  // Fix ronde 12: `sources` carries the per-host read evidence for the
+  // coverage map ({ linked, judged, failureReason } per host) — a host
+  // with links but zero judged PRs is 'not-permitted' or 'unknown',
+  // never silently "0 PRs".
   const pat = await getGithubPat();
   const judged = [];
   const stillUnknown = [];
   let githubCount = 0;
   let bitbucketCount = 0;
   let firstFailure = null; // { api, reason } of the first unread PR
+  const hostFailures = {}; // 'github' | 'bitbucket' -> first failure reason for a link of that host
   for (const signal of remoteSignals) {
     let r = await fetchGithubPr(signal.url, pat);
     let api = 'GitHub API';
@@ -625,8 +636,25 @@ async function fetchPullRequests(issueId, issueKey, notes, rc) {
     } else {
       stillUnknown.push(signal);
       if (!firstFailure) firstFailure = { api, reason: r.reason };
+      // Only a failure on a link that BELONGS to that host counts as
+      // that host's evidence — a GitLab link failing both APIs says
+      // nothing about GitHub or Bitbucket.
+      const host = parseGithubPrUrl(signal.url) ? 'github' : parseBitbucketPrUrl(signal.url) ? 'bitbucket' : null;
+      if (host && !hostFailures[host]) hostFailures[host] = r.reason;
     }
   }
+  const sources = {
+    github: {
+      linked: remoteSignals.filter((s) => parseGithubPrUrl(s.url)).length,
+      judged: githubCount,
+      failureReason: hostFailures.github || null,
+    },
+    bitbucket: {
+      linked: remoteSignals.filter((s) => parseBitbucketPrUrl(s.url)).length,
+      judged: bitbucketCount,
+      failureReason: hostFailures.bitbucket || null,
+    },
+  };
   if (judged.length > 0) {
     const parts = [];
     if (githubCount > 0) parts.push(`${githubCount} PR(s) read live from the GitHub API.`);
@@ -635,7 +663,7 @@ async function fetchPullRequests(issueId, issueKey, notes, rc) {
       parts.join(' ') +
         (stillUnknown.length > 0 ? ` ${stillUnknown.length} PR link(s) still unread — review status unknown.` : ''),
     );
-    return { failed: false, list: [...judged, ...stillUnknown] };
+    return { failed: false, list: [...judged, ...stillUnknown], sources };
   }
   if (remoteSignals.length > 0) {
     notes.push(
@@ -643,9 +671,9 @@ async function fetchPullRequests(issueId, issueKey, notes, rc) {
         (firstFailure ? ` (${firstFailure.api}: ${firstFailure.reason})` : '') +
         '.',
     );
-    return { failed: true, list: remoteSignals };
+    return { failed: true, list: remoteSignals, sources };
   }
-  return { failed: false, list: [] };
+  return { failed: false, list: [], sources };
 }
 
 // Resolve a numeric Jira issue id (as carried by issuelink event payloads,
@@ -703,16 +731,43 @@ function confluencePageIdFromUrl(url) {
   return m ? m[1] : null;
 }
 
+// Does a Confluence storage-format body (XHTML) contain a rollback
+// section? Presence check, not a quality check: any "rollback" /
+// "roll back" / "roll-back" heading or mention counts. Tags are stripped
+// first so a match inside markup cannot fire; a few entities are decoded
+// so "roll&amp;back" style text is still seen. Exported for unit tests.
+// A page that only says "no rollback is needed" still matches — the
+// check proves the runbook ADDRESSES rollback, not that the procedure
+// is good; that limit is stated in the finding's action, not hidden.
+export function pageHasRollbackSection(storageValue) {
+  if (typeof storageValue !== 'string' || !storageValue) return false;
+  const text = storageValue
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ');
+  return /\broll[\s-]?back\b/i.test(text);
+}
+
 // Exported for unit tests (src/jira.test.js stubs the fetchers).
+// Returns { pages, read }: `read` says whether the remote-link LIST
+// itself could be read ({ ok, status }) — fix ronde 12, the coverage
+// map needs to tell "listed, no Confluence links" (empty) apart from
+// "the list could not be read" (not-permitted / unknown). A refused
+// per-page Confluence GET still leaves the link in `pages` with
+// pageFetch 'http-<status>' (see the fix-round-19d tests below).
 export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
   const jiraGetFn = typeof deps.jiraGetFn === 'function' ? deps.jiraGetFn : jiraGet;
   const confluenceGetFn = typeof deps.confluenceGetFn === 'function' ? deps.confluenceGetFn : confluenceGet;
   const links = Array.isArray(issue.fields?.issuelinks) ? issue.fields.issuelinks : [];
   const pages = [];
+  const read = { ok: false, status: null };
   // Remote links (Confluence pages linked from the issue) via the remotelink API.
   try {
     const res = await jiraGetFn(`/rest/api/3/issue/${encodeURIComponent(issue.key)}/remotelink`, rc);
     if (res.ok) {
+      read.ok = true;
       const remote = res.json;
       for (const rl of Array.isArray(remote) ? remote : []) {
         const url = rl.object?.url || '';
@@ -739,19 +794,53 @@ export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
             pageFetch = 'error';
           }
         }
-        pages.push({ id: pageId || url, title: rl.object?.title || 'Confluence page', url, lastUpdated, pageFetch });
+        // Fix round 12 — rollback-section read (the second half of the
+        // runbook check). Only for runbook-titled pages, and only when
+        // the metadata read above succeeded: the body comes from a
+        // SECOND call to the SAME v2 endpoint with
+        // ?body-format=storage (without it v2 returns "body": {}), under
+        // the read:page:confluence scope the app already holds — no new
+        // scope, no new egress. The metadata call above is left
+        // byte-identical on purpose (the round-19 proof depends on it).
+        // Fail-safe: any failure leaves hasRollbackSection null and a
+        // VISIBLE note — the engine then treats rollback as unknown,
+        // never as present and never as absent.
+        const pageOut = { id: pageId || url, title: rl.object?.title || 'Confluence page', url, lastUpdated, pageFetch };
+        if (pageId && /runbook/i.test(pageOut.title) && pageFetch !== 'skipped' && !pageFetch.startsWith('http-') && pageFetch !== 'error') {
+          try {
+            const br = await confluenceGetFn(`/wiki/api/v2/pages/${pageId}?body-format=storage`, rc);
+            const bodyValue = br.ok ? br.json?.body?.storage?.value : null;
+            if (typeof bodyValue === 'string') {
+              pageOut.hasRollbackSection = pageHasRollbackSection(bodyValue);
+            } else {
+              pageOut.hasRollbackSection = null;
+              notes.push(`Runbook page "${pageOut.title}" body could not be read — rollback section unknown.`);
+            }
+          } catch {
+            pageOut.hasRollbackSection = null;
+            notes.push(`Runbook page "${pageOut.title}" body could not be read — rollback section unknown.`);
+          }
+        }
+        pages.push(pageOut);
       }
+    } else {
+      // The list itself was refused — record the status for the
+      // coverage map (401/403 = not-permitted, anything else unknown).
+      read.status = typeof res.status === 'number' ? res.status : null;
     }
   } catch (e) {
     notes.push(`Linked Confluence pages could not be read: ${String(e?.message || e).slice(0, 120)}`);
   }
   // Deduplicate by URL.
   const seen = new Set();
-  return pages.filter((p) => {
-    if (seen.has(p.url)) return false;
-    seen.add(p.url);
-    return true;
-  });
+  return {
+    pages: pages.filter((p) => {
+      if (seen.has(p.url)) return false;
+      seen.add(p.url);
+      return true;
+    }),
+    read,
+  };
 }
 
 export async function assigneeLoadFallback(assignees, notes, rc, countFn = jqlCount) {
@@ -798,8 +887,12 @@ const projectReadinessCache = new Map();
 
 /**
  * Collects everything computeReadiness needs for one issue key.
- * Answers { ok, error?, issueKey, issue, readiness, source, goals }.
+ * Answers { ok, error?, issueKey, issue, readiness, source, coverage, goals }.
  * `source` says which backends contributed: 'twg+jira' or 'jira-only'.
+ * `coverage` is the per-source map (fix ronde 12, src/coverage.js):
+ * one { source, label, status, detail } row per source (Jira,
+ * Confluence, Bitbucket, GitHub, Teamwork Graph) — display only, never
+ * a scoring input.
  * `identity` says whose permissions the reads used: 'user' (every read
  * ran as the viewing user), 'app' (no user context — trigger/validator
  * path), or 'mixed' (some reads fell back). A fallback adds a note, so
@@ -836,12 +929,18 @@ export async function collectReadiness(issueKey, context = {}) {
     readReviewerEnabled(projectKey, kvs, { fetchProperty: (pk) => fetchReviewerProperty(pk, rc) }),
   ]);
 
-  const [allChildren, prResult, pages, incidents] = await Promise.all([
+  const [childrenRes, prResult, pagesRes, incidentsRes] = await Promise.all([
     fetchChildren(key, notes, rc, siteUrl),
     fetchPullRequests(issueJson.id, key, notes, rc),
     fetchLinkedPages(issueJson, notes, rc),
     fetchOpenIncidents(projectKey, notes, rc, siteUrl),
   ]);
+  // Fix ronde 12: the fetchers return { items, ok } / { pages, read } /
+  // { list, failed, sources } now — a failed read is evidence for the
+  // coverage map, not just an empty list.
+  const allChildren = childrenRes.items;
+  const pages = pagesRes.pages;
+  const incidents = incidentsRes.items;
   // Fix round 29 — release scope (src/versions.js): a child whose
   // fixVersions name a release the epic does not ship in is OUT of
   // scope for this epic. Only in-scope children feed the score, the
@@ -888,11 +987,25 @@ export async function collectReadiness(issueKey, context = {}) {
   let twgOk = false;
   let comments = [];
   let goals = [];
+  // Fix ronde 12: the Teamwork Graph evidence for the coverage map.
+  // attempted is false when there is no cloudId — the graph was never
+  // read in this call, so the map says 'unknown', not 'empty'.
+  let twgEvidence = { attempted: false };
   if (context.cloudId) {
     const ctx = await workItemContextFromGraph(workItemAri(context.cloudId, issueJson.id), notes);
     comments = ctx.comments;
     goals = ctx.goals;
     twgOk = twgOk || ctx.twgOk;
+    twgEvidence = {
+      attempted: true,
+      commentsOk: ctx.commentsOk,
+      goalsOk: ctx.goalsOk,
+      commentsError: ctx.commentsError,
+      goalsError: ctx.goalsError,
+      commentCount: comments.length,
+      goalCount: goals.length,
+      teamsFailed: 0,
+    };
   }
 
   // Who holds the open work (fix round 14, P1-8 — ReleaseReady parity):
@@ -900,9 +1013,30 @@ export async function collectReadiness(issueKey, context = {}) {
   // only — never a scoring input. When the graph cannot be read (no
   // cloudId, or the teams query fails) the person still shows with their
   // open count and no teams; the panel renders whatever is known.
+  // Fix round 12: the same people, plus the open work in THIS release the
+  // graph attributes to each of them (openReleaseKeys) and whether that
+  // read happened at all (peopleStatus). attempted=false means no graph
+  // read was tried (no cloudId); ok=false with an error means the graph
+  // did not answer — e.g. the clean site's "User is not permitted to
+  // query this organization" — and the panel must show that status
+  // honestly, never an empty list dressed as complete.
   let people = [];
+  let peopleStatus = { attempted: false, ok: false, error: null };
   if (context.cloudId && assignees.length > 0) {
     const { teamsByAccount, failedAccountIds } = await assigneeTeamsFromGraph(assignees.map((a) => a.accountId), notes);
+    // Fix ronde 12: team-membership read failures are Teamwork Graph
+    // evidence too (the map's detail names them).
+    twgEvidence.teamsFailed = failedAccountIds.length;
+    // The release's open child keys as Jira REST knows them — the graph
+    // attributes these keys to people; it never decides open/closed
+    // (fix round 18: one source of truth for open-ness).
+    const openReleaseKeys = children.filter((c) => !isDone(c.status)).map((c) => c.key);
+    const releaseWork = await openReleaseWorkFromGraph(assignees.map((a) => a.accountId), openReleaseKeys, notes);
+    peopleStatus = {
+      attempted: true,
+      ok: releaseWork.failedAccountIds.length === 0,
+      error: releaseWork.error,
+    };
     people = assignees.map((a) => ({
       accountId: a.accountId,
       displayName: a.displayName || a.accountId,
@@ -914,6 +1048,11 @@ export async function collectReadiness(issueKey, context = {}) {
       // panel can print "not in any team" instead of the misleading
       // "team unknown" when the read succeeded.
       teamsOk: !failedAccountIds.includes(a.accountId),
+      // Fix round 12: the open child keys of THIS release the graph
+      // attributes to this person. releaseWorkOk false means the read
+      // failed for this person — [] then means "unknown", never "none".
+      openReleaseKeys: releaseWork.openReleaseKeysByAccount.get(a.accountId) || [],
+      releaseWorkOk: !releaseWork.failedAccountIds.includes(a.accountId),
     }));
   } else if (assignees.length > 0) {
     people = assignees.map((a) => ({
@@ -923,6 +1062,8 @@ export async function collectReadiness(issueKey, context = {}) {
       teamNames: [],
       // No Teamwork Graph read happened at all here (no cloudId).
       teamsOk: false,
+      openReleaseKeys: [],
+      releaseWorkOk: false,
     }));
   }
 
@@ -993,12 +1134,31 @@ export async function collectReadiness(issueKey, context = {}) {
       'Some reads ran as the app (no user context in this invocation), so the result may include items the viewer cannot see — verify before acting on it.',
     );
   }
+  // Fix ronde 12 — per-source coverage map (src/coverage.js): which of
+  // the five sources actually contributed to this read, and what each
+  // one returned. Display + diagnostics ONLY — it never changes the
+  // score (TWG framing P0-5: display-only). A failed read is reported
+  // honestly here instead of silently degrading to Jira-only scoring.
+  const coverage = buildCoverageMap({
+    jira: {
+      childCount: children.length,
+      blockerCount: blockers.length,
+      incidentCount: incidents.length,
+      childrenOk: childrenRes.ok,
+      incidentsOk: incidentsRes.ok,
+    },
+    confluence: { readOk: pagesRes.read.ok, readStatus: pagesRes.read.status, pages },
+    github: prResult.sources?.github,
+    bitbucket: prResult.sources?.bitbucket,
+    teamworkGraph: twgEvidence,
+  });
   log('readiness-computed', {
     ms: Date.now() - t0,
     key,
     score: readiness.score,
     band: readiness.band,
     source: twgOk ? 'twg+jira' : 'jira-only',
+    coverage: summarizeCoverage(coverage),
     identity,
     children: children.length,
     blockers: blockers.length,
@@ -1039,11 +1199,20 @@ export async function collectReadiness(issueKey, context = {}) {
     // the same deterministic engine on assumed changes without re-fetching.
     input,
     source: twgOk ? 'twg+jira' : 'jira-only',
+    // Fix ronde 12: per-source coverage map (see buildCoverageMap above)
+    // — the panel footer and the MCP get-readiness output render this.
+    coverage,
     identity,
     goals,
     // Who holds the open work (fix round 14, P1-8): [{ accountId,
     // displayName, openCount, teamNames }] — display only, never scored.
+    // Fix round 12 adds openReleaseKeys + releaseWorkOk per person (the
+    // open child keys of THIS release the graph attributes to them) and
+    // peopleStatus { attempted, ok, error } for the whole read — the
+    // panel shows a failed graph read honestly instead of an empty list
+    // dressed as complete.
     people,
+    peopleStatus,
     // Who could review this epic (fix round 19): recent Teamwork Graph
     // commenters first, then people holding open work — display only.
     reviewerSuggestions,

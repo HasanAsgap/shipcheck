@@ -140,7 +140,9 @@ test('incident deductions cap at 20 for three colliding incidents', () => {
   const r = computeReadiness(clearInput({
     // All three incidents share the 'payments' label with a child, so all
     // three collide (3 x 10 = 30, capped at 20). testChild() stays so the
-    // no-test-evidence check does not deduct as well.
+    // no-test-evidence check does not deduct as well. Fix round 12: the
+    // three also share ONE label, so the cluster rule adds its -5 once —
+    // the per-incident cap (20) does not swallow the cluster signal.
     children: [childWith('SHIP-2', { labels: ['payments'] }), testChild()],
     incidents: [
       incident('SHIP-55', 'SEV-1', 'In Progress', [], ['sev-1', 'payments']),
@@ -148,9 +150,10 @@ test('incident deductions cap at 20 for three colliding incidents', () => {
       incident('SHIP-57', 'SEV-2', 'In Progress', [], ['sev-2', 'payments']),
     ],
   }));
-  assert.equal(r.score, 80);
+  assert.equal(r.score, 75); // 100 - 20 (capped) - 5 (cluster)
   assert.equal(r.findings[0].severity, 'blocker');
   assert.match(r.findings[0].title, /3 open SEV-1\/2 incidents/);
+  assert.ok(r.findings.some((f) => f.id === 'incident-cluster'));
 });
 
 test('a runbook page not updated in 90 days deducts 8', () => {
@@ -240,6 +243,117 @@ test('an invalid SLA (0 / negative) falls back to the day cap, never to never-st
     }), { ...WEIGHTS, staleRunbookHours: bad, staleRunbookDays: 1 });
     assert.equal(r.score, 92, `staleRunbookHours=${bad} must fall back to the 1-day cap`);
   }
+});
+
+// --- Incident cluster (2+ on one surface) + runbook rollback section (fix round 12) ----
+
+const runbookPage = (lastUpdated, hasRollbackSection) => ({
+  id: '2',
+  title: 'Runbook: checkout deploy',
+  url: 'https://example.atlassian.net/wiki/pages/2',
+  lastUpdated,
+  ...(hasRollbackSection === undefined ? {} : { hasRollbackSection }),
+});
+
+test('two SEV-2 incidents sharing one label deduct 10 each PLUS a 5 cluster deduction', () => {
+  const r = computeReadiness(clearInput({
+    children: [childWith('SHIP-2', { labels: ['payments'] }), testChild()],
+    incidents: [
+      incident('SHIP-60', 'SEV-2', 'In Progress', [], ['sev-2', 'payments']),
+      incident('SHIP-61', 'SEV-2', 'In Progress', [], ['sev-2', 'payments']),
+    ],
+  }));
+  assert.equal(r.score, 75); // 100 - 20 (2 x 10) - 5 (cluster)
+  assert.deepEqual(r.findings.map((f) => f.id).sort(), ['incident-cluster', 'open-incidents']);
+  const cluster = r.findings.find((f) => f.id === 'incident-cluster');
+  assert.equal(cluster.severity, 'high');
+  assert.match(cluster.title, /2 open SEV-1\/2 incidents on the same label 'payments'/);
+  assert.equal(r.counts.collidingIncidents, 2);
+  assert.equal(r.counts.openIncidents, 2);
+  assert.equal(r.incidents.length, 2);
+});
+
+test('two colliding incidents on DIFFERENT surfaces deduct per incident but no cluster', () => {
+  const r = computeReadiness(clearInput({
+    children: [childWith('SHIP-2', { components: ['checkout'], labels: ['payments'] }), testChild()],
+    incidents: [
+      incident('SHIP-62', 'SEV-2', 'In Progress', ['checkout'], ['sev-2']),
+      incident('SHIP-63', 'SEV-2', 'In Progress', [], ['sev-2', 'payments']),
+    ],
+  }));
+  assert.equal(r.score, 80); // 100 - 20, no cluster
+  assert.deepEqual(r.findings.map((f) => f.id), ['open-incidents']);
+});
+
+test('a single colliding incident never fires the cluster rule', () => {
+  const r = computeReadiness(clearInput({
+    children: [childWith('SHIP-2', { components: ['checkout'] }), testChild()],
+    incidents: [incident('SHIP-64', 'SEV-1', 'In Progress', ['checkout'], ['sev-1'])],
+  }));
+  assert.equal(r.score, 90);
+  assert.deepEqual(r.findings.map((f) => f.id), ['open-incidents']);
+});
+
+test('a cluster with a SEV-1 in it is blocker severity, and names the shared component', () => {
+  const r = computeReadiness(clearInput({
+    children: [childWith('SHIP-2', { components: ['checkout'] }), testChild()],
+    incidents: [
+      incident('SHIP-65', 'SEV-1', 'In Progress', ['checkout'], ['sev-1']),
+      incident('SHIP-66', 'SEV-2', 'In Progress', ['checkout'], ['sev-2']),
+    ],
+  }));
+  assert.equal(r.score, 75);
+  const cluster = r.findings.find((f) => f.id === 'incident-cluster');
+  assert.equal(cluster.severity, 'blocker');
+  assert.match(cluster.title, /same component 'checkout'/);
+});
+
+test('with nothing to compare against, two open incidents count but no cluster can be named', () => {
+  const r = computeReadiness(clearInput({
+    children: [child('SHIP-2'), { ...testChild(), labels: [] }],
+    incidents: [
+      incident('SHIP-67', 'SEV-2', 'In Progress', [], ['sev-2']),
+      incident('SHIP-68', 'SEV-2', 'In Progress', [], ['sev-2']),
+    ],
+  }));
+  assert.equal(r.score, 80); // 100 - 20, fallback counts both, cluster needs a surface
+  assert.deepEqual(r.findings.map((f) => f.id), ['open-incidents']);
+});
+
+test('a fresh runbook page whose body was read and has no rollback section deducts 4', () => {
+  const r = computeReadiness(clearInput({
+    pages: [page(), runbookPage('2026-11-20T00:00:00.000Z', false)],
+  }));
+  assert.equal(r.score, 96);
+  assert.equal(r.findings.length, 1);
+  assert.equal(r.findings[0].id, 'no-rollback-section');
+  assert.equal(r.findings[0].severity, 'medium');
+  assert.match(r.findings[0].title, /no rollback section/);
+});
+
+test('a runbook page WITH a rollback section deducts nothing', () => {
+  const r = computeReadiness(clearInput({
+    pages: [page(), runbookPage('2026-11-20T00:00:00.000Z', true)],
+  }));
+  assert.equal(r.score, 100);
+  assert.equal(r.findings.length, 0);
+});
+
+test('a runbook page whose body could not be read is a VISIBLE note, not a deduction', () => {
+  const r = computeReadiness(clearInput({
+    pages: [page(), runbookPage('2026-11-20T00:00:00.000Z', null)],
+  }));
+  assert.equal(r.score, 100);
+  assert.equal(r.findings.length, 0);
+  assert.ok(r.notes.some((n) => /rollback section unknown/i.test(n)));
+});
+
+test('a stale runbook WITHOUT a rollback section deducts 8 AND 4', () => {
+  const r = computeReadiness(clearInput({
+    pages: [page(), runbookPage('2026-08-01T00:00:00.000Z', false)],
+  }));
+  assert.equal(r.score, 88); // 100 - 8 (stale) - 4 (no rollback)
+  assert.deepEqual(r.findings.map((f) => f.id).sort(), ['no-rollback-section', 'stale-runbook']);
 });
 
 test('open blockers drag the score down, capped at 45', () => {

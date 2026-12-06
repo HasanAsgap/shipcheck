@@ -1012,22 +1012,40 @@ function RefinementPanel({ issueKey, input, onRefined }) {
 // Display only: name + open-item count + team names from the Teamwork
 // Graph. Never a scoring input. Renders only when the backend supplied
 // people (live panel); the demo epics have none.
-function PeopleSection({ people }) {
+// Fix round 12: each person also shows the open work in THIS release the
+// graph attributes to them (openReleaseKeys — keys of this epic's open
+// children). peopleStatus says whether that graph read happened at all:
+// attempted=false means no read was tried (no site context), ok=false
+// means the graph did not answer — the panel then says so honestly with
+// the error, instead of showing an empty list dressed as complete.
+function PeopleSection({ people, peopleStatus }) {
   const list = Array.isArray(people) ? people : [];
   if (list.length === 0) return null;
+  const status = peopleStatus && typeof peopleStatus === 'object' ? peopleStatus : null;
   return (
     <div className="people">
       <h3>Who holds the open work</h3>
+      {status && status.attempted === false ? (
+        <p className="muted">Teamwork Graph was not read for this release, so teams and release work are unavailable — not empty, just unknown.</p>
+      ) : null}
+      {status && status.attempted === true && status.ok === false ? (
+        <p className="muted">Teamwork Graph could not be read{status.error ? `: ${status.error}` : ''} — the release-work lists below may be incomplete, not empty.</p>
+      ) : null}
       <ul>
         {list.map((p) => (
           <li key={p.accountId || p.displayName}>
             <strong>{p.displayName}</strong>
             {p.openCount != null ? ` — ${p.openCount} open item${p.openCount === 1 ? '' : 's'}` : ''}
             {(p.teamNames || []).length > 0 ? ` · ${(p.teamNames || []).join(', ')}` : p.teamsOk === true ? ' · not in any team' : ' · team unknown'}
+            {p.releaseWorkOk === true
+              ? (p.openReleaseKeys || []).length > 0
+                ? ` · Open here: ${(p.openReleaseKeys || []).join(', ')}`
+                : ' · No open work in this release'
+              : ' · Release work unknown'}
           </li>
         ))}
       </ul>
-      <p className="muted">Teams come from the Teamwork Graph; “team unknown” means the graph could not be read for that person, “not in any team” means the graph was read and found no team. This section never changes the score.</p>
+      <p className="muted">Teams and open work in this release come from the Teamwork Graph; “team unknown” / “release work unknown” means the graph could not be read for that person, “not in any team” / “no open work in this release” means the graph was read and found none. This section never changes the score.</p>
     </div>
   );
 }
@@ -1243,7 +1261,7 @@ function GovTimeline({ issueKey, projectKey }) {
   );
 }
 
-function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl, config, identity, people }) {
+function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl, config, identity, people, peopleStatus, coverage }) {
   const counts = readiness.counts || {};
   return (
     <div className="card">
@@ -1284,11 +1302,23 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpen
           {readiness.findings.map((f) => <Finding key={f.id} f={f} onOpenIssue={onOpenIssue} siteUrl={siteUrl} />)}
         </ul>
       )}
-      <PeopleSection people={people} />
-      <p className="source">
-        Source: {demo ? 'Demo data (sample, not your Jira)' : source === 'twg+jira' ? 'Jira (score) + Teamwork Graph (teams, comments, goals — display only)' : 'Jira only — Teamwork Graph unavailable, score from Jira data alone'}
-        {!demo && identity ? ` · Read as ${identity === 'user' ? 'you (permission-filtered)' : 'the app (no user context — may include items you cannot see)'}` : ''}
-      </p>
+      <PeopleSection people={people} peopleStatus={peopleStatus} />
+      {coverage && coverage.length > 0 ? (
+        <div>
+          <p className="source"><strong>Source coverage</strong> — what each source actually returned for this score. A source that could not be read never changes the score; it is reported here instead of silently falling back to Jira-only.</p>
+          <ul className="notes">
+            {coverage.map((c) => (
+              <li key={c.source}><strong>{c.label}</strong> — {c.status}{c.detail ? `: ${c.detail}` : ''}</li>
+            ))}
+          </ul>
+          {!demo && identity ? <p className="source">Read as {identity === 'user' ? 'you (permission-filtered)' : 'the app (no user context — may include items you cannot see)'}</p> : null}
+        </div>
+      ) : (
+        <p className="source">
+          Source: {demo ? 'Demo data (sample, not your Jira)' : source === 'twg+jira' ? 'Jira (score) + Teamwork Graph (teams, comments, goals — display only)' : 'Jira only — Teamwork Graph unavailable, score from Jira data alone'}
+          {!demo && identity ? ` · Read as ${identity === 'user' ? 'you (permission-filtered)' : 'the app (no user context — may include items you cannot see)'}` : ''}
+        </p>
+      )}
       {config?.customized ? (
         <p className="source">
           Scored with {config.projectKey}’s custom weights (Ready ≥ {config.bands?.readyAt}, At risk ≥ {config.bands?.atRiskAt}).
@@ -1461,6 +1491,8 @@ export default function App() {
         config={d.config}
         identity={d.identity}
         people={d.people}
+        peopleStatus={d.peopleStatus}
+        coverage={d.coverage}
       />
       <ReviewerPanel issueKey={d.issueKey} projectKey={d.config?.projectKey} context={{ cloudId: state.cloudId || null, siteUrl: state.siteUrl || null }} />
       <GovTimeline issueKey={d.issueKey} projectKey={d.config?.projectKey} />
