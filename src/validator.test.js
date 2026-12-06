@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   parseGateMode,
   decideShipGate,
+  formatBlockError,
   evaluateGateRead,
   confirmedOpenBlockers,
   liveOpenCriticalBlockers,
@@ -94,6 +95,32 @@ test('decideShipGate: block mode refuses the transition and names the blocker ke
   // user who is not allowed to see that blocker issue. Key only.
   assert.doesNotMatch(d.errorMessage, /Payment provider sandbox down/);
   assert.match(d.errorMessage, /project admin/);
+});
+
+test('formatBlockError: key-only by default, summary only when proven readable', () => {
+  assert.equal(
+    formatBlockError(['SHIP-5']),
+    'ShipCheck: SHIP-5 still blocks this release. Resolve the blocker(s) first, or ask a project admin to set the ship gate to warn.',
+  );
+  assert.match(formatBlockError(['SHIP-5'], { 'SHIP-5': 'Payment provider sandbox down' }), /SHIP-5: Payment provider sandbox down/);
+  // A summary for a key that is not blocked is never printed.
+  assert.doesNotMatch(formatBlockError(['SHIP-5'], { 'SHIP-9': 'Old blocker' }), /Old blocker/);
+  // Plural: two blockers "still block".
+  assert.match(formatBlockError(['SHIP-5', 'SHIP-9']), /SHIP-5, SHIP-9 still block/);
+});
+
+test('decideShipGate: a summary proven readable as the transitioning user IS shown (round 29)', () => {
+  const d = decideShipGate({
+    mode: 'block',
+    riskEntry: freshEntry([crit('SHIP-5')]),
+    confirmedBlockers: ['SHIP-5'],
+    summaries: { 'SHIP-5': 'Payment provider sandbox down' },
+  });
+  assert.equal(d.result, false);
+  assert.match(d.errorMessage, /SHIP-5: Payment provider sandbox down/);
+  // And without summaries the same call stays key-only (round 12).
+  const keyOnly = decideShipGate({ mode: 'block', riskEntry: freshEntry([crit('SHIP-5')]), confirmedBlockers: ['SHIP-5'] });
+  assert.doesNotMatch(keyOnly.errorMessage, /Payment provider sandbox down/);
 });
 
 test('decideShipGate: note mode allows but records the ship-with-blockers', () => {
@@ -385,6 +412,34 @@ test('handler: a failing post function is never called by the validator (round 1
   const pending = await readPendingAudit('SHIP-1', s);
   assert.equal(pending.decision, 'block');
   assert.equal(pending.attempts, 0);
+});
+
+test('handler: block refusal names the blocker summary when the transitioning user can see it (round 29)', async () => {
+  const s = mapStore();
+  await presetStore(s, { mode: 'block' });
+  const readBlockerSummaryAsUser = async (key) =>
+    key === 'SHIP-5' ? { key, summary: 'Payment provider sandbox down' } : null;
+  const { verdict } = await runHandler(s, {
+    issueJson: linksJson([blockedByCrit('SHIP-5')]),
+    extraDeps: { readBlockerSummaryAsUser },
+  });
+  assert.equal(verdict.result, false);
+  assert.match(verdict.errorMessage, /SHIP-5: Payment provider sandbox down/);
+});
+
+test('handler: block refusal stays key-only when the summary cannot be read as the user (round 29)', async () => {
+  const s = mapStore();
+  await presetStore(s, { mode: 'block' });
+  // The user may not see the blocker (or there is no user context):
+  // the read returns null and the round-12 key-only error stands.
+  const readBlockerSummaryAsUser = async () => null;
+  const { verdict } = await runHandler(s, {
+    issueJson: linksJson([blockedByCrit('SHIP-5')]),
+    extraDeps: { readBlockerSummaryAsUser },
+  });
+  assert.equal(verdict.result, false);
+  assert.match(verdict.errorMessage, /SHIP-5/);
+  assert.doesNotMatch(verdict.errorMessage, /Payment provider sandbox down/);
 });
 
 test('handler: the decision log carries per-phase timing', async () => {

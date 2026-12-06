@@ -12,9 +12,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip app
-        run: unzip -q shipcheck-deploy-package.zip -d app
-
       - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
@@ -37,21 +34,18 @@ jobs:
         run: printf '%s' "$FORGE_API_TOKEN" | forge login -u "$FORGE_EMAIL" --read-token --non-interactive
 
       - name: Install dependencies
-        working-directory: app
         run: npm install
 
       - name: Build frontend
-        working-directory: app/static/shipcheck
+        working-directory: static/shipcheck
         run: |
           npm install
           npm run build
 
       - name: Check Forge login
-        working-directory: app
         run: forge whoami --non-interactive || true
 
       - name: Register app
-        working-directory: app
         run: |
           if grep -q "00000000-0000-0000-0000-000000000000" manifest.yml; then
             forge register --non-interactive -y -s a0dec535-8567-4cd3-aa90-454d4f794aca ShipCheck
@@ -60,15 +54,12 @@ jobs:
           fi
 
       - name: Show app ID
-        working-directory: app
         run: grep "ari:cloud:ecosystem::app" manifest.yml
 
       - name: Lint fix
-        working-directory: app
         run: forge lint --fix --non-interactive || true
 
       - name: Lint
-        working-directory: app
         run: forge lint --non-interactive
 
       # MAJOR_VERSION_RULE (fix round 4): adding a scope (storage:app)
@@ -79,13 +70,10 @@ jobs:
       # is intentional (G1) and the admin re-consents at install time
       # (the install steps below use --confirm-scopes).
       - name: Deploy to production
-        working-directory: app
         run: forge deploy -e production --non-interactive --approve MAJOR_VERSION_RULE
 
       - name: Install app on dev site (Jira)
-        working-directory: app
         run: forge install --site aldyfitry67.atlassian.net --product jira -e production --non-interactive --confirm-scopes || forge install --upgrade --site aldyfitry67.atlassian.net --product jira -e production --non-interactive --confirm-scopes
 
       - name: Install app on dev site (Confluence)
-        working-directory: app
         run: forge install --site aldyfitry67.atlassian.net --product confluence -e production --non-interactive --confirm-scopes || forge install --upgrade --site aldyfitry67.atlassian.net --product confluence -e production --non-interactive --confirm-scopes

@@ -48,7 +48,7 @@ import { unwrapEntityProperty } from './props.js';
 import { recordRisk } from './riskcache.js';
 import { flushPendingAudit } from './audit.js';
 import { kvs } from '@forge/kvs';
-import { groupEpicsByVersion } from './versions.js';
+import { groupEpicsByVersion, scopeChildren } from './versions.js';
 import { GATE_PROPERTY_KEY, getGateMode } from './gatemode.js';
 import { blockerLinkIssue } from './links.js';
 
@@ -154,6 +154,76 @@ export async function jiraPut(path, body, reqs = null) {
   } catch (e) {
     return attemptApp(e?.message || e);
   }
+}
+
+// Identity-aware Jira POST (fix round 29): the same asUser-first /
+// 401-or-throw-fallback-to-asApp rule as jiraPut, and the same return
+// shape { ok, status, identity, error? } — plus the parsed `json` when
+// the call succeeded, because a POST usually creates something the
+// caller needs the id of (here: a Jira version). The authorization gate
+// lives in the caller (the cut resolver / action verified
+// ADMINISTER_PROJECTS for the viewing user before calling); the write
+// identity is transport, not authorization.
+export async function jiraPost(path, body, reqs = null) {
+  const asUserReq = reqs?.asUser || ((p, opts) => api.asUser().requestJira(p, opts));
+  const asAppReq = reqs?.asApp || ((p, opts) => api.asApp().requestJira(p, opts));
+  const opts = {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  };
+  const attemptApp = async (userError) => {
+    log('jiraPost-fallback-app', { path, userError: String(userError || '').slice(0, 120) });
+    try {
+      const res = await asAppReq(assumeTrustedRoute(path), opts);
+      if (!res.ok) return { ok: false, status: res.status, identity: 'app' };
+      return { ok: true, status: res.status, identity: 'app', json: await res.json().catch(() => null) };
+    } catch (e2) {
+      return { ok: false, status: 0, identity: 'app', error: String(e2?.message || e2) };
+    }
+  };
+  try {
+    const res = await asUserReq(assumeTrustedRoute(path), opts);
+    if (res.ok) return { ok: true, status: res.status, identity: 'user', json: await res.json().catch(() => null) };
+    if (res.status === 401) return attemptApp('asUser HTTP 401');
+    return { ok: false, status: res.status, identity: 'user' };
+  } catch (e) {
+    return attemptApp(e?.message || e);
+  }
+}
+
+// Jira versions (fix round 29 — the What-If cut). All three are thin
+// wrappers over jiraGet / jiraPost / jiraPut with the same identity
+// rules; the cut orchestration lives in src/cut.js.
+export async function listProjectVersions(projectKey, rc = newReadContext()) {
+  const key = String(projectKey || '').trim().toUpperCase();
+  if (!key) return { ok: false, error: 'Which project? Give me a key such as SBOX.' };
+  const r = await jiraGet(`/rest/api/3/project/${encodeURIComponent(key)}/versions`, rc);
+  if (!r.ok) return { ok: false, error: `Could not list versions in ${key} (${r.status}).` };
+  const list = (Array.isArray(r.json) ? r.json : []).map((v) => ({ id: String(v?.id || ''), name: String(v?.name || ''), released: v?.released === true, archived: v?.archived === true })).filter((v) => v.id && v.name);
+  return { ok: true, versions: list };
+}
+
+export async function createProjectVersion(projectKey, name, reqs = null) {
+  const key = String(projectKey || '').trim().toUpperCase();
+  const clean = String(name || '').trim();
+  if (!key || !clean) return { ok: false, error: 'A project key and a version name are required.' };
+  // POST /rest/api/3/version takes the numeric projectId, not the key —
+  // resolve it first from GET /rest/api/3/project/{key}.
+  const proj = await jiraGet(`/rest/api/3/project/${encodeURIComponent(key)}`, newReadContext());
+  if (!proj.ok || proj.json?.id == null) return { ok: false, error: `Could not resolve project ${key} to an id (${proj.status}).` };
+  const r = await jiraPost(`/rest/api/3/version`, { name: clean, projectId: Number(proj.json.id), released: false, archived: false }, reqs);
+  if (!r.ok) return { ok: false, status: r.status, identity: r.identity, error: `Could not create version "${clean}" in ${key} (${r.status}).` };
+  return { ok: true, version: { id: String(r.json?.id || ''), name: clean }, identity: r.identity };
+}
+
+export async function setIssueFixVersions(issueKey, versionIds, reqs = null) {
+  const key = String(issueKey || '').trim().toUpperCase();
+  const ids = (Array.isArray(versionIds) ? versionIds : []).map((v) => String(v || '').trim()).filter(Boolean);
+  if (!key) return { ok: false, error: 'Which work item? Give me a key such as SBOX-11.' };
+  const r = await jiraPut(`/rest/api/3/issue/${encodeURIComponent(key)}`, { fields: { fixVersions: ids.map((id) => ({ id })) } }, reqs);
+  if (!r.ok) return { ok: false, status: r.status, identity: r.identity, error: `Could not set fixVersions on ${key} (${r.status}).` };
+  return { ok: true, identity: r.identity };
 }
 
 // App-only Jira GET, for the user-less paths (drift trigger, ship gate):
@@ -367,7 +437,7 @@ export async function jqlCount(jql, rc = newReadContext(), searchFn = jqlSearch)
   return { ok: true, count, capped: true };
 }
 
-const ISSUE_FIELDS = 'summary,status,assignee,reporter,duedate,updated,issuetype,labels,components,priority,issuelinks';
+const ISSUE_FIELDS = 'summary,status,assignee,reporter,duedate,updated,issuetype,labels,components,priority,issuelinks,fixVersions';
 
 function toChild(i, siteUrl) {
   const f = i.fields || {};
@@ -381,6 +451,10 @@ function toChild(i, siteUrl) {
     components: Array.isArray(f.components) ? f.components.map((c) => c?.name || c).filter(Boolean) : [],
     updated: f.updated || null,
     url: issueUrl(siteUrl, i.key),
+    // fixVersions (fix round 29): the release-scope rule in
+    // src/versions.js reads these — a child moved to another version
+    // is out of scope for this epic and reported as deferred.
+    versions: Array.isArray(f.fixVersions) ? f.fixVersions.map((v) => v?.name).filter(Boolean) : [],
   };
 }
 
@@ -703,12 +777,24 @@ export async function collectReadiness(issueKey, context = {}) {
     readReviewerEnabled(projectKey, kvs, { fetchProperty: (pk) => fetchReviewerProperty(pk, rc) }),
   ]);
 
-  const [children, prResult, pages, incidents] = await Promise.all([
+  const [allChildren, prResult, pages, incidents] = await Promise.all([
     fetchChildren(key, notes, rc, siteUrl),
     fetchPullRequests(issueJson.id, key, notes, rc),
     fetchLinkedPages(issueJson, notes, rc),
     fetchOpenIncidents(projectKey, notes, rc, siteUrl),
   ]);
+  // Fix round 29 — release scope (src/versions.js): a child whose
+  // fixVersions name a release the epic does not ship in is OUT of
+  // scope for this epic. Only in-scope children feed the score, the
+  // assignee list and the What-If preview; deferred children are
+  // reported in the input + notes, never hidden. On data that has no
+  // versions at all (every demo epic today) this changes nothing.
+  const epicVersions = (Array.isArray(f.fixVersions) ? f.fixVersions : []).map((v) => v?.name).filter(Boolean);
+  const { inScope: children, deferred: deferredChildren } = scopeChildren(epicVersions, allChildren);
+  if (deferredChildren.length > 0) {
+    const names = deferredChildren.map((c) => `${c.key} (→ ${(c.versions || []).join(', ') || 'another version'})`).join(', ');
+    notes.push(`${deferredChildren.length} child issue(s) cut to another version — out of scope for this release: ${names}.`);
+  }
   const pullRequests = prResult.list;
   const blockers = await fetchBlockers(issueJson, notes, siteUrl);
 
@@ -793,6 +879,11 @@ export async function collectReadiness(issueKey, context = {}) {
       components: Array.isArray(f.components) ? f.components.map((c) => c?.name || c).filter(Boolean) : [],
     },
     children,
+    // Fix round 29: children cut to another version (out of scope for
+    // this epic under the release-scope rule) — reported, never hidden.
+    // The engine scores only `children` above; this list is display +
+    // audit context for the cut.
+    deferredChildren,
     blockers,
     pullRequests,
     // True when no PR state could be read at all: 0 open PRs then means

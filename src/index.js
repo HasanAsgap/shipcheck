@@ -10,7 +10,7 @@
 //   getSetupStatus — admin setup status card: validator, KVS, PAT, MCP, seeder (round 19)
 //   getGovTimeline — governance timeline for the issue panel: standing mode + override reason + gate event history (round 20)
 // Rovo agent actions live in src/actions.js (NOT here) — see its header for
-// why. The same five actions are exposed as MCP tools via rovo:mcp.
+// why. The same seven actions are exposed as MCP tools via rovo:mcp.
 //
 // ADMIN GATES (fix round 8 — the round-7 judge was right that these
 // resolvers saved without any check): changing the scoring config needs a
@@ -46,6 +46,7 @@ import { getApprovalRequest, resolveApprovalRequest } from './approvalRequest.js
 import { checkSetupStatus } from './setup.js';
 import { getGovEvents, synthesizeRequestEvents } from './govlog.js';
 import { isDone } from './scoring.js';
+import { executeCut } from './cut.js';
 
 // Does the VIEWING user hold `permission` (optionally scoped to a
 // project)? Checked as the user — never as the app. Any failure (no user
@@ -110,6 +111,38 @@ export const handler = makeResolver({
   getProjectReadiness: async ({ payload }) => {
     const r = await collectProjectReadiness(payload?.projectKey, payload?.context || {});
     return r;
+  },
+  // What-If cut (fix round 29): the panel's guarded two-step cut.
+  // The preview is a dry run — a read, open to everyone. EXECUTING the
+  // cut moves Jira issues, so it needs a PROJECT admin
+  // (ADMINISTER_PROJECTS), checked as the viewing user — the same gate
+  // as saveProjectConfig. The core lives in src/cut.js (shared with
+  // the MCP action in src/actions.js); the panel never touches Jira
+  // writes directly.
+  previewCutChildren: async ({ payload }) => {
+    return executeCut({
+      issueKey: payload?.issueKey,
+      childKeys: payload?.childKeys,
+      targetVersion: payload?.targetVersion,
+      restore: payload?.restore === true,
+      dryRun: true,
+    });
+  },
+  cutChildrenToVersion: async ({ payload }) => {
+    const issueKey = String(payload?.issueKey || '').trim().toUpperCase();
+    if (!issueKey) return { ok: false, error: 'Which work item? Give me a key such as SBOX-1.' };
+    const projectKey = issueKey.split('-')[0];
+    if (!(await hasPermission('ADMINISTER_PROJECTS', projectKey))) {
+      return { ok: false, error: `Only a project admin can cut children to a version in ${projectKey}.` };
+    }
+    return executeCut({
+      issueKey,
+      childKeys: payload?.childKeys,
+      targetVersion: payload?.targetVersion,
+      restore: payload?.restore === true,
+      dryRun: payload?.dryRun !== false,
+      confirm: payload?.confirm === true,
+    });
   },
   getScoreHistory: async ({ payload }) => {
     const issueKey = String(payload?.issueKey || '').trim().toUpperCase();

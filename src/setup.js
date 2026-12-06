@@ -28,13 +28,15 @@ import { getReleaseReadinessAction } from './actions.js';
 
 export const SEED_WORKFLOW_URL = 'https://github.com/HasanAsgap/shipcheck/actions/workflows/seed-demo.yml';
 export const SEED_COMMAND = 'npm run seed';
-// Six tools are declared under rovo:mcp in manifest.yml: get-readiness,
+// Seven tools are declared under rovo:mcp in manifest.yml: get-readiness,
 // list-blockers, list-missing-context, simulate-what-if,
-// get-release-readiness, request-reviewer-approval. This was 5 until
-// round 22 shipped the sixth (request-reviewer-approval); the Setup card
-// printed the stale 5 until round 28 caught it. If a seventh tool ships,
-// update this constant AND the pin in setup.test.js together.
-export const MCP_TOOL_COUNT = 6;
+// get-release-readiness, request-reviewer-approval,
+// cut-open-children-to-version. This was 5 until round 22 shipped the
+// sixth (request-reviewer-approval), and 6 until round 29 shipped the
+// seventh (cut-open-children-to-version); the Setup card printed the
+// stale 5 until round 28 caught it. If an eighth tool ships, update
+// this constant AND the pin in setup.test.js together.
+export const MCP_TOOL_COUNT = 7;
 
 export const setupProbeKey = (projectKey) =>
   `setup-probe:${String(projectKey || '').trim().toUpperCase()}`;

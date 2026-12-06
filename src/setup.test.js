@@ -62,12 +62,13 @@ test('checkSetupStatus: a healthy demo site reports all checks green', async () 
   assert.equal(r.githubPat.configured, false);
   assert.equal(r.mcp.ok, true);
   assert.equal(r.mcp.tools, MCP_TOOL_COUNT);
-  // Pin the real number: six tools are declared under rovo:mcp in
-  // manifest.yml (round 22 added request-reviewer-approval). The old
-  // value 5 survived from round 19 until round 28 caught the stale
-  // Setup card text; if a seventh tool ships, update the constant in
-  // setup.js AND this line together.
-  assert.equal(MCP_TOOL_COUNT, 6);
+  // Pin the real number: seven tools are declared under rovo:mcp in
+  // manifest.yml (round 22 added request-reviewer-approval, round 29
+  // added cut-open-children-to-version). The old value 5 survived from
+  // round 19 until round 28 caught the stale Setup card text; if an
+  // eighth tool ships, update the constant in setup.js AND this line
+  // together.
+  assert.equal(MCP_TOOL_COUNT, 7);
   assert.equal(r.mcp.epics, 1);
   assert.equal(r.checks.length, 6);
   assert.ok(r.checks.every((c) => c.ok));

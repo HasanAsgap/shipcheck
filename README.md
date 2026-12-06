@@ -107,9 +107,10 @@ Forge resolver (src/index.js + src/actions.js)
 src/scoring.js — computeReadiness(input) → { score, band, gates, findings, breakdown }
 
 Rovo agent "ShipCheck" (rovo:agent) and MCP (rovo:mcp)
-expose the same six tools: get-readiness, list-blockers,
+expose the same seven tools: get-readiness, list-blockers,
 list-missing-context, simulate-what-if, get-release-readiness,
-request-reviewer-approval — the last one writes: it asks a second
+request-reviewer-approval, cut-open-children-to-version — the last
+two write: request-reviewer-approval asks a second
 person to review the release and posts the request as a comment on
 the epic; it never approves anything by itself.
 ```
@@ -127,7 +128,7 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 | `src/index.js` | Forge resolvers (Custom UI: getReadiness, getProjectReadiness, getScoreHistory) |
 | `src/actions.js` | 6 Rovo/MCP action handlers — 5 reads + 1 guarded write (`requestReviewerApprovalAction`; no `@forge/resolver` default import; `makeResolver`) |
 | `src/history.js` + `src/history.test.js` | KVS score snapshots (dedup, last 20) + 7 tests |
-| `skills/shipcheck-readiness/SKILL.md` | `rovo:skill` module for coding agents (6 tools, gates, grounding rules) |
+| `skills/shipcheck-readiness/SKILL.md` | `rovo:skill` module for coding agents (7 tools, gates, grounding rules) |
 | `src/jira.js` | Jira/Confluence data layer (asUser-first reads, parallel dashboard, 60 s cache) |
 | `src/validator.js` + `src/riskcache.js` + `src/validator.test.js` + `src/riskcache.test.js` | Ship-gate workflowValidator + add-only risk cache + 20 tests |
 | `src/twg.js` | Teamwork Graph client (curated queries, paging, retry) |
@@ -139,8 +140,8 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 | `prompts/prompt.md` | Rovo agent prompt |
 | `scripts/validate-manifest.mjs` | Local structural check (stand-in for `forge lint`, which needs login) |
 | `docs/DEMO-SEED.md` | How to build the 2-epic demo project in minutes |
-| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut addenda; current video v6 (~3:28, limit <5 min) — outline in README.md "Video v6 outline" |
-| `docs/DEVPOST-DRAFT.md` | Submission text: title, description, testing instructions |
+| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut addenda; current video v9 (~3:09, limit <5 min) — outline in README.md "Video v9 outline" |
+| `docs/DEVPOST-FINAL.md` | Submission text: title, description, testing instructions |
 | `scripts/seed-demo.mjs` | Seeds the SHIP demo project via Jira/Confluence REST (`npm run seed`, `--dry-run` to preview) |
 
 ## Run the checks (no login needed)
@@ -265,7 +266,7 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
    docs/SUBMIT-CHECKLIST.md.
    Deadline: **22 Dec 2026 12:00 PT = 23 Dec 03:00 WIB**.
 
-## Video v6 outline (~3:28, for the <5 min demo)
+## Video v9 outline (~3:09, for the <5 min demo)
 
 - 0:00–0:14 — The problem: "Every release, the same meeting: is this epic actually ready?" Show a Jira epic with 12 children, no clear answer — with the demo mode disclosed out loud.
 - 0:14–1:13 — **Live MCP clip, ~59 s, recorded terminal session** (pty capture 4 Dec 2026, 41.73 s of real calls, exit 0; frames are screen-buffer snapshots, not renders): MCP client calls the FIVE tools on live SHIP-1 — connect + get-readiness 49 Not ready + gate SHIP-5 + `identity: user`, list-blockers full contract (key, summary, status, priority, real SHIP-5 link), list-missing-context (3 items: due date, children, test evidence), simulate-what-if 49 → 64 (+15, gate cleared, REAL call), get-release-readiness roll-up Unreleased worstScore 49, Bitbucket live PR #20 MERGED / PR #1 DECLINED — closing with real browser screenshots: the live panel on SHIP-1 (gauge 49/100, NO-GO banner) → the what-if result (49 → 64, "Hard gate clears"). Values verbatim from the verified live output (4 Dec 2026). Raw session evidence in the v6 build report (`hidden_files/VIDEO-RECUT-V6-20261204.md`).
@@ -276,7 +277,7 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 - 2:28–2:43 — Rovo chat: "Is SHIP-1 ready to ship?" — agent answers from the same score, five actions.
 - 2:43–3:13 — How it works: reads run as you (permission-filtered), settings changes need a project admin, the ship-gate validator can stop the move to Done (warn/note/block, always fails open); Teamwork Graph for people/workload context, Jira REST for issues/PRs/pages, score falls back to Jira-only without TWG. The same five checks are also exposed over MCP.
 - 3:13–3:29 — End card: install link + "Apps for Software Teams, Best app with Atlassian MCP".
-  (v6 was cut at the live baseline 49, what-if 49 → 64, 4 Dec 2026; file + sha256 in docs/DEVPOST-FINAL.md Field 10. v6 is Public at https://youtu.be/td1A1yY7U_E. v5 stays Public at https://youtu.be/LVPi6N74Zko.)
+  (v6 was cut at the live baseline 49, what-if 49 → 64, 4 Dec 2026; file + sha256 in docs/DEVPOST-FINAL.md Field 10. v6 is Public at https://youtu.be/td1A1yY7U_E. v5 stays Public at https://youtu.be/LVPi6N74Zko. v9 is the current video — same live MCP clip + gate scenes with new narration, Public at https://youtu.be/Far7POpOAdc, 3:09.)
 
 ## Live MCP response examples (verified 4 Dec 2026 — post-deploy run, source "twg+jira", identity "user")
 
@@ -446,11 +447,11 @@ when the read fails (`counts.prsUnknown`).
 
 | Criterion (20% each) | Where ShipCheck answers it |
 |---|---|
-| Technological Implementation | Pure, unit-tested scoring engine (`src/scoring.js`, 330 unit tests across the suite incl. KVS history + PR-read guardrail + per-project config + dependency graph + remote-link PR parsing + GitHub-API + Bitbucket-API PR read + ship-gate validator + Reviewer mode + auto audit comment + verdict-first async audit + audit-comment dedupe + add-only risk cache + write-back approval request + live SHIP-1 baseline: 49 / what-if 49 → 64 / PR deductions) with hard gates + what-if simulation (MCP tool + interactive panel preview, both using the project's configured weights); Forge Custom UI + Rovo agent + `rovo:mcp` (6 tools) + `rovo:skill` module + `jira:workflowValidator` ship gate (warn by default, note/block mode on request, fail-open); KVS score history with TrendPanel (needs the `storage:app` scope — admin re-consent once after deploy); drift trigger `avi:jira:updated:issue` + `avi:jira:commented:issue` + `avi:jira:assigned:issue` + `avi:jira:created/deleted:issuelink` re-scores on every issue change, comment, assignment or link change; Teamwork Graph curated reads with a Jira-only fallback that never throws; PRs are read live from the GitHub API (optional read-only PAT on the dashboard, 5,000/hour) because dev-status rejects Forge tokens — unreadable PRs fall back to remote-link parsing (review state unverified, never deducted); reads run as the viewer (`asUser` first) and report `identity: "user"`, settings changes need a project admin, PAT changes need a site admin |
+| Technological Implementation | Pure, unit-tested scoring engine (`src/scoring.js`, 330 unit tests across the suite incl. KVS history + PR-read guardrail + per-project config + dependency graph + remote-link PR parsing + GitHub-API + Bitbucket-API PR read + ship-gate validator + Reviewer mode + auto audit comment + verdict-first async audit + audit-comment dedupe + add-only risk cache + write-back approval request + live SHIP-1 baseline: 49 / what-if 49 → 64 / PR deductions) with hard gates + what-if simulation (MCP tool + interactive panel preview, both using the project's configured weights); Forge Custom UI + Rovo agent + `rovo:mcp` (7 tools) + `rovo:skill` module + `jira:workflowValidator` ship gate (warn by default, note/block mode on request, fail-open); KVS score history with TrendPanel (needs the `storage:app` scope — admin re-consent once after deploy); drift trigger `avi:jira:updated:issue` + `avi:jira:commented:issue` + `avi:jira:assigned:issue` + `avi:jira:created/deleted:issuelink` re-scores on every issue change, comment, assignment or link change; Teamwork Graph curated reads with a Jira-only fallback that never throws; PRs are read live from the GitHub API (optional read-only PAT on the dashboard, 5,000/hour) because dev-status rejects Forge tokens — unreadable PRs fall back to remote-link parsing (review state unverified, never deducted); reads run as the viewer (`asUser` first) and report `identity: "user"`, settings changes need a project admin, PAT changes need a site admin |
 | Design | One question per surface: issue panel answers "ship or not" in seconds (gauge + NO-GO gate banner + checklist with a next action per finding); dependency-graph SVG (epic ↔ blockers ↔ children, clickable nodes); project dashboard ranks epics lowest-first + per-project scoring settings; every finding names its evidence and a next action; interactive what-if preview and score trend in the panel |
 | Potential Impact | Every release go/no-go meeting runs on this question; the score replaces gut feel with auditable evidence, and the what-if shows exactly which fix moves the number |
 | Innovation / Idea | Gates, not vibes — the score is evidence, the gate is the decision; the same deterministic engine is the panel, the Rovo agent, and the MCP server, so an external agent asks the same question and gets the same answer; per-project PolicyConfig (weights + bands in KVS, tuned on the dashboard) instead of hardcoded weights; a drift trigger keeps the trend alive without anyone opening the panel |
-| Presentation | Demo video v6 (~3:28, <5 min) opening with the problem, then a ~59 s recorded live MCP clip (real pty capture 4 Dec 2026, 41.73 s, exit 0: SHIP-1 49 Not ready, list-blockers full contract, what-if 49 → 64, fixVersion roll-up Unreleased 49, Bitbucket PR #20 MERGED / #1 DECLINED — closing on real browser screenshots) + live gate scenes (Block refusal with the exact error + note mode with no dialog), fixture demos moved after the live proof, how-it-works naming asUser reads + admin gates + the ship-gate validator, live demo project on the demo site (SHIP-1 49) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + `rovo:skill` module so a third-party agent can try the tools in 2 minutes, and this README mapping; the demo video v6 is Public on YouTube |
+| Presentation | Demo video v9 (~3:09, <5 min) opening with the problem, then a ~59 s recorded live MCP clip (real pty capture 4 Dec 2026, 41.73 s, exit 0: SHIP-1 49 Not ready, list-blockers full contract, what-if 49 → 64, fixVersion roll-up Unreleased 49, Bitbucket PR #20 MERGED / #1 DECLINED — closing on real browser screenshots) + live gate scenes (Block refusal with the exact error + note mode with no dialog), fixture demos moved after the live proof, how-it-works naming asUser reads + admin gates + the ship-gate validator, live demo project on the demo site (SHIP-1 49) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + `rovo:skill` module so a third-party agent can try the tools in 2 minutes, and this README mapping; the demo video v9 is Public on YouTube (https://youtu.be/Far7POpOAdc) |
 
 ## Shipped (features, not roadmap)
 
@@ -470,8 +471,8 @@ were moved here when they shipped:
    weights/bands, so it matches the server score.
 3. **Rovo skill module** — ✅ SHIPPED 3 Dec 2026: `rovo:skill`
    module in `manifest.yml` + `skills/shipcheck-readiness/SKILL.md` for
-   coding agents (6 tools, gates, grounding rules).
-4. **Rovo MCP tool** — ✅ SHIPPED 3 Dec 2026: the same six
+   coding agents (7 tools, gates, grounding rules).
+4. **Rovo MCP tool** — ✅ SHIPPED 3 Dec 2026: the same seven
    tools exposed over MCP (`rovo:mcp`, key `shipcheck-mcp`), verified live
    6/6 on SHIP-1 (round 22; 5/5 through round 21, 4/4 in the v5 era — live baseline 49, what-if 49 → 64; the pre-link run
    at score 39 is in `docs/evidence/` for history — see "Live MCP

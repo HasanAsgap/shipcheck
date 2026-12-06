@@ -41,20 +41,20 @@ One submission can win at most one Grand Prize + one Bonus Prize
 (official rules §8). The TWG bonus is NOT claimed — the Teamwork Graph
 integration stays in the app and is described in the architecture, but the
 bonus slot is used for MCP, where ShipCheck exposes 100% of its scoring
-engine (6 tools — five reads + one guarded write) and the competitor pool is narrower.
+engine (7 tools — five reads + two guarded writes) and the competitor pool is narrower.
 
 ## Field 5 — Description
 
 ```
 What makes ShipCheck different from another readiness score: every number below comes from LIVE Jira data, not a demo. The MCP server answers get-readiness on the real epic SHIP-1 with score 49 (Not ready) and a hard gate naming the real blocker SHIP-5; the what-if simulator says resolving SHIP-5 lifts it to 64 (+15, At risk); in the Jira panel the blocker key SHIP-5 is a link that actually opens the blocker (verified live, 3 of 3 clicks); the score history shows the trend 39 → 49, improving, after a Confluence decision page was linked. No other ShipCheck-named entry shows its engine working on real data like this.
 
-What no other ShipCheck-named entry does is enforce the decision. At least four other entries share the ShipCheck name outright (Devpost: shipcheck-release-readiness-for-jira-teams, ship-check-m7lfup, ship-check-dmholr; GitHub: slowwwkiss/shipcheck) and half a dozen more crowd the same idea — all of them score or advise, none of them blocks a release. ShipCheck is a gate, not a dashboard: an open critical blocker forces NO-GO whatever the score (fail-closed); a second-person approval expires the moment a new critical blocker appears or the score drops; the what-if simulator runs on the same engine as the verdict; every decision is written as a deduped audit comment to the real Jira comment thread; and the MCP server writes back — request-reviewer-approval asks a second person to review the release (it never approves anything by itself). No other ShipCheck-named entry enforces the decision.
+What no other ShipCheck-named entry does is enforce the decision. At least four other entries share the ShipCheck name outright (Devpost: shipcheck-release-readiness-for-jira-teams, ship-check-m7lfup, ship-check-dmholr; GitHub: slowwwkiss/shipcheck) and half a dozen more crowd the same idea — all of them score or advise, none of them blocks a release. ShipCheck is a gate, not a dashboard: an open critical blocker forces NO-GO whatever the score (fail-closed); a second-person approval expires the moment a new critical blocker appears or the score drops; the what-if simulator runs on the same engine as the verdict; every decision is written as a deduped audit comment to the real Jira comment thread; and the MCP server writes back — request-reviewer-approval asks a second person to review the release (it never approves anything by itself), and cut-open-children-to-version moves an epic's open children to the next fixVersion and re-scores live (SBOX-1 89 → 95, dry-run preview first, confirm to execute). No other ShipCheck-named entry enforces the decision.
 
 Release go/no-go meetings run on gut feel because the context is scattered: blockers live in Jira, approvals in Bitbucket, decisions in Confluence, and who is overloaded lives in nobody's head. ShipCheck puts one release-confidence score (0–100) on every Jira epic, story and task, with a checklist of exactly what is still missing — open blockers, unapproved or failing pull requests, stale or missing Confluence decision pages, no test evidence, overloaded assignees, due-date risk.
 
 Hard gates guard the verdict: one open critical blocker forces NO-GO whatever the score, and any open blocker caps the band at At risk — the score is evidence, the gate is the decision. A what-if simulator answers "what would the score be if we fixed X" with the same engine (live, SHIP-1: 49 → 64 if the Highest blocker SHIP-5 is resolved).
 
-Release decisions shouldn't rely on LLM guesswork — and they shouldn't cost per call either. The score is a transparent, unit-tested formula (start at 100, deduct per risk, every deduction capped), computed from Jira, Confluence, and Atlassian's Teamwork Graph — pull requests are read live from the GitHub and Bitbucket APIs, with a graceful fallback to the Jira REST API so the panel still renders when Teamwork Graph is unavailable. It costs $0 in LLM calls: no model is invoked anywhere in the scoring path, so the score never changes between checks and judging never burns a developer's AI budget. Every read runs as the person asking (asUser first), so the score never leaks work the viewer is not allowed to see; settings changes need a project admin. A project dashboard ranks every epic by score. A Rovo agent answers "is this epic ready to ship?" in chat, and the same six tools are exposed over MCP (rovo:mcp) so external agents and IDEs can ask the same question: get-readiness, list-blockers, list-missing-context, simulate-what-if, get-release-readiness, request-reviewer-approval — the sixth tool writes: it asks a second person to review the release and posts the request as a comment on the epic, but it never approves anything by itself. A workflow validator can stop the move to Done while a critical blocker is open (warn by default, note/block on request, always fails open).
+Release decisions shouldn't rely on LLM guesswork — and they shouldn't cost per call either. The score is a transparent, unit-tested formula (start at 100, deduct per risk, every deduction capped), computed from Jira, Confluence, and Atlassian's Teamwork Graph — pull requests are read live from the GitHub and Bitbucket APIs, with a graceful fallback to the Jira REST API so the panel still renders when Teamwork Graph is unavailable. It costs $0 in LLM calls: no model is invoked anywhere in the scoring path, so the score never changes between checks and judging never burns a developer's AI budget. Every read runs as the person asking (asUser first), so the score never leaks work the viewer is not allowed to see; settings changes need a project admin. A project dashboard ranks every epic by score. A Rovo agent answers "is this epic ready to ship?" in chat, and the same seven tools are exposed over MCP (rovo:mcp) so external agents and IDEs can ask the same question: get-readiness, list-blockers, list-missing-context, simulate-what-if, get-release-readiness, request-reviewer-approval, cut-open-children-to-version — the last two write: request-reviewer-approval asks a second person to review the release and posts the request as a comment on the epic, but it never approves anything by itself; cut-open-children-to-version moves an epic's open children to a fixVersion and re-scores live (dry run first, confirm to execute). A workflow validator can stop the move to Done while a critical blocker is open (warn by default, note/block on request, always fails open).
 
 Multi-user, proven live 5 Dec 2026 on the same v7.9.0 build: a team "ShipCheck Demo" (Hasan Asgap + two test accounts) and a disposable epic SBOX-39 scoring 65 (At risk) — MCP get-readiness returns people[] = 3, all with teamNames ["ShipCheck Demo"], source "twg+jira"; the panel "Who to ask" shows a real second reviewer from each test user's view ("No one else to ask" never appears); request-reviewer-approval to Test User 1 returns status "requested", commentId 10038, selfRequest false, mirror ok — and the GovTimeline + panel show "Approval requested from Test User 1 at score 65" (11.30.54). Cleanup done, baselines intact (SHIP-1 49, SBOX-1 89, SBOX-12 37). Honest limit: the two other members are test accounts (aldyfitry67+test1/2@gmail.com) created only for this demo, not real colleagues; Teamwork Graph multi-user reads do not work on the clean-test site (org permission), so this proof is demo-site only. Evidence: docs/evidence/mcp-live-output-SBOX-39-9d.json + docs/evidence/mcp-request-live-9d.json.
 
@@ -65,18 +65,18 @@ How it scores against the judging rubric — one line of evidence per criterion:
 - Design (20%): one question per surface — gauge + NO-GO banner + checklist with a next action per finding; dependency-graph SVG; dashboard ranked lowest-first; project scoring settings.
 - Potential Impact (20%): replaces gut feel in every release go/no-go meeting with auditable evidence; the what-if names exactly which fix moves the number (SHIP-1: 49 → 64 by resolving SHIP-5).
 - Innovation / Idea (20%): gates, not vibes — the score is evidence, the gate is the decision; per-project PolicyConfig instead of hardcoded weights; the same engine answers in Jira, in Rovo chat, and over MCP; $0 LLM cost.
-- Presentation (20%): video v8 ~3:39 (<5 min, Public https://youtu.be/DDan8bwMN2Q) opening with the problem,
-  then a ~59 s recorded live MCP clip on real data (FIVE tools — recorded 4 Dec, before the sixth tool shipped: SHIP-1 49,
+- Presentation (20%): video v9 3:09 (<5 min, Public https://youtu.be/Far7POpOAdc) opening with the problem,
+  then a recorded live MCP clip on real data (FIVE tools — recorded 4 Dec, before the sixth tool shipped: SHIP-1 49,
   what-if 49 → 64, fixVersion roll-up Unreleased 49, Bitbucket PR #20
-  MERGED / #1 DECLINED; the sixth tool, request-reviewer-approval, is proven live in docs/evidence/mcp-live-output-SHIP-1-round22.json) closing on real browser screenshots, then the
+  MERGED / #1 DECLINED; the sixth tool, request-reviewer-approval, is proven live in docs/evidence/mcp-live-output-SHIP-1-round22.json; the seventh tool, cut-open-children-to-version, is proven live in docs/evidence/mcp-cut-live-round33.json) closing on real browser screenshots, then the
   live validator scenes (Block refusal with the exact error + note mode
   with no dialog); fixtures moved after the live proof; live demo project
   + labelled fixtures; skill.md + rovo:skill so a third-party agent can
-  try the tools in 2 minutes.
+  try the tools in 2 minutes. Honest limits: 01:10–03:08 of v9 is a slideshow of static render cards (not live browser footage) and the SEV-1 beat replays the 4 Dec simulation — see Field 10; v10 replaces both with live footage.
 
 Live on the demo site, SHIP-1 scores 49 (Not ready) — real Jira data, verified 3 Dec 2026 via MCP and panel (see Field 8) and re-verified 5 Dec 2026 via MCP (post-deploy round-22 run, identity "user", source "twg+jira"). The live panel shows the critical-blocker gate naming SHIP-5 plus four findings (open blocker, due date passed, 2 of 3 children open, no test evidence). PR #1 is linked and MERGED (merged_at 2026-12-03T13:43:08Z), read live from the GitHub API — a merged PR is never deducted. The bundled demo data shows the other end of the scale — SHIP-12 scores 86 (Ready), SHIP-27 scores 34 (Not ready) — clearly labelled DEMO DATA in the video and computed by the same engine.
 
-Known limits, stated plainly: the Jira dev-status read for pull requests returns 401 for Forge tokens on every site — proven, not guessed: the Forge product-REST reference says only /rest/api/3 paths are supported, and dev-status is not one; the GitHub org was connected 4 Dec 2026 and the 401 persisted; the same endpoint with the site-owner token answers 200 (diagnose-pr run 47196265113). So ShipCheck no longer calls dev-status at all: it reads PRs live from the GitHub API (src/github.js) and the Bitbucket API (src/bitbucket.js) instead, using the remote link already on the issue — a PR it cannot read is shown with review state UNVERIFIED and never deducted, never invented as 0. The video v7 clip is a recording of a real terminal session (4 Dec 2026, 41.73 s, exit 0) showing the live baseline (49, what-if 49 → 64, fixVersion roll-up Unreleased 49, Bitbucket PR #20 MERGED / #1 DECLINED); most closing panel stills are real browser captures from 4 Dec 2026 — score, gate and findings identical to live now — except the dashboard-panel still, which is a local render of the real production bundle fed with live MCP data (not direct browser pixels; disclosed here, not passed off as a screenshot). ShipCheck is deliberately NOT listed on the Atlassian Marketplace: the installation link below installs this exact build, so judges test the code in this repo, not a frozen store listing.
+Known limits, stated plainly: the Jira dev-status read for pull requests returns 401 for Forge tokens on every site — proven, not guessed: the Forge product-REST reference says only /rest/api/3 paths are supported, and dev-status is not one; the GitHub org was connected 4 Dec 2026 and the 401 persisted; the same endpoint with the site-owner token answers 200 (diagnose-pr run 47196265113). So ShipCheck no longer calls dev-status at all: it reads PRs live from the GitHub API (src/github.js) and the Bitbucket API (src/bitbucket.js) instead, using the remote link already on the issue — a PR it cannot read is shown with review state UNVERIFIED and never deducted, never invented as 0. The video v9 MCP clip is a recording of a real terminal session (4 Dec 2026, 41.73 s, exit 0) showing the live baseline (49, what-if 49 → 64, fixVersion roll-up Unreleased 49, Bitbucket PR #20 MERGED / #1 DECLINED); most closing panel stills are real browser captures from 4 Dec 2026 — score, gate and findings identical to live now — except the dashboard-panel still, which is a local render of the real production bundle fed with live MCP data (not direct browser pixels; disclosed here, not passed off as a screenshot). ShipCheck is deliberately NOT listed on the Atlassian Marketplace: the installation link below installs this exact build, so judges test the code in this repo, not a frozen store listing.
 ```
 
 ## Field 6 — How it meets the technology requirement
@@ -150,6 +150,20 @@ PATH A — Jira panel (works on any Jira site, no paid plan needed):
    > ShipCheck) shows "Validator last ran …" once it has run, or "has
    never run on this project yet" while it is still unattached. Full
    steps + the two failure modes: docs/JUDGES.md §9.
+1d. CLEAN-SITE NOTE (a second install exists for judges who want a
+   fresh site, not the demo data): shipcheck-clean-test.atlassian.net
+   is a clean Jira + Confluence site with the app installed and the
+   demo project seeded (seed run 47626250834, 6 Dec 2026). It runs on a
+   Premium trial — Jira expires ~4 Jan 2027, Confluence ~5 Jan 2027 —
+   but the app needs no paid plan: after the trial it drops to Free
+   (1 user, Free allows 10) and keeps working. On a clean site the
+   panel, scoring, dashboard, what-if, cut and validator attach all
+   work after seeding. What does NOT work there: Teamwork Graph
+   multi-user reads (org permission — the multi-user proof in Field 5
+   is demo-site only), and the MCP token in the repo's evidence files
+   is bound to the demo site (a judge connecting MCP consents on their
+   own site). All live evidence in this submission was produced on the
+   demo site aldyfitry67.atlassian.net unless a step says otherwise.
 2. Open any epic — the ShipCheck panel shows the score and checklist.
    On the demo site the live SHIP project is already there: open SHIP-1
    ("Payment provider sandbox migration") — expect score 49, band
@@ -174,7 +188,7 @@ PATH B — MCP (for the Best app with Atlassian MCP bonus):
 
 0. Enable external MCP exposure for ShipCheck on the site (a site admin
    does this once per installation): Atlassian Administration → Apps →
-   Sites → [site] → Connected apps → ShipCheck → enable the six tools.
+   Sites → [site] → Connected apps → ShipCheck → enable the seven tools.
    External exposure is OFF by default — without this step an external
    client cannot connect (Rovo Studio can use the same tools without it).
 1. On a site with Rovo/MCP enabled, connect an MCP client (MCP Inspector,
@@ -199,6 +213,17 @@ PATH B — MCP (for the Best app with Atlassian MCP bonus):
 3. Call simulate-what-if with {"issueKey": "SHIP-1", "resolveBlockers":
    "SHIP-5"} — expect before 49 (Not ready) and after 64 (At risk),
    delta +15, with the critical-blocker gate cleared.
+3b. Call cut-open-children-to-version with {"issueKey": "SBOX-1"} —
+   expect a DRY-RUN preview (dryRun true, executed false): children
+   SBOX-11, SBOX-10, SBOX-9 → "1.0" (version will be created), before
+   89 Ready, after 95 Ready — nothing is written. The 89 → 95
+   prediction is the same engine as simulate-what-if resolveChildren
+   (evidence docs/evidence/mcp-whatif-sbox1-cut-round30.json). Only a
+   second call with dryRun false AND confirm true executes the cut; the
+   executed cut + restore (SBOX-1 89 → 95 → 89) is evidenced post-deploy
+   in docs/evidence/mcp-cut-live-round33.json — the demo baseline SBOX-1
+   89 is restored after the demo cut, so a judge re-reading SBOX-1 still
+   sees 89.
 4. Compare with the Jira panel: the MCP answers and the panel score are
    the same deterministic engine, so the numbers must match.
 ```
@@ -212,7 +237,7 @@ client — an IDE, Claude Desktop, Cursor, or an external agent — can ask
 the same questions the Jira panel answers, and gets the same deterministic
 score back, not an LLM guess.
 
-Tools (all GET, read-only, no writes):
+Tools (five reads + two guarded writes):
 - get-readiness { issueKey } — 0–100 score, band (Ready / At risk /
   Not ready), hard gates (a critical blocker forces NO-GO), top findings,
   source (Teamwork Graph + Jira, or Jira-only).
@@ -238,6 +263,20 @@ Tools (all GET, read-only, no writes):
   and lists the known names. Verified live 4 Dec 2026: SHIP rolls up to
   one group "Unreleased", worstScore 49, band Not ready, epics
   ["SHIP-1"].
+- request-reviewer-approval { issueKey, reviewerAccountId?, reason? } —
+  asks a second person to review the work item: records a pending
+  approval request and posts a comment naming the reviewer, the score
+  and the open critical blockers. It NEVER approves anything by itself —
+  the reviewer approves in the Jira panel. Reviewer Mode must be enabled
+  for the project first.
+- cut-open-children-to-version { issueKey, childKeys?, targetVersion?,
+  dryRun?, confirm?, restore? } — the What-If cut as a real write:
+  moves the epic's open children to a fixVersion and re-scores live
+  (SBOX-1 89 → 95 when its 3 open children are cut to "1.0"). Dry run
+  by default — the first call only returns the preview (children, target
+  version, score before/after) and writes nothing; a second call with
+  dryRun false AND confirm true executes. restore:true undoes a cut.
+  The cut is announced on the epic with a key-only audit comment.
 
 Example — get-readiness {"issueKey": "SHIP-1"} returns (exact output,
 verified LIVE 4 Dec 2026 via MCP client against the demo site
@@ -338,44 +377,32 @@ Development was AI-assisted (Muse). Kiro was not used to build ShipCheck.
 ## Field 10 — Video
 
 ```
-https://youtu.be/3HfhfdXQhaU
+https://youtu.be/Far7POpOAdc
 ```
 
-Status 5 Dec 2026: the link above is video v7, Public on YouTube
-(2:23, https://youtu.be/3HfhfdXQhaU). It is the submission video.
-Local file: shipcheck-demo-recut-v7.mp4, 2:23 (143.5 s), 1920x1080 30fps,
-5,699,351 bytes, sha256 887d064def2dd54219c0d8b8e417318a2de94945b4f089d5289c7b504000409c.
-v7 is a recut of v6: it opens with the problem + live SHIP-1 proof, then
-the ~59 s recorded live MCP clip (REAL terminal session, pty capture
-4 Dec 2026, 41.73 s, exit 0 — FIVE tools: get-readiness 49 Not ready +
-gate SHIP-5 + `identity: user`, list-blockers full contract,
-list-missing-context, simulate-what-if 49 → 64 (+15, gate cleared, REAL
-call), new get-release-readiness roll-up Unreleased worstScore 49,
-Bitbucket live PR #20 MERGED / PR #1 DECLINED), then the gate scenes:
-the live validator refusing the move to Done in Block mode (banner
-"Transition failed — ShipCheck: SHIP-13 still blocks this release",
-settings "Validator last ran … decision block") and the note mode letting
-the transition through with NO dialog (settings "… decision note") — the
-link shown is created from the EPIC side ("is blocked by"). Fixture
-segment (SHIP-12 86 / SHIP-27 34) moved after the live demo; end card
-carries the previous release's version and test count (stale — the live
-build is now v7.9.0, 330/330) and the v8 video below carries the current numbers
-and real Jira pixels is in preparation.
-Verified with ffprobe + 20 frames viewed, all non-blank. Honest note:
-the v7 terminal frames are snapshots from a real recorded terminal
-session (not JSON renders) — text + layout verbatim from the pty screen
-buffer; color added by the renderer. The gate stills are real browser
-captures from 4 Dec 2026 (Print → Save as PDF, converted to PNG) —
-banner, settings lines and Done status verbatim; in two frames the
-"SHIP-13" key is partly covered by Jira's own status dropdown (a quirk
-of the real capture, still readable, not edited). The note-mode scene
-shows NO dialog because there is none: the validator cannot ask for a
-reason mid-transition (the settings page says so verbatim). The
-dashboard-panel still (scene 17) is a LOCAL RENDER of the real
-production frontend bundle fed with live MCP data — pixel-verified
-non-blank, but NOT direct browser pixels; the outer Jira shell around
-it is reconstructed. v6 (3:28,
-https://youtu.be/td1A1yY7U_E) stays Public as the previous version.
+Status 6 Dec 2026: the link above is video v9, Public on YouTube
+(3:09, https://youtu.be/Far7POpOAdc). It is the submission video.
+Local file: shipcheck-demo-v9.mp4, 3:09 (188.7 s), 1280x720,
+6,641,614 bytes.
+v9 opens with the problem + live SHIP-1 proof, then the recorded live
+MCP clip (REAL terminal session — the round-29 verification script,
+not a real AI-agent host session; that host session is the v10 fix),
+then the gate scenes: the live validator refusing the move to Done in
+Block mode and the note mode letting the transition through. Honest
+limits (the round-14 judge watched v9 in full and named these):
+01:10–03:08 is a slideshow of static render cards ("Render from
+verified live JSON") — NOT live browser footage of the Project
+Dashboard, Settings, Rovo Chat or Reviewer Mode; the SEV-1 beat at
+02:25–02:38 replays the 4 Dec SBOX-26/SBOX-32 simulation, NOT the real
+6 Dec SHIP-1 block (that live refusal is evidenced in
+docs/evidence/validator-live-block-20261206.json instead); the
+Teamwork Graph card at 01:56 contains one untranslated Indonesian line.
+Video v10 (in preparation) replaces the static cards with live browser
+footage, the re-recorded 6 Dec validator refusal, the MCP Inspector
+session and the executed What-If cut, and removes the Indonesian text.
+v8 (3:39, https://youtu.be/DDan8bwMN2Q — title says "v7.3.0" because
+it is a recut of v7.3.0 footage) stays Public as the previous version;
+v7 (2:23, https://youtu.be/3HfhfdXQhaU) stays Public before it.
 
 ## Field 11 — Links
 
