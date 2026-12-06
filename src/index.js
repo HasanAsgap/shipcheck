@@ -10,7 +10,7 @@
 //   getSetupStatus — admin setup status card: validator, KVS, PAT, MCP, seeder (round 19)
 //   getGovTimeline — governance timeline for the issue panel: standing mode + override reason + gate event history (round 20)
 // Rovo agent actions live in src/actions.js (NOT here) — see its header for
-// why. The same seven actions are exposed as MCP tools via rovo:mcp.
+// why. The same eight actions are exposed as MCP tools via rovo:mcp.
 //
 // ADMIN GATES (fix round 8 — the round-7 judge was right that these
 // resolvers saved without any check): changing the scoring config needs a
@@ -47,6 +47,7 @@ import { checkSetupStatus } from './setup.js';
 import { getGovEvents, synthesizeRequestEvents } from './govlog.js';
 import { isDone } from './scoring.js';
 import { executeCut } from './cut.js';
+import { executeRefinementSubtask } from './subtask.js';
 
 // Does the VIEWING user hold `permission` (optionally scoped to a
 // project)? Checked as the user — never as the app. Any failure (no user
@@ -140,6 +141,35 @@ export const handler = makeResolver({
       childKeys: payload?.childKeys,
       targetVersion: payload?.targetVersion,
       restore: payload?.restore === true,
+      dryRun: payload?.dryRun !== false,
+      confirm: payload?.confirm === true,
+    });
+  },
+  // One-click refinement sub-task (fix ronde 12 — bedah 4 Des P1-7,
+  // ShipReady parity): from the What-If preview, create a refinement
+  // sub-task for each item not safe to cut. Same guarded two-step as
+  // the cut: the preview is a dry run (a read, open to everyone);
+  // EXECUTING creates Jira issues, so it needs a PROJECT admin
+  // (ADMINISTER_PROJECTS), checked as the viewing user. The core lives
+  // in src/subtask.js (shared with the MCP action in src/actions.js);
+  // the panel never touches Jira writes directly.
+  previewRefinementSubtask: async ({ payload }) => {
+    return executeRefinementSubtask({
+      issueKey: payload?.issueKey,
+      itemKeys: payload?.itemKeys,
+      dryRun: true,
+    });
+  },
+  createRefinementSubtask: async ({ payload }) => {
+    const issueKey = String(payload?.issueKey || '').trim().toUpperCase();
+    if (!issueKey) return { ok: false, error: 'Which work item? Give me a key such as SBOX-1.' };
+    const projectKey = issueKey.split('-')[0];
+    if (!(await hasPermission('ADMINISTER_PROJECTS', projectKey))) {
+      return { ok: false, error: `Only a project admin can create refinement sub-tasks in ${projectKey}.` };
+    }
+    return executeRefinementSubtask({
+      issueKey,
+      itemKeys: payload?.itemKeys,
       dryRun: payload?.dryRun !== false,
       confirm: payload?.confirm === true,
     });

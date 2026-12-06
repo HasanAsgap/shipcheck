@@ -17,6 +17,7 @@ import { simulateWhatIf } from './scoring.js';
 import { getReviewerEnabled } from './reviewer.js';
 import { requestApproval, pickSuggestedReviewer } from './approvalRequest.js';
 import { executeCut } from './cut.js';
+import { executeRefinementSubtask } from './subtask.js';
 
 const keyOf = (payload) =>
   String(payload?.issueKey || payload?.context?.jira?.issueKey || '').trim().toUpperCase();
@@ -443,6 +444,71 @@ export function cutResponse(res) {
     afterScore: res.afterScore ?? null,
     afterBand: res.afterBand || null,
     scoreMatchesPlan: res.scoreMatchesPlan === true,
+    dryRun: res.dryRun === true,
+    executed: res.executed === true,
+    commentPosted: res.commentPosted === true,
+    note: res.note || '',
+  };
+}
+
+// The one-click refinement sub-task (fix ronde 12 — bedah 4 Des P1-7,
+// ShipReady parity): from the What-If preview, create a refinement
+// sub-task in Jira for each item NOT safe to cut — an open blocker
+// (which no cut can move) or an open child that still needs real work.
+// Same guard as the cut: dryRun defaults to true, confirm must be true
+// to execute. Parent is the item itself for a child (score-neutral);
+// the epic for a blocker (a new open child of the epic — the live
+// score may drop until the sub-task is done, and the result reports
+// the real re-read, never the plan's after-score). The full contract
+// is executeRefinementSubtask's result, shaped by subtaskResponse
+// below. No new scopes: POST /rest/api/3/issue is write:jira-work,
+// already held.
+export async function createRefinementAction(payload) {
+  try {
+    const res = await executeRefinementSubtask({
+      issueKey: keyOf(payload),
+      itemKeys: csvList(payload?.itemKeys),
+      dryRun: payload?.dryRun !== false,
+      confirm: payload?.confirm === true,
+    });
+    if (!res.ok) return { error: res.error };
+    return subtaskResponse(res);
+  } catch (e) {
+    return { error: `ShipCheck could not create the refinement sub-task: ${String(e?.message || e).slice(0, 160)}` };
+  }
+}
+
+// Pure: the refinement-sub-task MCP contract (fix ronde 12). One flat
+// object — the caller sees the plan (parent, summary, what-if plan,
+// link per sub-task), what was created, what failed, and the live
+// score before/after, so a creation is auditable from the tool output
+// alone. afterScore here is the LIVE re-read after creation — NOT the
+// plan's what-if score (that is planAfterScore: the score IF the
+// refined items are resolved, which they are not yet). On a dry run
+// there is no live re-read yet, so afterScore equals the plan score
+// (same convention as cutResponse).
+export function subtaskResponse(res) {
+  return {
+    issueKey: res.issueKey,
+    subtaskTypeId: res.subtaskTypeId || '',
+    subtaskTypeName: res.subtaskTypeName || '',
+    subtasks: (res.subtasks || []).map((s) => ({
+      itemKey: s.itemKey,
+      kind: s.kind || '',
+      parentKey: s.parentKey,
+      parentIsEpic: s.parentIsEpic === true,
+      summary: s.summary || '',
+      itemUrl: s.itemUrl || null,
+    })),
+    created: (res.created || []).map((c) => ({ key: c.key, itemKey: c.itemKey, kind: c.kind || '', parentKey: c.parentKey, summary: c.summary || '' })),
+    failed: (res.failed || []).map((f) => ({ itemKey: f.itemKey, kind: f.kind || '', parentKey: f.parentKey || '', error: f.error || '' })),
+    beforeScore: res.beforeScore ?? null,
+    beforeBand: res.beforeBand || null,
+    planAfterScore: res.planAfterScore ?? null,
+    planAfterBand: res.planAfterBand || null,
+    afterScore: res.afterScore ?? null,
+    afterBand: res.afterBand || null,
+    warnsEpicParent: res.warnsEpicParent === true,
     dryRun: res.dryRun === true,
     executed: res.executed === true,
     commentPosted: res.commentPosted === true,

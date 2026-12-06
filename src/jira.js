@@ -227,6 +227,40 @@ export async function setIssueFixVersions(issueKey, versionIds, reqs = null) {
   return { ok: true, identity: r.identity };
 }
 
+// Sub-task issue types + issue creation (fix ronde 12 — the one-click
+// refinement sub-task from the What-If preview, ShipReady parity,
+// bedah 4 Des P1-7). Both are thin wrappers over the identity-aware
+// jiraGet / jiraPost with the same rules as the cut helpers above.
+// No new scopes: POST /rest/api/3/issue (create issue / sub-task)
+// needs classic `write:jira-work` and GET createmeta needs
+// `read:jira-work` — both already held (Jira Cloud platform REST
+// reference: "Create issue" lists Classic RECOMMENDED `write:jira-work`;
+// "Get create issue metadata for a project" lists `read:jira-work`).
+// The sub-task type is resolved from createmeta, never hardcoded —
+// its id differs per project, and a project with sub-tasks disabled
+// has no subtask type at all (then the plan step refuses honestly).
+export async function listSubtaskIssueTypes(projectKey, deps = {}) {
+  const key = String(projectKey || '').trim().toUpperCase();
+  if (!key) return { ok: false, error: 'Which project? Give me a key such as SBOX.' };
+  const get = typeof deps.jiraGetFn === 'function' ? deps.jiraGetFn : jiraGet;
+  const r = await get(`/rest/api/3/issue/createmeta/${encodeURIComponent(key)}/issuetypes`, newReadContext());
+  if (!r.ok) return { ok: false, error: `Could not list issue types in ${key} (${r.status}).` };
+  const list = (Array.isArray(r.json?.issueTypes) ? r.json.issueTypes : [])
+    .filter((t) => t?.subtask === true)
+    .map((t) => ({ id: String(t?.id || ''), name: String(t?.name || '') }))
+    .filter((t) => t.id && t.name);
+  return { ok: true, subtaskTypes: list };
+}
+
+export async function createIssue(fields, reqs = null) {
+  if (!fields || typeof fields !== 'object') return { ok: false, error: 'No issue fields given.' };
+  const r = await jiraPost(`/rest/api/3/issue`, { fields }, reqs);
+  if (!r.ok) return { ok: false, status: r.status, identity: r.identity, error: `Could not create the issue (${r.status}).` };
+  const createdKey = typeof r.json?.key === 'string' ? r.json.key.trim() : '';
+  if (!createdKey) return { ok: false, error: 'Jira accepted the create but returned no issue key — refusing to claim a sub-task exists.' };
+  return { ok: true, key: createdKey.toUpperCase(), id: r.json?.id != null ? String(r.json.id) : null, identity: r.identity };
+}
+
 // App-only Jira GET, for the user-less paths (drift trigger, ship gate):
 // no asUser attempt, because there is no user to act as.
 async function jiraGetApp(path) {

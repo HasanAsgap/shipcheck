@@ -29,6 +29,7 @@ modules:
         - get-release-readiness
         - request-reviewer-approval
         - cut-open-children-to-version
+        - create-refinement-subtask
   action:
     - key: get-readiness
       name: Get release readiness
@@ -136,8 +137,9 @@ modules:
           type: string
           required: false
           description: One fixVersion name to score alone, for example "2.4". Leave empty for the whole project roll-up.
-    # The write-back tool (fix round 22): ONE OF TWO actions that write
-    # to Jira (the other is cut-open-children-to-version, fix round 29).
+    # The write-back tool (fix round 22): ONE OF THREE actions that write
+    # to Jira (the others are cut-open-children-to-version, fix round 29,
+    # and create-refinement-subtask, fix ronde 12).
     # It records a pending second-person approval request in KVS and
     # posts a comment on the epic naming the reviewer, the score and the
     # open critical blockers. It NEVER approves anything by itself — the
@@ -225,6 +227,50 @@ modules:
           type: boolean
           required: false
           description: True undoes a cut — removes the target version from the listed children (or all cut children when childKeys is empty) and re-scores. Also guarded by dryRun + confirm.
+    # The one-click refinement sub-task (fix ronde 12 — bedah 4 Des
+    # P1-7, ShipReady parity): from the What-If preview, create a
+    # refinement sub-task in Jira for each item NOT safe to cut — an
+    # open blocker (which no cut can move) or an open child that still
+    # needs real work — so the work the what-if assumed away is tracked
+    # as real work instead of vanishing. Parent is the item itself for
+    # a child (score-neutral); the epic for a blocker (a new open child
+    # of the epic — the live score may drop until the sub-task is done,
+    # and the result reports the real re-read, never the plan's
+    # after-score). Guarded like the cut: dryRun defaults to true
+    # (preview only), confirm must be true to execute. No new scopes:
+    # POST /rest/api/3/issue needs write:jira-work and GET createmeta
+    # needs read:jira-work — both already held. The creation is
+    # announced on the epic with a key-only audit comment.
+    - key: create-refinement-subtask
+      name: Create refinement sub-task
+      function: createRefinementAction
+      # actionVerb CREATE (same reason as request-reviewer-approval:
+      # POST is not a valid Forge actionVerb; CREATE because the tool
+      # creates sub-task issues + a comment).
+      actionVerb: CREATE
+      description: |
+        For one Jira work item, creates a refinement sub-task for each open blocker or open child not safe to cut. Dry run by default (preview only); set dryRun false AND confirm true to execute.
+      inputs:
+        issueKey:
+          title: Work item key
+          type: string
+          required: false
+          description: The Jira work item key, for example SBOX-1. Leave empty to use the work item open on screen.
+        itemKeys:
+          title: Item keys to refine
+          type: string
+          required: false
+          description: Comma-separated issue keys of the open blockers or open children to refine, for example "SBOX-40,SBOX-11". Leave empty to refine ALL open blockers and open children of the epic.
+        dryRun:
+          title: Dry run (preview only)
+          type: boolean
+          required: false
+          description: True by default — returns the preview (parent, summary, what-if plan, link per sub-task) and writes nothing. Set to false AND confirm to true to execute.
+        confirm:
+          title: Confirm execution
+          type: boolean
+          required: false
+          description: Must be true (with dryRun false) to actually create the sub-tasks. A dry run never needs it.
   rovo:mcp:
     - key: shipcheck-mcp
       name: ShipCheck MCP
@@ -236,8 +282,9 @@ modules:
         - get-release-readiness
         - request-reviewer-approval
         - cut-open-children-to-version
+        - create-refinement-subtask
   # Open-source skill for coding agents: pairs with the MCP server (the same
-  # seven tools) so an external agent knows WHEN to call them and how to read
+  # eight tools) so an external agent knows WHEN to call them and how to read
   # the gates. The skill ships in skills/shipcheck-readiness/.
   rovo:skill:
     - key: shipcheck-readiness-skill
@@ -252,6 +299,7 @@ modules:
           - get-release-readiness
           - request-reviewer-approval
           - cut-open-children-to-version
+          - create-refinement-subtask
   function:
     - key: resolver
       handler: index.handler
@@ -269,6 +317,8 @@ modules:
       handler: actions.requestReviewerApprovalAction
     - key: cutChildrenAction
       handler: actions.cutChildrenToVersionAction
+    - key: createRefinementAction
+      handler: actions.createRefinementAction
     - key: driftTrigger
       handler: trigger.handler
     - key: auditSweeper
@@ -408,9 +458,11 @@ permissions:
     # deploy; until then KVS features degrade to defaults, never break.
     - storage:app
     - read:jira-work
-    # write:jira-work (fix round 15): audit trail ONLY — the automatic
-    # audit comment on the epic (src/audit.js) for note / block /
-    # reviewer-approved gate decisions, plus nothing else. Best-effort
+    # write:jira-work (fix round 15): audit trail ONLY at first — the
+    # automatic audit comment on the epic (src/audit.js) for note /
+    # block / reviewer-approved gate decisions. Extended by fix round 29
+    # (the What-If cut: PUT fixVersions on the children) and fix ronde
+    # 12 (the refinement sub-task: POST /rest/api/3/issue). Best-effort
     # and never gating: a failed write is logged and changes nothing
     # (the ship still goes through, or stays blocked, exactly as
     # decided). Adding a scope requires the site admin to re-consent

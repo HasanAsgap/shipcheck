@@ -12,7 +12,7 @@
   "name": "shipcheck",
   "private": true,
   "scripts": {
-    "test": "node --test src/scoring.test.js src/urls.test.js src/history.test.js src/config.test.js src/graph.test.js src/prs.test.js src/trigger.test.js src/github.test.js src/bitbucket.test.js src/validator.test.js src/riskcache.test.js src/actions.test.js src/gatemode.test.js src/versions.test.js src/storage.test.js src/links.test.js src/twg.test.js src/reviewer.test.js src/audit.test.js src/sweeper.test.js src/jira.test.js src/setup.test.js src/props.test.js src/govlog.test.js src/approvalRequest.test.js src/cut.test.js src/coverage.test.js",
+    "test": "node --test src/scoring.test.js src/urls.test.js src/history.test.js src/config.test.js src/graph.test.js src/prs.test.js src/trigger.test.js src/github.test.js src/bitbucket.test.js src/validator.test.js src/riskcache.test.js src/actions.test.js src/gatemode.test.js src/versions.test.js src/storage.test.js src/links.test.js src/twg.test.js src/reviewer.test.js src/audit.test.js src/sweeper.test.js src/jira.test.js src/setup.test.js src/props.test.js src/govlog.test.js src/approvalRequest.test.js src/cut.test.js src/coverage.test.js src/subtask.test.js",
     "validate": "node scripts/validate-manifest.mjs",
     "seed": "node scripts/seed-demo.mjs"
   },

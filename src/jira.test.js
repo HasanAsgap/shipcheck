@@ -5,7 +5,7 @@
 // /rest/api/3/search/jql.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES, jiraPut, putReviewerProperty, putApprovalRequestProperty, fetchUserDisplayName } from './jira.js';
+import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES, jiraPut, putReviewerProperty, putApprovalRequestProperty, fetchUserDisplayName, createIssue, listSubtaskIssueTypes } from './jira.js';
 
 const assignees = [
   { accountId: 'a1', displayName: 'Hasan' },
@@ -481,4 +481,92 @@ test('fetchUserDisplayName: a failed lookup returns null, never throws', async (
   assert.equal(await fetchUserDisplayName('712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273', {
     jiraGetFn: async () => { throw new Error('no user context'); },
   }), null);
+});
+
+// --- createIssue + listSubtaskIssueTypes (fix ronde 12) --------------
+// The refinement sub-task create: POST /rest/api/3/issue via jiraPost
+// (asUser-first, asApp fallback on throw/401 — same contract as
+// jiraPut), and the sub-task type lookup via createmeta (deps.jiraGetFn
+// seam, same pattern as fetchUserDisplayName). jiraPost parses the
+// created issue's key from the response JSON, so the stubs carry a
+// json() fn.
+
+const createdRes = (key) => ({ ok: true, status: 201, json: async () => ({ id: '10100', key, self: `https://aldyfitry67.atlassian.net/rest/api/3/issue/10100` }) });
+const subtaskFields = {
+  project: { key: 'SBOX' },
+  parent: { key: 'SBOX-11' },
+  issuetype: { id: '10003' },
+  summary: 'Refine SBOX-11: Child SBOX-11',
+};
+
+test('createIssue: posts the fields and returns the created key', async () => {
+  const calls = [];
+  const r = await createIssue(subtaskFields, {
+    // jiraPost wraps the path with assumeTrustedRoute before calling
+    // the request fn, so the stub receives a route object, not the
+    // string — assert the body (the meaningful part), not the path.
+    asUser: async (path, opts) => { calls.push(['user', JSON.parse(opts.body)]); return createdRes('SBOX-12'); },
+    asApp: async () => { calls.push(['app']); return createdRes('SBOX-12'); },
+  });
+  assert.deepEqual(r, { ok: true, key: 'SBOX-12', id: '10100', identity: 'user' });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0][1], { fields: subtaskFields });
+});
+
+test('createIssue: asUser throwing falls back to asApp', async () => {
+  const r = await createIssue(subtaskFields, {
+    asUser: async () => { throw new Error('Authentication Required'); },
+    asApp: async () => createdRes('SBOX-12'),
+  });
+  assert.equal(r.ok, true);
+  assert.equal(r.identity, 'app');
+});
+
+test('createIssue: an HTTP error from asUser is a real answer — no fallback', async () => {
+  let appCalled = false;
+  const r = await createIssue(subtaskFields, {
+    asUser: async () => errRes(400),
+    asApp: async () => { appCalled = true; return createdRes('SBOX-12'); },
+  });
+  assert.equal(r.ok, false);
+  assert.equal(r.status, 400);
+  assert.equal(appCalled, false);
+});
+
+test('createIssue: a 201 without a key refuses to claim a sub-task exists', async () => {
+  const r = await createIssue(subtaskFields, {
+    asUser: async () => ({ ok: true, status: 201, json: async () => ({ id: '10100' }) }),
+    asApp: async () => createdRes('SBOX-12'),
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /no issue key/);
+});
+
+test('listSubtaskIssueTypes: filters createmeta to sub-task types only', async () => {
+  const r = await listSubtaskIssueTypes('SBOX', {
+    jiraGetFn: async (path) => {
+      assert.equal(path, '/rest/api/3/issue/createmeta/SBOX/issuetypes');
+      return { ok: true, json: { issueTypes: [
+        { id: '10001', name: 'Story', subtask: false },
+        { id: '10003', name: 'Sub-task', subtask: true },
+        { id: '10004', name: 'Bug', subtask: false },
+      ], total: 3 } };
+    },
+  });
+  assert.deepEqual(r, { ok: true, subtaskTypes: [{ id: '10003', name: 'Sub-task' }] });
+});
+
+test('listSubtaskIssueTypes: no sub-task type is an empty list, not an error', async () => {
+  const r = await listSubtaskIssueTypes('SBOX', {
+    jiraGetFn: async () => ({ ok: true, json: { issueTypes: [{ id: '10001', name: 'Story', subtask: false }], total: 1 } }),
+  });
+  assert.deepEqual(r, { ok: true, subtaskTypes: [] });
+});
+
+test('listSubtaskIssueTypes: a failed createmeta read is an error', async () => {
+  const r = await listSubtaskIssueTypes('SBOX', {
+    jiraGetFn: async () => ({ ok: false, status: 403, json: null }),
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /403/);
 });
