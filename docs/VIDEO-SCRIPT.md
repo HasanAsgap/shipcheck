@@ -1,10 +1,12 @@
 # ShipCheck — demo video script (target 3:45, hard limit <5:00)
 
-> STATUS 4 Des 2026: file ini adalah naskah syuting ORIGINAL v1 (3:45) +
-> addenda re-cut. Video SAAT INI adalah v5 (~2:57, klip MCP 46 detik
-> REKAMAN sesi terminal nyata + panel live SHIP-1 49; file lokal
-> files/shipcheck-demo-recut-v5.mp4, sha256 di docs/DEVPOST-FINAL.md
-> Field 10) — lihat "Video v5 outline" di README.md.
+> STATUS 7 Des 2026: file ini adalah naskah syuting ORIGINAL v1 (3:45) +
+> addenda re-cut. Video SAAT INI adalah v10 (2:24, Public
+> https://youtu.be/f0OnC0LuEn8) — re-cut dari v9 (3:09,
+> https://youtu.be/Far7POpOAdc, tetap Public), klip MCP + panel live
+> SHIP-1 49 yang sama — lihat "Video v9 outline" di README.md.
+> v5 (~2:57, file lokal files/shipcheck-demo-recut-v5.mp4, sha256 di
+> docs/DEVPOST-FINAL.md Field 10) adalah versi lama.
 > v4 (3:15, Unlisted https://youtu.be/MadgTqi0WCE) adalah versi sebelumnya.
 > Dua baris narasi v1 sudah DIPERBAIKI di re-cut v2/v3: "three tools"
 > → "four tools", dan bonus penutup "Best Teamwork Graph integration" →

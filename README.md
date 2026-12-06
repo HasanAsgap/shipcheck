@@ -126,7 +126,7 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 |---|---|
 | `manifest.yml` | Modules, scopes, `app.rovo` metadata. App id is the real registered id `cc9d2c11-d724-4221-b7a9-6d7ff4a09686` (registered 29 Nov 2026). |
 | `src/index.js` | Forge resolvers (Custom UI: getReadiness, getProjectReadiness, getScoreHistory) |
-| `src/actions.js` | 6 Rovo/MCP action handlers — 5 reads + 1 guarded write (`requestReviewerApprovalAction`; no `@forge/resolver` default import; `makeResolver`) |
+| `src/actions.js` | 7 Rovo/MCP action handlers — 5 reads + 2 guarded writes (`requestReviewerApprovalAction` + `cutChildrenToVersionAction`; no `@forge/resolver` default import; `makeResolver`) |
 | `src/history.js` + `src/history.test.js` | KVS score snapshots (dedup, last 20) + 7 tests |
 | `skills/shipcheck-readiness/SKILL.md` | `rovo:skill` module for coding agents (7 tools, gates, grounding rules) |
 | `src/jira.js` | Jira/Confluence data layer (asUser-first reads, parallel dashboard, 60 s cache) |
@@ -140,7 +140,7 @@ it, so judges can test the app on a site without a paid Rovo/TWG plan.
 | `prompts/prompt.md` | Rovo agent prompt |
 | `scripts/validate-manifest.mjs` | Local structural check (stand-in for `forge lint`, which needs login) |
 | `docs/DEMO-SEED.md` | How to build the 2-epic demo project in minutes |
-| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut addenda; current video v9 (~3:09, limit <5 min) — outline in README.md "Video v9 outline" |
+| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut addenda; current video v10 (2:24, limit <5 min) — outline in README.md "Video v9 outline" (v9, 3:09, remains Public at https://youtu.be/Far7POpOAdc) |
 | `docs/DEVPOST-FINAL.md` | Submission text: title, description, testing instructions |
 | `scripts/seed-demo.mjs` | Seeds the SHIP demo project via Jira/Confluence REST (`npm run seed`, `--dry-run` to preview) |
 
@@ -277,7 +277,7 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 - 2:28–2:43 — Rovo chat: "Is SHIP-1 ready to ship?" — agent answers from the same score, five actions.
 - 2:43–3:13 — How it works: reads run as you (permission-filtered), settings changes need a project admin, the ship-gate validator can stop the move to Done (warn/note/block, always fails open); Teamwork Graph for people/workload context, Jira REST for issues/PRs/pages, score falls back to Jira-only without TWG. The same five checks are also exposed over MCP.
 - 3:13–3:29 — End card: install link + "Apps for Software Teams, Best app with Atlassian MCP".
-  (v6 was cut at the live baseline 49, what-if 49 → 64, 4 Dec 2026; file + sha256 in docs/DEVPOST-FINAL.md Field 10. v6 is Public at https://youtu.be/td1A1yY7U_E. v5 stays Public at https://youtu.be/LVPi6N74Zko. v9 is the current video — same live MCP clip + gate scenes with new narration, Public at https://youtu.be/Far7POpOAdc, 3:09.)
+  (v6 was cut at the live baseline 49, what-if 49 → 64, 4 Dec 2026; file + sha256 in docs/DEVPOST-FINAL.md Field 10. v6 is Public at https://youtu.be/td1A1yY7U_E. v5 stays Public at https://youtu.be/LVPi6N74Zko. v9 is the previous video — same live MCP clip + gate scenes with new narration, Public at https://youtu.be/Far7POpOAdc, 3:09. v10 is the current video — 2:24, Public at https://youtu.be/f0OnC0LuEn8.)
 
 ## Live MCP response examples (verified 4 Dec 2026 — post-deploy run, source "twg+jira", identity "user")
 
@@ -451,7 +451,7 @@ when the read fails (`counts.prsUnknown`).
 | Design | One question per surface: issue panel answers "ship or not" in seconds (gauge + NO-GO gate banner + checklist with a next action per finding); dependency-graph SVG (epic ↔ blockers ↔ children, clickable nodes); project dashboard ranks epics lowest-first + per-project scoring settings; every finding names its evidence and a next action; interactive what-if preview and score trend in the panel |
 | Potential Impact | Every release go/no-go meeting runs on this question; the score replaces gut feel with auditable evidence, and the what-if shows exactly which fix moves the number |
 | Innovation / Idea | Gates, not vibes — the score is evidence, the gate is the decision; the same deterministic engine is the panel, the Rovo agent, and the MCP server, so an external agent asks the same question and gets the same answer; per-project PolicyConfig (weights + bands in KVS, tuned on the dashboard) instead of hardcoded weights; a drift trigger keeps the trend alive without anyone opening the panel |
-| Presentation | Demo video v9 (~3:09, <5 min) opening with the problem, then a ~59 s recorded live MCP clip (real pty capture 4 Dec 2026, 41.73 s, exit 0: SHIP-1 49 Not ready, list-blockers full contract, what-if 49 → 64, fixVersion roll-up Unreleased 49, Bitbucket PR #20 MERGED / #1 DECLINED — closing on real browser screenshots) + live gate scenes (Block refusal with the exact error + note mode with no dialog), fixture demos moved after the live proof, how-it-works naming asUser reads + admin gates + the ship-gate validator, live demo project on the demo site (SHIP-1 49) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + `rovo:skill` module so a third-party agent can try the tools in 2 minutes, and this README mapping; the demo video v9 is Public on YouTube (https://youtu.be/Far7POpOAdc) |
+| Presentation | Demo video v10 (2:24, <5 min) opening with the problem, then a ~59 s recorded live MCP clip (real pty capture 4 Dec 2026, 41.73 s, exit 0: SHIP-1 49 Not ready, list-blockers full contract, what-if 49 → 64, fixVersion roll-up Unreleased 49, Bitbucket PR #20 MERGED / #1 DECLINED — closing on real browser screenshots) + live gate scenes (Block refusal with the exact error + note mode with no dialog), fixture demos moved after the live proof, how-it-works naming asUser reads + admin gates + the ship-gate validator, live demo project on the demo site (SHIP-1 49) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + `rovo:skill` module so a third-party agent can try the tools in 2 minutes, and this README mapping; the demo video v10 is Public on YouTube (https://youtu.be/f0OnC0LuEn8); v9 remains Public at https://youtu.be/Far7POpOAdc |
 
 ## Shipped (features, not roadmap)
 

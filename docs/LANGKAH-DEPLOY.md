@@ -1,3 +1,7 @@
+> MOVED 7 Des 2026 (fix ronde 11): file ini dipindah dari repo root ke
+> `docs/` — isinya tidak diubah kecuali catatan ini. Angka di dalamnya sudah
+> basi (era 12/12 tes); angka live ada di README.md.
+
 # Deploy ShipCheck dari komputer sendiri
 
 ShipCheck sudah jadi dan sudah dites (12/12 tes lolos, build frontend OK).

@@ -5,7 +5,7 @@
 // /rest/api/3/search/jql.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES, jiraPut, putReviewerProperty, putApprovalRequestProperty } from './jira.js';
+import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES, jiraPut, putReviewerProperty, putApprovalRequestProperty, fetchUserDisplayName } from './jira.js';
 
 const assignees = [
   { accountId: 'a1', displayName: 'Hasan' },
@@ -332,4 +332,30 @@ test('putApprovalRequestProperty: a bad issue key never reaches the network', as
   assert.equal((await putApprovalRequestProperty('SHIP-1x', requestRecord, never)).ok, false);
   assert.equal((await putApprovalRequestProperty('', requestRecord, never)).ok, false);
   assert.equal(called, false);
+});
+
+// --- fetchUserDisplayName (fix ronde 11) ---------------------------------
+// An explicit reviewerAccountId must resolve to a display name for
+// requestedReviewer.name; a failed lookup returns null (the caller falls
+// back to the accountId) and never throws.
+
+test('fetchUserDisplayName: resolves the display name via the Jira user API', async () => {
+  const name = await fetchUserDisplayName('712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273', {
+    jiraGetFn: async (path) => {
+      assert.equal(path, '/rest/api/3/user?accountId=712020%3A8a552c05-abc6-4c48-b74f-2f11fc1a7273');
+      return { ok: true, json: { accountId: '712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273', displayName: 'Test User 1' } };
+    },
+  });
+  assert.equal(name, 'Test User 1');
+});
+
+test('fetchUserDisplayName: a failed lookup returns null, never throws', async () => {
+  const name = await fetchUserDisplayName('712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273', {
+    jiraGetFn: async () => ({ ok: false, status: 404, json: null }),
+  });
+  assert.equal(name, null);
+  assert.equal(await fetchUserDisplayName(''), null);
+  assert.equal(await fetchUserDisplayName('712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273', {
+    jiraGetFn: async () => { throw new Error('no user context'); },
+  }), null);
 });
