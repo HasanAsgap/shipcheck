@@ -41,13 +41,13 @@ const REPO = 'HasanAsgap/shipcheck';
 const APP_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const DOCS = ['README.md', 'docs/DEVPOST-FINAL.md'];
 
-// Just-superseded values (rounds 12-29, superseded by v8.3.0). Test counts run through 330
+// Just-superseded values (rounds 12-34, superseded by v8.4.0). Test counts run through 351
 // deploys lag one round BY DESIGN — the immediately-previous
-// deploy v8.2.0 (HEAD 0396beb, run 47542228372) stays OUT of PREVIOUS_DEPLOYS because the
+// deploy v8.3.0 (HEAD 3145aab, run 47669643595) stays OUT of PREVIOUS_DEPLOYS because the
 // README "Previous deployed" line names its version/head/run, and the checker below has no
 // exemption for that line. When a later round bumps the numbers,
 // move the values this round replaced into these lists in the same PR.
-const PREVIOUS_TEST_COUNTS = [136, 142, 161, 185, 207, 222, 234, 256, 261, 262, 266, 267, 281, 283, 299, 305, 311, 314, 330];
+const PREVIOUS_TEST_COUNTS = [136, 142, 161, 185, 207, 222, 234, 256, 261, 262, 266, 267, 281, 283, 299, 305, 311, 314, 330, 351];
 const PREVIOUS_DEPLOYS = [
   { version: 'v5.2.0', head: '7136ffdd', run: '47244663357' },
   { version: 'v5.3.0', head: '176a10ad', run: '47316018461' },
@@ -68,6 +68,7 @@ const PREVIOUS_DEPLOYS = [
   { version: 'v7.5.0', head: 'b856126c', run: '47434614108' },
   { version: 'v7.6.0', head: '73d576e', run: '47438195295' },
   { version: 'v7.7.0', head: 'ef69092', run: '47441365630' },
+  { version: 'v8.2.0', head: '0396beb', run: '47542228372' },
 ];
 
 const failures = [];

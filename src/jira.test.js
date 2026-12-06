@@ -120,7 +120,7 @@ test('assigneeLoadFallback: assignees without an account id are skipped', async 
 
 // --- fetchLinkedPages: Confluence version read (fix round 19d) -----------
 
-import { fetchLinkedPages } from './jira.js';
+import { fetchLinkedPages, pageHasRollbackSection } from './jira.js';
 
 const linkedIssue = {
   key: 'SBOX-33',
@@ -133,12 +133,19 @@ const remoteLinks = (url) => ({
 const PAGE_URL = 'https://aldyfitry67.atlassian.net/wiki/spaces/~x/pages/2129924/Runbook+checkout+rollback+ShipCheck+proof';
 
 test('fetchLinkedPages: requests the v2 page WITHOUT expansions and records lastUpdated (fix round 19e)', async () => {
-  let requested = null;
+  const requested = [];
   const notes = [];
   const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
     jiraGetFn: async () => remoteLinks(PAGE_URL),
     confluenceGetFn: async (path) => {
-      requested = path;
+      requested.push(path);
+      // Fix round 12: a runbook-titled page gets a SECOND call for the
+      // body (?body-format=storage) — the rollback-section read. The
+      // metadata call stays byte-identical; the body call answers the
+      // storage value.
+      if (path.includes('body-format=storage')) {
+        return { ok: true, status: 200, json: { body: { storage: { representation: 'storage', value: '<h2>Rollback</h2><p>Revert the deploy.</p>' } } } };
+      }
       return { ok: true, status: 200, json: { version: { number: 1, createdAt: '2026-12-04T16:41:51.334Z' } } };
     },
   });
@@ -147,12 +154,13 @@ test('fetchLinkedPages: requests the v2 page WITHOUT expansions and records last
   // Fix round 19f: v2 names the version timestamp `createdAt` (v1:
   // `when`) — the fixture uses createdAt; a `when` fallback is also
   // accepted (see the second test below).
-  assert.equal(requested, '/wiki/api/v2/pages/2129924');
-  assert.equal(requested.includes('expand='), false);
-  assert.equal(requested.includes('/rest/api/content'), false);
+  assert.deepEqual(requested, ['/wiki/api/v2/pages/2129924', '/wiki/api/v2/pages/2129924?body-format=storage']);
+  assert.equal(requested[0].includes('expand='), false);
+  assert.equal(requested[0].includes('/rest/api/content'), false);
   assert.equal(pages.length, 1);
   assert.equal(pages[0].lastUpdated, '2026-12-04T16:41:51.334Z');
   assert.equal(pages[0].pageFetch, 'ok');
+  assert.equal(pages[0].hasRollbackSection, true);
   assert.equal(notes.length, 0);
 });
 
@@ -160,10 +168,17 @@ test('fetchLinkedPages: a v2 response with version.when (v1 shape) is also accep
   const notes = [];
   const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
     jiraGetFn: async () => remoteLinks(PAGE_URL),
-    confluenceGetFn: async () => ({ ok: true, status: 200, json: { version: { when: '2026-12-04T16:41:51.334Z' } } }),
+    confluenceGetFn: async (path) => {
+      if (path.includes('body-format=storage')) {
+        return { ok: true, status: 200, json: { body: { storage: { representation: 'storage', value: '<p>Deploy steps only.</p>' } } } };
+      }
+      return { ok: true, status: 200, json: { version: { when: '2026-12-04T16:41:51.334Z' } } };
+    },
   });
   assert.equal(pages[0].lastUpdated, '2026-12-04T16:41:51.334Z');
   assert.equal(pages[0].pageFetch, 'ok');
+  assert.equal(pages[0].hasRollbackSection, false);
+  assert.equal(notes.length, 0);
 });
 
 test('fetchLinkedPages: a refused Confluence GET records http-<status>, never throws, link still counts', async () => {
@@ -181,10 +196,80 @@ test('fetchLinkedPages: an ok response without version records no-version', asyn
   const notes = [];
   const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
     jiraGetFn: async () => remoteLinks(PAGE_URL),
-    confluenceGetFn: async () => ({ ok: true, status: 200, json: { id: '2129924' } }),
+    confluenceGetFn: async (path) => {
+      // Fix round 12: the body read still runs (metadata was ok) but the
+      // stub answers no body — rollback is unknown, visibly, not silent.
+      if (path.includes('body-format=storage')) return { ok: true, status: 200, json: { id: '2129924' } };
+      return { ok: true, status: 200, json: { id: '2129924' } };
+    },
   });
   assert.equal(pages[0].lastUpdated, null);
   assert.equal(pages[0].pageFetch, 'no-version');
+  assert.equal(pages[0].hasRollbackSection, null);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /rollback section unknown/i);
+});
+
+// --- fetchLinkedPages: runbook body read for the rollback section (fix round 12) ---
+
+test('pageHasRollbackSection matches a heading, spaced and hyphenated forms, but not a bare mention in markup', () => {
+  assert.equal(pageHasRollbackSection('<h2>Rollback</h2><p>Steps.</p>'), true);
+  assert.equal(pageHasRollbackSection('<p>Roll back the deploy now.</p>'), true);
+  assert.equal(pageHasRollbackSection('<p>See the roll-back plan below.</p>'), true);
+  assert.equal(pageHasRollbackSection('<p>Deploy steps only.</p>'), false);
+  assert.equal(pageHasRollbackSection('<a href="/rollback">link</a>'), false); // tags stripped first
+  assert.equal(pageHasRollbackSection(''), false);
+  assert.equal(pageHasRollbackSection(null), false);
+  assert.equal(pageHasRollbackSection(undefined), false);
+});
+
+test('fetchLinkedPages: a non-runbook page gets NO body call and no rollback field', async () => {
+  const requested = [];
+  const notes = [];
+  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => ({ ok: true, json: [{ object: { url: PAGE_URL, title: 'Decision: ship it' } }] }),
+    confluenceGetFn: async (path) => {
+      requested.push(path);
+      return { ok: true, status: 200, json: { version: { createdAt: '2026-12-04T16:41:51.334Z' } } };
+    },
+  });
+  assert.deepEqual(requested, ['/wiki/api/v2/pages/2129924']);
+  assert.equal(pages.length, 1);
+  assert.equal('hasRollbackSection' in pages[0], false);
+  assert.equal(notes.length, 0);
+});
+
+test('fetchLinkedPages: a refused body GET leaves rollback unknown with a visible note, never throws', async () => {
+  const notes = [];
+  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => remoteLinks(PAGE_URL),
+    confluenceGetFn: async (path) => {
+      if (path.includes('body-format=storage')) return { ok: false, status: 403, json: null };
+      return { ok: true, status: 200, json: { version: { createdAt: '2026-12-04T16:41:51.334Z' } } };
+    },
+  });
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].pageFetch, 'ok');
+  assert.equal(pages[0].lastUpdated, '2026-12-04T16:41:51.334Z');
+  assert.equal(pages[0].hasRollbackSection, null);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /rollback section unknown/i);
+});
+
+test('fetchLinkedPages: a refused metadata GET skips the body call entirely', async () => {
+  const requested = [];
+  const notes = [];
+  const pages = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => remoteLinks(PAGE_URL),
+    confluenceGetFn: async (path) => {
+      requested.push(path);
+      return { ok: false, status: 403, json: null };
+    },
+  });
+  assert.deepEqual(requested, ['/wiki/api/v2/pages/2129924']);
+  assert.equal(pages[0].pageFetch, 'http-403');
+  assert.equal('hasRollbackSection' in pages[0], false);
+  assert.equal(notes.length, 0);
 });
 
 // --- jiraPut: asUser-first with asApp fallback on throw (fix round 24) ---

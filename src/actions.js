@@ -71,7 +71,18 @@ export function compactReadiness(r) {
       configSource: r.config?.source || 'unknown',
       configCustomized: r.config?.customized === true,
       runbookSlaHours: typeof r.config?.runbookSlaHours === 'number' ? r.config.runbookSlaHours : null,
-      pages: (r.input?.pages || []).map((p) => ({ title: p.title || '', lastUpdatedKnown: !!p.lastUpdated, fetchStatus: p.pageFetch || 'unknown' })),
+      // Fix round 12: whether each linked page's last-updated is KNOWN
+      // AND whether a linked runbook page's rollback section is known
+      // (true/false) or unknown (null — body unreadable, or no body read
+      // attempted for a non-runbook page). A stale-runbook finding can
+      // only fire when the SLA is 1 AND the page age is known; a
+      // no-rollback-section finding can only fire when the body was read.
+      pages: (r.input?.pages || []).map((p) => ({
+        title: p.title || '',
+        lastUpdatedKnown: !!p.lastUpdated,
+        fetchStatus: p.pageFetch || 'unknown',
+        hasRollbackSection: typeof p.hasRollbackSection === 'boolean' ? p.hasRollbackSection : null,
+      })),
     },
     // Fix round 23 — the gate mode + Reviewer flag as the MCP caller
     // sees them, with the source each came from ('kvs' | 'property' |
@@ -257,7 +268,12 @@ export async function requestReviewerApprovalAction(payload) {
 // Pure: the list-blockers MCP contract. Every linked blocker issue
 // (either face of a "Blocks" link — see src/links.js, fix round 13),
 // with its full fields — key, summary, status, priority and real
-// Jira deep link — never a prose summary.
+// Jira deep link — never a prose summary. Fix round 12: the colliding
+// open SEV-1/2 incidents (the engine's rule-9 subset, from
+// readiness.incidents) ride along as `incidents` — a release blocked
+// by two SEV-1s on its own component is a blocker list, not a footnote.
+// Results computed before round 12 carry no readiness.incidents, so the
+// field degrades to [] instead of breaking the contract.
 export function blockersResponse(r) {
   return {
     issueKey: r.issueKey,
@@ -270,6 +286,16 @@ export function blockersResponse(r) {
       status: b.status?.name || '',
       priority: b.priority || null,
       url: b.url || null,
+    })),
+    openIncidentCount: (r.readiness.incidents || []).length,
+    incidents: (r.readiness.incidents || []).map((i) => ({
+      key: i.key,
+      summary: i.summary || '',
+      severity: i.severity || 'SEV-?',
+      status: i.status || '',
+      components: Array.isArray(i.components) ? [...i.components] : [],
+      labels: Array.isArray(i.labels) ? [...i.labels] : [],
+      url: i.url || null,
     })),
     identity: r.identity || 'unknown',
     notes: r.readiness.notes,

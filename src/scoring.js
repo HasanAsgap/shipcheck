@@ -25,6 +25,8 @@ export const WEIGHTS = {
   staleActivity: 5, // no update/comment in 14 days while work is open
   incidentSevEach: 10, // per open SEV-1/2 incident colliding with this release
   incidentSevCap: 20,
+  incidentCluster: 5, // once, when 2+ colliding SEV-1/2 incidents share one component or label
+  noRollbackSection: 4, // a linked runbook page whose body was read and has no rollback section
   staleRunbook: 8, // newest linked runbook page not updated in staleRunbookHours
   staleRunbookDays: 90, // legacy day cap, kept for back-compat; the engine reads staleRunbookHours when present
   // The runbook-freshness SLA in HOURS (fix round 19 — configurable, default 2160h = 90d).
@@ -115,7 +117,7 @@ function hasTestEvidence(children, pages) {
  * @param {Array}  input.pullRequests [{ id, title, state, approved, checksFailed, url }]
  * @param {Array}  input.incidents [{ key, severity ('SEV-1'|'SEV-2'), summary, status, components, labels, url }] — open SEV-1/2 incidents in the project (JQL labels in (sev-1, sev-2)); a failed fetch means [] + a note, never a deduction
  * @param {boolean} [input.prsUnknown] — true when the PR source could not be read at all; 0 open PRs then means "unknown", not "none"
- * @param {Array}  input.pages [{ id, title, url, lastUpdated }] (lastUpdated may be null = unknown)
+ * @param {Array}  input.pages [{ id, title, url, lastUpdated, hasRollbackSection? }] (lastUpdated may be null = unknown; hasRollbackSection is true/false when a linked runbook page's body was read, null when the body read failed, absent when no body read was attempted — only runbook pages carry it)
  * @param {Array}  input.assigneeLoad [{ accountId, displayName, openCount }]
  * @param {Array}  input.comments [{ createdAt }]
  * @param {Array}  input.notes [string] — e.g. "Teamwork Graph unavailable"
@@ -363,6 +365,39 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
       url: colliding[0]?.url || null,
       action: 'Resolve the incidents or confirm they do not affect this release.',
     });
+    // 9b. Incident cluster (fix round 12 — the "2+" case): 2+ colliding
+    // incidents sharing ONE component or non-SEV label is a systemic
+    // signal on that surface, worse than the same count spread across
+    // unrelated surfaces — one extra small deduction, once, on top of
+    // the per-incident -10s. When there is nothing to compare against
+    // (!comparable) no shared surface can be named, so no cluster fires
+    // even though every open incident already counts above.
+    if (comparable && colliding.length >= 2) {
+      const surfaces = new Map();
+      const addSurface = (kind, name, key) => {
+        const id = `${kind}:${name}`;
+        if (!surfaces.has(id)) surfaces.set(id, { kind, name, keys: [] });
+        surfaces.get(id).keys.push(key);
+      };
+      for (const inc of colliding) {
+        for (const c of inc.components || []) addSurface('component', c, inc.key);
+        for (const l of (inc.labels || []).filter((x) => !/^sev-[12]$/i.test(x))) addSurface('label', l, inc.key);
+      }
+      let cluster = null;
+      for (const s of surfaces.values()) {
+        if (s.keys.length >= 2 && (!cluster || s.keys.length > cluster.keys.length)) cluster = s;
+      }
+      if (cluster) {
+        deduct('incident-cluster', w.incidentCluster, {
+          id: 'incident-cluster',
+          severity: worst,
+          title: `${cluster.keys.length} open SEV-1/2 incidents on the same ${cluster.kind} '${cluster.name}'`,
+          detail: cluster.keys.join(', '),
+          url: colliding.find((i) => cluster.keys.includes(i.key))?.url || null,
+          action: `Treat the ${cluster.kind} '${cluster.name}' as one systemic problem, not separate incidents.`,
+        });
+      }
+    }
   }
 
   // 10. Runbook freshness (fix round 14, P1-6 — ShipGuard parity; fix round 19
@@ -371,8 +406,11 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
   // page linked at all is "unknown", not a pass and not
   // a deduction — the decision-page check already deducts when NOTHING is
   // linked, and flagging every release without a runbook would make the
-  // check noise. (A rollback-section check would need the page body,
-  // which the app cannot read with its current scopes — see Known limits.)
+  // check noise. The rollback-section half of the check is rule 10b below:
+  // the body IS readable after all — the same v2 page endpoint with
+  // ?body-format=storage, under the read:page:confluence scope the app
+  // already holds (verified against the public v2 reference, 7 Dec 2026;
+  // the old "cannot read the body" claim in this comment was wrong).
   if (hasWork && pages.length > 0) {
     const runbooks = pages.filter((p) => /runbook/i.test(p.title || ''));
     if (runbooks.length > 0) {
@@ -410,6 +448,34 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
       }
     } else {
       notes.push('No runbook page linked — runbook freshness unknown.');
+    }
+    // 10b. Rollback section (fix round 12 — the second half of the
+    // runbook check the freshness rule could never see). A runbook
+    // whose BODY was read (src/jira.js fetches it with
+    // ?body-format=storage on the same v2 endpoint — the existing
+    // read:page:confluence scope already covers it, no new scope)
+    // and has no rollback section deducts a small -4: a runbook that
+    // cannot say how to undo the release is not a runbook. Fail-safe
+    // three ways: no runbook linked at all is the "unknown" note
+    // above, not a deduction; a body that could not be read
+    // (hasRollbackSection null) is a VISIBLE note, not a deduction;
+    // a page whose body was never attempted (field absent — older
+    // callers, what-if) is silent, never deducted.
+    const withoutRollback = runbooks.filter((p) => p.hasRollbackSection === false);
+    const rollbackUnknown = runbooks.filter((p) => p.hasRollbackSection === null);
+    if (withoutRollback.length > 0) {
+      const first = withoutRollback[0];
+      deduct('no-rollback-section', w.noRollbackSection, {
+        id: 'no-rollback-section',
+        severity: 'medium',
+        title: `Runbook has no rollback section${withoutRollback.length > 1 ? ` (${withoutRollback.length} pages)` : ''}`,
+        detail: first.title || first.url || '',
+        url: first.url || null,
+        action: 'Add a rollback section to the runbook before shipping.',
+      });
+    }
+    if (rollbackUnknown.length > 0) {
+      notes.push('Runbook page body could not be read — rollback section unknown.');
     }
   }
 
@@ -456,6 +522,18 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
     gates,
     findings,
     breakdown,
+    // The colliding SEV-1/2 incidents (rule 9/9b only — the release-relevant
+    // subset, not every open incident in the project), so the panel and the
+    // list-blockers MCP tool can show them without re-deriving the collision.
+    incidents: colliding.map((i) => ({
+      key: i.key,
+      severity: i.severity || 'SEV-?',
+      summary: i.summary || '',
+      status: i.status || '',
+      components: Array.isArray(i.components) ? [...i.components] : [],
+      labels: Array.isArray(i.labels) ? [...i.labels] : [],
+      url: i.url || null,
+    })),
     counts: {
       children: children.length,
       openChildren: openChildren.length,
@@ -471,6 +549,10 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
       // means "unknown", not "none".
       prsUnknown: input.prsUnknown === true,
       linkedPages: pages.length,
+      // Open SEV-1/2 incidents fetched for the project, and how many of
+      // them actually collide with this release (rule 9).
+      openIncidents: incidents.length,
+      collidingIncidents: colliding.length,
     },
     notes,
   };
