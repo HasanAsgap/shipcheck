@@ -400,8 +400,8 @@ Teamwork Graph card at 01:56 contains one untranslated Indonesian line.
 Video v10 (in preparation) replaces the static cards with live browser
 footage, the re-recorded 6 Dec validator refusal, the MCP Inspector
 session and the executed What-If cut, and removes the Indonesian text.
-v8 (3:39, https://youtu.be/DDan8bwMN2Q — title says "v7.3.0" because
-it is a recut of v7.3.0 footage) stays Public as the previous version;
+v8 (3:39, https://youtu.be/DDan8bwMN2Q — its title names the v7.3 release
+because it is a recut of v7.3 footage) stays Public as the previous version;
 v7 (2:23, https://youtu.be/3HfhfdXQhaU) stays Public before it.
 
 ## Field 11 — Links
