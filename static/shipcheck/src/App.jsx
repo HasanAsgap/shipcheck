@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { invoke, router, view, requestJira } from '@forge/bridge';
 import { computeReadiness, simulateWhatIf, isDone, WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS, RUNBOOK_SLA_PRESETS, RUNBOOK_SLA_HOURS_DEFAULT } from '../../../src/scoring.js';
 import { buildGraph } from '../../../src/graph.js';
+import { buildBlastRadius } from '../../../src/blastradius.js';
 import { issueBrowsePath, evidenceNav } from '../../../src/urls.js';
 import { DEMO_EPICS } from './demo-fixtures.js';
 
@@ -1050,6 +1051,78 @@ function PeopleSection({ people, peopleStatus }) {
   );
 }
 
+// Blast radius (sweep ronde 13 — ShipGate parity): the same readiness
+// grouped by component — open work, open blockers and colliding SEV-1/2
+// incidents per surface. Display only, never scored. Renders only when
+// the backend supplied a map (live panel) or the demo computed one;
+// an empty map says honestly that no components were recorded, instead
+// of showing an empty table dressed as "nothing at risk".
+function BlastRadiusSection({ blastRadius }) {
+  if (!blastRadius || !Array.isArray(blastRadius.rows)) return null;
+  const rows = blastRadius.rows;
+  if (rows.length === 0) {
+    return (
+      <div>
+        <h3>Blast radius</h3>
+        <p className="muted">{blastRadius.hasWork ? 'No components recorded on this release’s work — blast radius unknown, not empty.' : 'No work in this release to map.'}</p>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <h3>Blast radius</h3>
+      <p className="muted">What each surface of this release carries — open work, open blockers and colliding SEV-1/2 incidents, grouped by component. Display only: this never changes the score.</p>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.component}>
+            <strong>{r.component}</strong>
+            {` — ${r.openChildren.length} open, ${r.blockers.length} blocker${r.blockers.length === 1 ? '' : 's'}, ${r.sev1.length} SEV-1, ${r.sev2.length} SEV-2`}
+            {r.openChildren.length > 0 ? ` · Open: ${r.openChildren.join(', ')}` : ''}
+            {r.blockers.length > 0 ? ` · Blockers: ${r.blockers.join(', ')}` : ''}
+            {r.sev1.length > 0 ? ` · SEV-1: ${r.sev1.join(', ')}` : ''}
+            {r.sev2.length > 0 ? ` · SEV-2: ${r.sev2.join(', ')}` : ''}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// One-click Confluence Go/No-Go report (sweep ronde 13 — ShipGate
+// parity): publishes the current verdict as a dated Confluence page in
+// the space of a page already linked to the issue. A failed publish
+// changes nothing and the reason is shown — the button never claims a
+// report exists when Confluence refused it. Hidden on demo data (no
+// live Confluence to publish into).
+function PublishReportSection({ issueKey, siteUrl }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  if (!issueKey) return null;
+  const publish = async () => {
+    setBusy(true);
+    setError('');
+    setResult(null);
+    try {
+      const res = await invoke('publishGoNoGoReport', { issueKey });
+      if (res?.ok) setResult(res);
+      else setError(res?.error || 'Publish failed.');
+    } catch (e) {
+      setError(`Publish failed: ${String(e?.message || e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const href = result?.webui && siteUrl ? `${String(siteUrl).replace(/\/$/, '')}${result.webui}` : null;
+  return (
+    <div>
+      <button className="btn" onClick={publish} disabled={busy}>{busy ? 'Publishing…' : 'Publish Go/No-Go report to Confluence'}</button>
+      {result ? <p className="muted">Published “{result.title}” (score {result.score} — {result.band}). {href ? <a href={href} target="_blank" rel="noreferrer">Open the report</a> : `Page id ${result.pageId}.`}</p> : null}
+      {error ? <p className="muted">Could not publish: {error}</p> : null}
+    </div>
+  );
+}
+
 // Second-person approval panel (fix round 15): shows the Reviewer
 // status for one epic and lets a second person approve the release.
 // Rendered only when Reviewer is enabled for the project; the panel
@@ -1261,7 +1334,7 @@ function GovTimeline({ issueKey, projectKey }) {
   );
 }
 
-function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl, config, identity, people, peopleStatus, coverage }) {
+function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpenIssue, siteUrl, config, identity, people, peopleStatus, coverage, issueKey, blastRadius }) {
   const counts = readiness.counts || {};
   return (
     <div className="card">
@@ -1303,6 +1376,8 @@ function ReadinessCard({ title, subtitle, readiness, source, notes, demo, onOpen
         </ul>
       )}
       <PeopleSection people={people} peopleStatus={peopleStatus} />
+      <BlastRadiusSection blastRadius={blastRadius} />
+      {!demo && issueKey ? <PublishReportSection issueKey={issueKey} siteUrl={siteUrl} /> : null}
       {coverage && coverage.length > 0 ? (
         <div>
           <p className="source"><strong>Source coverage</strong> — what each source actually returned for this score. A source that could not be read never changes the score; it is reported here instead of silently falling back to Jira-only.</p>
@@ -1465,7 +1540,7 @@ export default function App() {
             </button>
           ))}
         </div>
-        <ReadinessCard title={`${epic.key} — ${epic.label}`} subtitle="Epic · demo" readiness={readiness} demo notes={readiness.notes} />
+        <ReadinessCard title={`${epic.key} — ${epic.label}`} subtitle="Epic · demo" readiness={readiness} demo notes={readiness.notes} issueKey={epic.key} blastRadius={buildBlastRadius(epic.input, readiness.incidents)} />
         <DependencyGraph input={epic.input} />
         <WhatIfPanel input={epic.input} readiness={readiness} />
       </div>
@@ -1493,6 +1568,8 @@ export default function App() {
         people={d.people}
         peopleStatus={d.peopleStatus}
         coverage={d.coverage}
+        issueKey={d.issueKey}
+        blastRadius={d.blastRadius}
       />
       <ReviewerPanel issueKey={d.issueKey} projectKey={d.config?.projectKey} context={{ cloudId: state.cloudId || null, siteUrl: state.siteUrl || null }} />
       <GovTimeline issueKey={d.issueKey} projectKey={d.config?.projectKey} />

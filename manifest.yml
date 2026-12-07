@@ -499,6 +499,16 @@ permissions:
     # installs with --confirm-scopes); until then the page read fails
     # to "freshness unknown", never to a broken score.
     - read:page:confluence
+    # write:page:confluence (sweep ronde 13): the one-click Confluence
+    # Go/No-Go report (POST /wiki/api/v2/pages in src/report.js). The
+    # Confluence v2 API uses ONLY granular scopes — the classic
+    # write:confluence-content covers v1 only and does NOT authorise a
+    # v2 create (verified against the Atlassian scope reference,
+    # 8 Dec 2026). Adding a scope requires the site admin to re-consent
+    # once after deploy (deploy.yml installs with --confirm-scopes);
+    # until then the publish call fails honestly with the scope named
+    # in the error, and nothing else changes.
+    - write:page:confluence
     - read:graph:issue:jira
     - read:graph:issue-status:jira
     - read:graph:issue-comment:jira
