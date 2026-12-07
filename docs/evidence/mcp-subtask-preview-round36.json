@@ -1,0 +1,51 @@
+{
+  "run_at": "2026-12-07T03:53:30.887Z",
+  "deploy_run": "47711705511",
+  "version": "v8.5.0",
+  "issueKey": "SBOX-1",
+  "dryRun": true,
+  "response": {
+    "issueKey": "SBOX-1",
+    "subtaskTypeId": "10005",
+    "subtaskTypeName": "Sub-task",
+    "subtasks": [
+      {
+        "itemKey": "SBOX-9",
+        "kind": "child",
+        "parentKey": "SBOX-9",
+        "parentIsEpic": false,
+        "summary": "Refine SBOX-9: Mobile checkout layout",
+        "itemUrl": "https://aldyfitry67.atlassian.net/browse/SBOX-9"
+      },
+      {
+        "itemKey": "SBOX-10",
+        "kind": "child",
+        "parentKey": "SBOX-10",
+        "parentIsEpic": false,
+        "summary": "Refine SBOX-10: Payment error states",
+        "itemUrl": "https://aldyfitry67.atlassian.net/browse/SBOX-10"
+      },
+      {
+        "itemKey": "SBOX-11",
+        "kind": "child",
+        "parentKey": "SBOX-11",
+        "parentIsEpic": false,
+        "summary": "Refine SBOX-11: Checkout analytics events",
+        "itemUrl": "https://aldyfitry67.atlassian.net/browse/SBOX-11"
+      }
+    ],
+    "created": [],
+    "failed": [],
+    "beforeScore": 81,
+    "beforeBand": "Ready",
+    "planAfterScore": 95,
+    "planAfterBand": "Ready",
+    "afterScore": 95,
+    "afterBand": "Ready",
+    "warnsEpicParent": false,
+    "dryRun": true,
+    "executed": false,
+    "commentPosted": false,
+    "note": "Dry run — nothing was written. Run again with dryRun:false and confirm:true to execute."
+  }
+}

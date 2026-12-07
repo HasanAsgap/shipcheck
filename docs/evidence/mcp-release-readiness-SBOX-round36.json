@@ -1,0 +1,47 @@
+{
+  "run_at": "2026-12-07T03:53:14.884Z",
+  "deploy_run": "47711705511",
+  "version": "v8.5.0",
+  "projectKey": "SBOX",
+  "response": {
+    "projectKey": "SBOX",
+    "versions": [
+      {
+        "name": "Unreleased",
+        "worstScore": 37,
+        "band": "Not ready",
+        "openBlockers": 1,
+        "openChildren": 9,
+        "epics": [
+          "SBOX-12",
+          "SBOX-1"
+        ]
+      }
+    ],
+    "epics": [
+      {
+        "key": "SBOX-12",
+        "summary": "Billing migration",
+        "score": 37,
+        "band": "Not ready",
+        "openBlockers": 1,
+        "openChildren": 6,
+        "versions": []
+      },
+      {
+        "key": "SBOX-1",
+        "summary": "Checkout revamp",
+        "score": 81,
+        "band": "Ready",
+        "openBlockers": 0,
+        "openChildren": 3,
+        "versions": []
+      }
+    ],
+    "identity": "user",
+    "cached": false,
+    "notes": [
+      "A version is only as ready as its worst epic (worst score, worst band). Epics with no fixVersion land in \"Unreleased\"."
+    ]
+  }
+}
