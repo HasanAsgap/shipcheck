@@ -81,16 +81,20 @@ live at `https://mcp.atlassian.com/forge/cc9d2c11-d724-4221-b7a9-6d7ff4a09686`
 (app id cc9d2c11-d724-4221-b7a9-6d7ff4a09686). Do NOT mark the entry down
 for a missing `rovo:mcp` — verify it in the manifest instead.
 
-**Live baselines (verified post-deploy, FRESH round 32, 6 Dec 21:42 WIB):**
+**Live baselines (verified post-deploy, FRESH independent round-36 re-run, 7 Dec 10:55 WIB, v8.5.0, deploy run 47711705511):**
 SHIP-1 Epic 49 Not ready (blocker SHIP-5; what-if resolve SHIP-5: 49 → 64,
-gate clears); SBOX-1: 89 Ready; SBOX-12: 37 Not ready. Reviewer Mode ON for
+gate clears); SBOX-1: 81 Ready (was 89 in rounds 32–35 — moved by the
+due-soon deduction, fixed −8 within 3 days of the 2026-12-10 due date;
+no code change, no Jira edit, all other findings identical; stable at 81
+until 10 Dec). SBOX-12: 37 Not ready. Reviewer Mode ON for
 SBOX; the `--request` guard correctly refuses SHIP-1 ("not enabled", no
 comment posted). SHIP-1 must never be moved to Done. Evidence:
-`docs/evidence/mcp-live-output-SHIP-1-round32.json`,
-`mcp-whatif-SHIP-5-round32.json`, `mcp-live-output-SBOX-1-round32.json`,
-`mcp-live-output-SBOX-12-round32.json`, `mcp-tools-round32.json`
-(6/6 tools, identity "user", source "twg+jira"). Round 31 (6 Dec 16:41
-WIB) showed identical numbers; baselines are stable.
+`docs/evidence/mcp-live-output-SHIP-1-round36.json`,
+`mcp-whatif-SHIP-5-round36.json`, `mcp-live-output-SBOX-1-round36.json`,
+`mcp-live-output-SBOX-12-round36.json`, `mcp-tools-round36.json`
+(8/8 tools, identity "user", source "twg+jira"). Round 35 (6 Dec 22:46
+UTC) showed SHIP-1 49, SBOX-1 89, SBOX-12 37; only SBOX-1 moved, by the
+calendar, not the code.
 **Clean site** (shipcheck-clean-test.atlassian.net): install proven 5 Dec
 (KAN-4 epic 82 Ready, TWG unavailable — org permission); seeder now takes
 a `site` input (round 28) and the clean-site seed run 47626250834 succeeded
