@@ -8,6 +8,13 @@
 > v5 (~2:57, file lokal files/shipcheck-demo-recut-v5.mp4, sha256 di
 > docs/DEVPOST-FINAL.md Field 10) adalah versi lama.
 > v4 (3:15, Unlisted https://youtu.be/MadgTqi0WCE) adalah versi sebelumnya.
+> STATUS 8 Des 2026 (fix round 13): v11-rev (102,57 dtk,
+> files/shipcheck-demo-v11-rev.mp4, sha256 142c8b8a…) BELUM di-upload —
+> end card-nya mem-pin v8.4.0 / 353/353 / 7 MCP tools, BASI terhadap
+> live v8.5.0 / 420/420 / 8 tools — perlu re-cut end card SEBELUM
+> upload. v10 tetap video Public yang jadi submission link (Field 10
+> DEVPOST-FINAL); v10 sendiri mem-pin v8.3.0 / 351/351 / 7 tools +
+> footage cut SBOX-1 era-89 — lihat era note di Field 10.
 > Dua baris narasi v1 sudah DIPERBAIKI di re-cut v2/v3: "three tools"
 > → "four tools", dan bonus penutup "Best Teamwork Graph integration" →
 > "Best app with Atlassian MCP". Jangan kutip naskah v1 sebagai isi video

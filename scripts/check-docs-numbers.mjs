@@ -191,6 +191,13 @@ for (const rel of DOCS) {
     check(!text.includes(prev.head), `${rel}: still says HEAD ${prev.head} — superseded by ${head || 'current main'}`);
     check(!text.includes(prev.run), `${rel}: still says deploy run ${prev.run} — superseded by ${deployRun || 'latest successful run'}`);
   }
+  // 5. Tool-count tripwire (fix round 13): ronde 12 shipped the 8th MCP
+  // tool but README + DEVPOST-FINAL kept saying "seven tools" — and this
+  // checker passed anyway, because it only counted tests/HEAD/run. The
+  // spelled-out stale phrases fail loudly now; "eight tools" must appear.
+  check(!text.includes('seven tools'), `${rel}: still says "seven tools" — the app has eight MCP tools since ronde 12`);
+  check(!text.includes('five reads + two'), `${rel}: still says "five reads + two" — the app has five reads + three guarded writes since ronde 12`);
+  check(text.includes('eight tools'), `${rel}: no "eight tools" — the MCP tool count in this doc is stale or missing`);
 }
 
 for (const n of notes) console.log(`  ${n}`);
