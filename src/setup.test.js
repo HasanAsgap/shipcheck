@@ -3,6 +3,10 @@
 // the real KVS / gate / MCP paths are exercised only after deploy.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { load as yamlLoad } from 'js-yaml';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { checkSetupStatus, probeKvs, setupProbeKey, SEED_WORKFLOW_URL, MCP_TOOL_COUNT } from './setup.js';
 
 const mapStore = (initial = {}) => {
@@ -62,18 +66,42 @@ test('checkSetupStatus: a healthy demo site reports all checks green', async () 
   assert.equal(r.githubPat.configured, false);
   assert.equal(r.mcp.ok, true);
   assert.equal(r.mcp.tools, MCP_TOOL_COUNT);
-  // Pin the real number: seven tools are declared under rovo:mcp in
+  // Pin the real number: eight tools are declared under rovo:mcp in
   // manifest.yml (round 22 added request-reviewer-approval, round 29
-  // added cut-open-children-to-version). The old value 5 survived from
-  // round 19 until round 28 caught the stale Setup card text; if an
-  // eighth tool ships, update the constant in setup.js AND this line
-  // together.
-  assert.equal(MCP_TOOL_COUNT, 7);
+  // added cut-open-children-to-version, ronde 12 added
+  // create-refinement-subtask). The old value 5 survived from round 19
+  // until round 28 caught the stale Setup card text, and the old value 7
+  // survived ronde 12 until fix round 13 caught it — the deployed v8.5.0
+  // card printed "7 tools answer" while the app has 8. If a ninth tool
+  // ships, update the constant in setup.js AND this line together.
+  assert.equal(MCP_TOOL_COUNT, 8);
   assert.equal(r.mcp.epics, 1);
   assert.equal(r.checks.length, 6);
   assert.ok(r.checks.every((c) => c.ok));
   assert.match(r.seeder.workflowUrl, /seed-demo\.yml/);
   assert.equal(r.seeder.workflowUrl, SEED_WORKFLOW_URL);
+});
+
+// Fix round 13: the pin above is self-consistent — it passes while the
+// constant is wrong, as ronde 12 proved (7 pinned, 8 declared). Derive
+// the count from manifest.yml itself so the next tool cannot drift the
+// Setup card again: the manifest is the source of truth for what
+// rovo:mcp exposes, and this test fails the moment the two disagree.
+test('MCP_TOOL_COUNT equals the tools declared under rovo:mcp in manifest.yml', () => {
+  const manifest = yamlLoad(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'manifest.yml'), 'utf8'));
+  const declared = manifest.modules['rovo:mcp'][0].tools;
+  assert.equal(declared.length, MCP_TOOL_COUNT);
+  assert.ok(declared.includes('create-refinement-subtask'));
+  assert.deepEqual([...declared].sort(), [
+    'create-refinement-subtask',
+    'cut-open-children-to-version',
+    'get-readiness',
+    'get-release-readiness',
+    'list-blockers',
+    'list-missing-context',
+    'request-reviewer-approval',
+    'simulate-what-if',
+  ]);
 });
 
 test('checkSetupStatus: a clean site (validator never ran) fails only that check', async () => {

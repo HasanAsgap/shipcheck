@@ -107,12 +107,17 @@ Forge resolver (src/index.js + src/actions.js)
 src/scoring.js — computeReadiness(input) → { score, band, gates, findings, breakdown }
 
 Rovo agent "ShipCheck" (rovo:agent) and MCP (rovo:mcp)
-expose the same seven tools: get-readiness, list-blockers,
+expose the same eight tools: get-readiness, list-blockers,
 list-missing-context, simulate-what-if, get-release-readiness,
-request-reviewer-approval, cut-open-children-to-version — the last
-two write: request-reviewer-approval asks a second
-person to review the release and posts the request as a comment on
-the epic; it never approves anything by itself.
+request-reviewer-approval, cut-open-children-to-version,
+create-refinement-subtask — the last three write:
+request-reviewer-approval asks a second person to review the release
+and posts the request as a comment on the epic; it never approves
+anything by itself. cut-open-children-to-version moves an epic's open
+children to a fixVersion and re-scores live (dry run first, confirm to
+execute). create-refinement-subtask creates a real refinement sub-task
+per selected open blocker or open child (dry-run preview first,
+confirm to execute; the live score can drop, and the preview says so).
 ```
 
 Why Teamwork Graph is the core, not a bolt-on: assignee overload and recent
