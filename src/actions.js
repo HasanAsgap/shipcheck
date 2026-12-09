@@ -99,6 +99,11 @@ export function compactReadiness(r) {
         lastUpdatedKnown: !!p.lastUpdated,
         fetchStatus: p.pageFetch || 'unknown',
         hasRollbackSection: typeof p.hasRollbackSection === 'boolean' ? p.hasRollbackSection : null,
+        // Fix ronde 17 — whether the page yields a publishable space,
+        // and which URL form it came from: the next live Publish
+        // failure is diagnosable here without Forge log access.
+        spaceIdKnown: typeof p.spaceId === 'string' && !!p.spaceId,
+        linkKind: p.linkKind || 'unknown',
       })),
     },
     // Fix round 23 — the gate mode + Reviewer flag as the MCP caller
