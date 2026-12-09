@@ -38,8 +38,28 @@
 // "No history yet" after many live checks).
 
 import { kvs } from '@forge/kvs';
-import { WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS, RUNBOOK_SLA_HOURS_MIN, RUNBOOK_SLA_HOURS_MAX, RUNBOOK_SLA_HOURS_DEFAULT } from './scoring.js';
+import { WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS, POLICY_PRESETS, RUNBOOK_SLA_HOURS_MIN, RUNBOOK_SLA_HOURS_MAX, RUNBOOK_SLA_HOURS_DEFAULT } from './scoring.js';
 import { unwrapEntityProperty } from './props.js';
+
+// Named policy presets (fix ronde 17 — the definitions live in scoring.js
+// so the frontend can import them; the helpers live here, next to
+// validateConfig, so a preset always goes through the same validation as
+// a hand-tuned config). getPolicyPreset returns a deep copy (mutating the
+// result never touches the definition); applyPolicyPreset returns the raw
+// config object to save (weights + bands + default SLA), or null for an
+// unknown id. Applying 'standard' yields the published defaults
+// (customized: false); 'strict' / 'hotfix' yield customized: true.
+export function getPolicyPreset(id) {
+  const preset = POLICY_PRESETS.find((p) => p.id === String(id || '').trim().toLowerCase());
+  if (!preset) return null;
+  return { id: preset.id, label: preset.label, description: preset.description, weights: { ...preset.weights }, bands: { ...preset.bands } };
+}
+
+export function applyPolicyPreset(id) {
+  const preset = getPolicyPreset(id);
+  if (!preset) return null;
+  return { weights: { ...preset.weights }, bands: { ...preset.bands }, runbookSlaHours: RUNBOOK_SLA_HOURS_DEFAULT };
+}
 
 // Jira project property that carries the same config JSON. Read with
 // read:jira-work from any install; written by a project admin via REST
