@@ -13,6 +13,7 @@ import {
   getApprovalRequest,
   readApprovalRequest,
   resolveApprovalRequest,
+  resolveApprovalRequestNames,
   MAX_REQUEST_REASON_CHARS,
 } from './approvalRequest.js';
 
@@ -394,4 +395,30 @@ test('resolveApprovalRequest reads property-aware and mirrors the resolved recor
   // A second resolve is a no-op (no longer pending).
   assert.equal(await resolveApprovalRequest('SHIP-1', 'approved', store, opts), false);
   assert.equal(mirrors.length, 1);
+});
+
+// Display-name fallbacks (fix ronde 17): a stored record must never show
+// a raw accountId UUID in the panel.
+test('parseApprovalRequest: a missing name falls back to a human label, never the raw account id', () => {
+  const parsed = parseApprovalRequest({ issueKey: 'SHIP-1', reviewerAccountId: '712020:abc-def', requestedByAccountId: '712020:xyz' });
+  assert.equal(parsed.reviewerName, 'the reviewer');
+  assert.equal(parsed.requestedByName, 'the agent');
+  assert.notEqual(parsed.reviewerName, '712020:abc-def');
+  assert.notEqual(parsed.requestedByName, '712020:xyz');
+});
+
+test('resolveApprovalRequestNames: resolves a UUID name via the fetcher; keeps the stored value on lookup failure', async () => {
+  const stored = parseApprovalRequest({ issueKey: 'SHIP-1', reviewerAccountId: '712020:abc-def', reviewerName: '712020:abc-def', requestedByAccountId: '712020:xyz', requestedByName: '712020:xyz' });
+  const resolved = await resolveApprovalRequestNames(stored, async (id) => (id === '712020:abc-def' ? 'Rani Reviewer' : null));
+  assert.equal(resolved.reviewerName, 'Rani Reviewer');
+  assert.equal(resolved.requestedByName, '712020:xyz', 'a failed lookup keeps the stored value');
+  assert.equal(stored.reviewerName, '712020:abc-def', 'the input record is not mutated');
+
+  const failing = await resolveApprovalRequestNames(stored, async () => { throw new Error('down'); });
+  assert.equal(failing.reviewerName, '712020:abc-def');
+  assert.equal(await resolveApprovalRequestNames(null, async () => 'x'), null);
+
+  const named = parseApprovalRequest({ ...baseArgs });
+  const untouched = await resolveApprovalRequestNames(named, async () => { throw new Error('must not be called'); });
+  assert.equal(untouched.reviewerName, 'Rani Reviewer');
 });
