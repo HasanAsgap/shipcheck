@@ -1,17 +1,23 @@
-// Post-deploy MCP verification round 36 — v8.5.0 (main 88da28e, deploy run
-// 47711705511). Read-only probe of the freshly deployed app: same baselines
+// Post-deploy MCP verification round 36 — v9.0.0 (main 5943f6e, deploy run
+// 48369527824). Read-only probe of the freshly deployed app: same baselines
 // Independent re-run of the round-35 probe. SBOX-1 moved 89 -> 81 since
 // round 35 (due-soon deduction, fixed -8 within 3 days of the 2026-12-10
-// due date; src/scoring.js dueSoonDays 3, dueSoon 8 — stable until 10 Dec).
+// due date; src/scoring.js dueSoonDays 3, dueSoon 8 — due date is TODAY
+// 10 Dec, so the -8 still applies if "due today" counts as due-soon;
+// if SBOX-1 reads otherwise, record the actual value honestly instead
+// of forcing 81).
 // SHIP-1 49, what-if 49 -> 64, SBOX-12 37 unchanged. Plus the
 // ronde-12 features live: 8th tool create-refinement-subtask (dry-run
 // preview only), per-source coverage map + peopleStatus in get-readiness,
-// incidents in list-blockers. No live cut, no restore, no writes of any
-// kind in this round.
+// incidents in list-blockers. Plus the RONDE-13 features live:
+// blastRadius rows in get-readiness (display-only, from the scorer's own
+// inputs) — asserted below. The Confluence publish is panel-only (not an
+// MCP tool) and needs admin re-consent first; NOT probed here.
+// No live cut, no restore, no writes of any kind in this round.
 //
 // Usage (token file is NEVER committed — copy the fresh .mcp-tokens.json
 // from the goal-dir mcp-client, chmod 600, run, delete it right after):
-//   DEPLOY_RUN=47711705511 VERSION=v8.5.0 node mcp-verify-round36.mjs
+//   DEPLOY_RUN=48369527824 VERSION=v9.0.0 node mcp-verify-round36.mjs
 //
 // Exits 1 if any tool errors or any assertion fails.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -21,7 +27,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 const MCP_URL = 'https://mcp.atlassian.com/forge/cc9d2c11-d724-4221-b7a9-6d7ff4a09686';
 const TOKEN_FILE = new URL('./.mcp-tokens.json', import.meta.url).pathname;
 const DEPLOY_RUN = process.env.DEPLOY_RUN || 'TBD';
-const VERSION = process.env.VERSION || 'v8.5.0';
+const VERSION = process.env.VERSION || 'v9.0.0';
 
 const saved = JSON.parse(readFileSync(TOKEN_FILE, 'utf8'));
 if (!saved.access_token) throw new Error('No access_token in .mcp-tokens.json — refresh via refresh-token.mjs first.');
@@ -85,6 +91,13 @@ if (!peopleStatus || typeof peopleStatus.attempted !== 'boolean') {
   failures.push(`get-readiness peopleStatus missing: ${JSON.stringify(peopleStatus)?.slice(0, 200)}`);
 } else {
   console.log(`[verify] peopleStatus: attempted=${peopleStatus.attempted} ok=${peopleStatus.ok}`);
+}
+// Ronde 13 live: blast radius rows in get-readiness (display-only).
+const blastRadius = ship1.json?.blastRadius;
+if (!blastRadius || !Array.isArray(blastRadius.rows)) {
+  failures.push(`get-readiness blastRadius missing: ${JSON.stringify(blastRadius)?.slice(0, 300)}`);
+} else {
+  console.log(`[verify] blastRadius: ${blastRadius.rows.length} rows, totals=${JSON.stringify(blastRadius.totals || {})}`);
 }
 save('mcp-live-output-SHIP-1-round36.json', { issueKey: 'SHIP-1', response: ship1.json });
 

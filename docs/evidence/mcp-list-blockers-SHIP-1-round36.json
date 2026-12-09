@@ -1,7 +1,7 @@
 {
-  "run_at": "2026-12-07T03:53:02.823Z",
-  "deploy_run": "47711705511",
-  "version": "v8.5.0",
+  "run_at": "2026-12-09T18:10:14.761Z",
+  "deploy_run": "48369527824",
+  "version": "v9.0.0",
   "issueKey": "SHIP-1",
   "response": {
     "issueKey": "SHIP-1",
@@ -19,9 +19,11 @@
     ],
     "openIncidentCount": 0,
     "incidents": [],
-    "identity": "user",
+    "identity": "app",
     "notes": [
       "1 PR(s) read live from the GitHub API.",
+      "Teamwork Graph could not read comments: error: Authentication Required",
+      "Teamwork Graph could not read linked goals: error: Authentication Required",
       "No runbook page linked — runbook freshness unknown."
     ]
   }

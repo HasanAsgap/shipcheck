@@ -1,7 +1,7 @@
 {
-  "run_at": "2026-12-07T03:53:18.617Z",
-  "deploy_run": "47711705511",
-  "version": "v8.5.0",
+  "run_at": "2026-12-09T18:10:36.858Z",
+  "deploy_run": "48369527824",
+  "version": "v9.0.0",
   "issueKey": "SBOX-1",
   "response": {
     "issueKey": "SBOX-1",
@@ -10,10 +10,10 @@
     "score": 81,
     "band": "Ready",
     "gates": [],
-    "source": "twg+jira",
-    "identity": "user",
+    "source": "jira-only",
+    "identity": "app",
     "topFindings": [
-      "high: Due in 3 day(s) with 3 open child issue(s)",
+      "high: Due in 1 day(s) with 3 open child issue(s)",
       "medium: 3 of 10 child issues still open",
       "medium: 1 assignee overloaded (>8 open items)"
     ],
@@ -21,7 +21,7 @@
       {
         "id": "due-soon",
         "severity": "high",
-        "title": "Due in 3 day(s) with 3 open child issue(s)",
+        "title": "Due in 1 day(s) with 3 open child issue(s)",
         "detail": "Due 2026-12-10.",
         "url": "https://aldyfitry67.atlassian.net/browse/SBOX-1",
         "action": "Confirm the date is still realistic with the team."
@@ -55,6 +55,10 @@
       "collidingIncidents": 0
     },
     "notes": [
+      "Teamwork Graph could not read comments: error: Authentication Required",
+      "Teamwork Graph could not read linked goals: error: Authentication Required",
+      "Teamwork Graph could not read team membership for 1 person — who-holds-what shows names without teams.",
+      "Teamwork Graph could not read assigned work for 1 person (error: Authentication Required) — their open work in this release is unknown, not empty.",
       "No runbook page linked — runbook freshness unknown."
     ],
     "coverage": [
@@ -85,10 +89,32 @@
       {
         "source": "teamwork-graph",
         "label": "Teamwork Graph",
-        "status": "read",
-        "detail": "17 comment(s); 0 goal(s)"
+        "status": "unknown",
+        "detail": "comments and goals could not be read (error: Authentication Required)"
       }
     ],
+    "blastRadius": {
+      "rows": [
+        {
+          "component": "No component",
+          "openChildren": [
+            "SBOX-9",
+            "SBOX-10",
+            "SBOX-11"
+          ],
+          "blockers": [],
+          "sev1": [],
+          "sev2": []
+        }
+      ],
+      "totals": {
+        "components": 1,
+        "openChildren": 3,
+        "openBlockers": 0,
+        "sev1": 0,
+        "sev2": 0
+      }
+    },
     "diagnostics": {
       "configSource": "defaults",
       "configCustomized": false,
@@ -114,21 +140,16 @@
         "accountId": "712020:57b019ab-cc40-4b02-9979-5e3844a8126a",
         "displayName": "Hasan Asgap",
         "openCount": 12,
-        "teamNames": [
-          "ShipCheck Demo"
-        ],
-        "teamsOk": true,
-        "openReleaseKeys": [
-          "SBOX-9",
-          "SBOX-10",
-          "SBOX-11"
-        ],
-        "releaseWorkOk": true
+        "teamNames": [],
+        "teamsOk": false,
+        "openReleaseKeys": [],
+        "releaseWorkOk": false
       }
     ],
     "peopleStatus": {
       "attempted": true,
-      "ok": true
+      "ok": false,
+      "error": "error: Authentication Required"
     }
   }
 }
