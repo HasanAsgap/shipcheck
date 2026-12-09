@@ -47,7 +47,7 @@ const DOCS = ['README.md', 'docs/DEVPOST-FINAL.md'];
 // README "Previous deployed" line names its version/head/run, and the checker below has no
 // exemption for that line. When a later round bumps the numbers,
 // move the values this round replaced into these lists in the same PR.
-const PREVIOUS_TEST_COUNTS = [136, 142, 161, 185, 207, 222, 234, 256, 261, 262, 266, 267, 281, 283, 299, 305, 311, 314, 330, 351, 353, 432];
+const PREVIOUS_TEST_COUNTS = [136, 142, 161, 185, 207, 222, 234, 256, 261, 262, 266, 267, 281, 283, 299, 305, 311, 314, 330, 351, 353, 432, 440];
 const PREVIOUS_DEPLOYS = [
   { version: 'v5.2.0', head: '7136ffdd', run: '47244663357' },
   { version: 'v5.3.0', head: '176a10ad', run: '47316018461' },
