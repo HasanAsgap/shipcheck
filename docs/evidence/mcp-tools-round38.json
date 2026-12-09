@@ -1,0 +1,39 @@
+{
+  "run_at": "2026-12-09T19:25:39.638Z",
+  "deploy_run": "48384527747",
+  "version": "v9.2.0",
+  "tools": [
+    {
+      "name": "get-readiness",
+      "description": "For one Jira work item (epic, story or task), returns a 0-100 release-confidence\nscore, the readiness band (Ready / At risk / Not ready), and the top blockers\nand missing context. Use it for \"is epic X ready to ship\" or \"how ready is X\".\n"
+    },
+    {
+      "name": "list-blockers",
+      "description": "For one Jira work item, lists the open issues blocking it (linked \"is blocked by\"),\nwith priority, status and link. Use it for \"what is blocking X\".\n"
+    },
+    {
+      "name": "list-missing-context",
+      "description": "For one Jira work item, lists what context is missing before it can ship:\nunapproved pull requests, stale or missing Confluence pages,\nno test evidence, overloaded assignees, due-date risk. Use it for\n\"what is missing for X to ship\".\n"
+    },
+    {
+      "name": "simulate-what-if",
+      "description": "For one Jira work item, simulates \"what if\" changes and returns the\nrelease-confidence score and band before and after, with assumptions\napplied. Numbers come from the same deterministic engine as the\npanel, not a guess. Give one assumption.\n"
+    },
+    {
+      "name": "get-release-readiness",
+      "description": "For one Jira project, returns the release roll-up: every fixVersion\nwith its worst epic score and band — a release is only as ready as\nits least-ready epic. Pass a version name to score one release alone.\n"
+    },
+    {
+      "name": "request-reviewer-approval",
+      "description": "Asks a second person to review a Jira work item: records a pending\napproval request and posts a comment naming the reviewer, the score\nand the open blockers. The request NEVER approves anything by itself\n— the reviewer approves in the panel.\n"
+    },
+    {
+      "name": "cut-open-children-to-version",
+      "description": "For one Jira work item, moves its open child issues to a fixVersion and re-scores live — the What-If cut as a real write. Dry run by default (preview only); set dryRun false AND confirm true to execute. Set restore true to undo a cut.\n"
+    },
+    {
+      "name": "create-refinement-subtask",
+      "description": "For one Jira work item, creates a refinement sub-task for each open blocker or open child not safe to cut. Dry run by default (preview only); set dryRun false AND confirm true to execute.\n"
+    }
+  ]
+}
