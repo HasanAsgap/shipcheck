@@ -195,7 +195,12 @@ export function buildApproval({ reviewerAccountId, reviewerName, score, band, cr
   if (!accountId) return { ok: false, errors: ['An approval needs the approver — no account id was given.'] };
   const approval = {
     reviewerAccountId: accountId,
-    reviewerName: typeof reviewerName === 'string' && reviewerName.trim() ? reviewerName.trim() : accountId,
+    // Fix ronde 17: the name used to fall back to the raw accountId UUID,
+    // which the panel then showed as the approver. A missing name now
+    // falls back to a human label; recordReviewerApproval resolves the
+    // caller's display name first, so this only fires when no name can
+    // be found at all.
+    reviewerName: typeof reviewerName === 'string' && reviewerName.trim() ? reviewerName.trim() : 'the reviewer',
     score: typeof score === 'number' ? score : null,
     band: typeof band === 'string' ? band : null,
     criticalBlockers: Array.isArray(criticalBlockers)
