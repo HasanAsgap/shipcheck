@@ -36,13 +36,13 @@ import { makeResolver } from '@forge/resolver';
 import * as forgeApi from '@forge/api';
 const api = forgeApi.default;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
-import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchGateProperty, fetchReviewerProperty, putReviewerProperty, fetchApprovalRequestProperty, putApprovalRequestProperty, fetchIssueAssignee } from './jira.js';
+import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchGateProperty, fetchReviewerProperty, putReviewerProperty, fetchApprovalRequestProperty, putApprovalRequestProperty, fetchIssueAssignee, fetchUserDisplayName } from './jira.js';
 import { getHistory } from './history.js';
 import { getProjectConfig, saveProjectConfig, validateConfig } from './config.js';
 import { getGithubPatStatus, saveGithubPat, clearGithubPat, validatePat } from './github.js';
 import { getGateMode, saveGateMode, getGateLastRun, getOverrideReason, saveOverrideReason, GATE_MODES } from './gatemode.js';
 import { getReviewerEnabled, saveReviewerEnabled, getApproval, saveApproval, buildApproval, isApprovalValid } from './reviewer.js';
-import { getApprovalRequest, resolveApprovalRequest } from './approvalRequest.js';
+import { getApprovalRequest, resolveApprovalRequest, resolveApprovalRequestNames } from './approvalRequest.js';
 import { checkSetupStatus } from './setup.js';
 import { getGovEvents, synthesizeRequestEvents } from './govlog.js';
 import { isDone } from './scoring.js';
@@ -355,7 +355,9 @@ export const handler = makeResolver({
     // write was partition-invisible. The synthesized event is computed
     // in the response only, never stored.
     const approvalRequest = issueKey
-      ? await getApprovalRequest(issueKey, undefined, { fetchProperty: (ik) => fetchApprovalRequestProperty(ik) })
+      // Fix ronde 17: resolve a stored name that fell back to the raw
+      // accountId UUID, so the timeline never shows the UUID.
+      ? await resolveApprovalRequestNames(await getApprovalRequest(issueKey, undefined, { fetchProperty: (ik) => fetchApprovalRequestProperty(ik) }), fetchUserDisplayName)
       : null;
     const events = synthesizeRequestEvents(
       [
@@ -418,7 +420,7 @@ export const handler = makeResolver({
         assignee,
         validity: { valid: false, reason: 'unverified' },
         reviewerSuggestions: [],
-        approvalRequest: await getApprovalRequest(issueKey, undefined, { fetchProperty: (ik) => fetchApprovalRequestProperty(ik) }),
+        approvalRequest: await resolveApprovalRequestNames(await getApprovalRequest(issueKey, undefined, { fetchProperty: (ik) => fetchApprovalRequestProperty(ik) }), fetchUserDisplayName),
         error: r.error,
       };
     }
@@ -438,7 +440,7 @@ export const handler = makeResolver({
     // lives in the MCP partition's KVS, so a KVS-only read made the
     // panel say "No second-person approval recorded" (live 5 Dec 2026
     // on SBOX-35).
-    const approvalRequest = await getApprovalRequest(issueKey, undefined, { fetchProperty: (ik) => fetchApprovalRequestProperty(ik) });
+    const approvalRequest = await resolveApprovalRequestNames(await getApprovalRequest(issueKey, undefined, { fetchProperty: (ik) => fetchApprovalRequestProperty(ik) }), fetchUserDisplayName);
     // Fix round 19: the caller cannot approve their own release, so they
     // are filtered out of the shortlist here (collectReadiness does not
     // know who called). The count + sources are logged so the Teamwork
@@ -508,7 +510,12 @@ export const handler = makeResolver({
     }
     const built = buildApproval({
       reviewerAccountId: caller.accountId,
-      reviewerName: caller.displayName,
+      // Fix ronde 17: resolve the caller's display name when the Forge
+      // context carries none, so the stored approval never falls back
+      // to the raw accountId UUID as the approver's name.
+      reviewerName: caller.displayName && String(caller.displayName).trim()
+        ? caller.displayName
+        : await fetchUserDisplayName(caller.accountId).catch(() => null),
       score: r.readiness.score,
       band: r.readiness.band,
       criticalBlockers: openCriticalBlockerKeys(r),
