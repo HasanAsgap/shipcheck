@@ -1,0 +1,28 @@
+{
+  "run_at": "2026-12-09T19:25:51.343Z",
+  "deploy_run": "48384527747",
+  "version": "v9.2.0",
+  "issueKey": "SHIP-1",
+  "response": {
+    "issueKey": "SHIP-1",
+    "score": 49,
+    "band": "Not ready",
+    "openBlockerCount": 1,
+    "blockers": [
+      {
+        "key": "SHIP-5",
+        "summary": "Payment provider sandbox down",
+        "status": "Backlog",
+        "priority": "Highest",
+        "url": "https://aldyfitry67.atlassian.net/browse/SHIP-5"
+      }
+    ],
+    "openIncidentCount": 0,
+    "incidents": [],
+    "identity": "user",
+    "notes": [
+      "1 PR(s) read live from the GitHub API.",
+      "No runbook page linked — runbook freshness unknown."
+    ]
+  }
+}
