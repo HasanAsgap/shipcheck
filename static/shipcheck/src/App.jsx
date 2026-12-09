@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { invoke, router, view, requestJira } from '@forge/bridge';
-import { computeReadiness, simulateWhatIf, isDone, WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS, RUNBOOK_SLA_PRESETS, RUNBOOK_SLA_HOURS_DEFAULT } from '../../../src/scoring.js';
+import { computeReadiness, simulateWhatIf, isDone, WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS, POLICY_PRESETS, RUNBOOK_SLA_PRESETS, RUNBOOK_SLA_HOURS_DEFAULT } from '../../../src/scoring.js';
 import { buildGraph } from '../../../src/graph.js';
 import { buildBlastRadius } from '../../../src/blastradius.js';
 import { issueBrowsePath, evidenceNav } from '../../../src/urls.js';
@@ -201,6 +201,21 @@ function ProjectSettings({ projectKey }) {
   const setWeight = (k, v) => setDraft({ ...draft, weights: { ...draft.weights, [k]: v } });
   const setBand = (k, v) => setDraft({ ...draft, bands: { ...draft.bands, [k]: v } });
   const setSla = (v) => setDraft({ ...draft, runbookSlaHours: v });
+  // Named policy preset (fix ronde 17): one click fills the tunable
+  // weights + bands from POLICY_PRESETS; the admin still saves as usual.
+  const presetOf = (d) => {
+    if (!d) return '';
+    const hit = POLICY_PRESETS.find((p) =>
+      TUNABLE_WEIGHTS.every((k) => d.weights[k] === p.weights[k]) &&
+      d.bands.readyAt === p.bands.readyAt && d.bands.atRiskAt === p.bands.atRiskAt);
+    return hit ? hit.id : '';
+  };
+  const applyPreset = (id) => {
+    const p = POLICY_PRESETS.find((x) => x.id === id);
+    if (!p) return;
+    setDraft({ ...draft, weights: { ...draft.weights, ...p.weights }, bands: { ...p.bands } });
+    setStatus(`Preset “${p.label}” applied to the draft — Save settings to use it.`);
+  };
   const save = async () => {
     setSaving(true);
     setStatus('');
@@ -236,6 +251,15 @@ function ProjectSettings({ projectKey }) {
         {' '}The runbook freshness SLA decides when a stale runbook costs 8 points — 1 hour is the demo-proof setting (link a real runbook page, wait an hour, watch the score drop 8 live).
       </p>
       <div className="settings-grid">
+        <label className="settings-row">
+          Policy preset
+          <select value={presetOf(draft)} onChange={(e) => applyPreset(e.target.value)}>
+            <option value="">Custom (hand-tuned)</option>
+            {POLICY_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>{p.label}</option>
+            ))}
+          </select>
+        </label>
         {TUNABLE_WEIGHTS.map((k) => (
           <label key={k} className="settings-row">
             {WEIGHT_LABELS[k]}
