@@ -81,12 +81,13 @@ test('parseApproval normalizes, upper-cases + dedupes blocker keys, rejects no-a
   assert.equal(parseApproval({ reviewerAccountId: 'abc', score: 'high' }).score, null);
 });
 
-test('buildApproval requires an approver; defaults name to the account id', () => {
+test('buildApproval requires an approver; a missing name falls back to a human label, never the raw account id (fix ronde 17)', () => {
   const bad = buildApproval({ reviewerAccountId: '  ' });
   assert.equal(bad.ok, false);
   const built = buildApproval({ reviewerAccountId: 'abc', score: 70, band: 'Ready', criticalBlockers: ['ship-9'] });
   assert.equal(built.ok, true);
-  assert.equal(built.approval.reviewerName, 'abc');
+  assert.equal(built.approval.reviewerName, 'the reviewer');
+  assert.notEqual(built.approval.reviewerName, 'abc');
   assert.deepEqual(built.approval.criticalBlockers, ['SHIP-9']);
   assert.equal(typeof built.approval.approvedAt, 'number');
 });
