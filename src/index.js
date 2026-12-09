@@ -36,7 +36,7 @@ import { makeResolver } from '@forge/resolver';
 import * as forgeApi from '@forge/api';
 const api = forgeApi.default;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
-import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchGateProperty, fetchReviewerProperty, putReviewerProperty, fetchApprovalRequestProperty, putApprovalRequestProperty, fetchIssueAssignee, fetchUserDisplayName } from './jira.js';
+import { collectReadiness, collectProjectReadiness, fetchProjectProperty, fetchGateProperty, fetchReviewerProperty, putReviewerProperty, fetchApprovalRequestProperty, putApprovalRequestProperty, fetchIssueAssignee, fetchUserDisplayName, pickPublishSpace } from './jira.js';
 import { getHistory } from './history.js';
 import { getProjectConfig, saveProjectConfig, validateConfig } from './config.js';
 import { getGithubPatStatus, saveGithubPat, clearGithubPat, validatePat } from './github.js';
@@ -196,13 +196,23 @@ export const handler = makeResolver({
     }
     const r = await collectReadiness(issueKey, payload?.context || {});
     if (!r.ok) return { ok: false, error: `Could not score ${issueKey} right now: ${r.error}` };
-    const spaceId = (r.input?.pages || []).find((p) => typeof p?.spaceId === 'string' && p.spaceId)?.spaceId || null;
-    if (!spaceId) {
+    // Fix ronde 17 — the space comes from the first linked page with a
+    // readable spaceId (pickPublishSpace in src/jira.js, which also
+    // resolves display-URL / tiny-link pages by title). The old inline
+    // find returned the same null, but its error hid WHY every linked
+    // page failed — live 10 Dec 2026 the user re-linked the same
+    // unresolvable form three times. The diagnosis now names each page.
+    const picked = pickPublishSpace(r.input?.pages || []);
+    if (!picked.spaceId) {
+      const detail = picked.diagnosis?.length
+        ? ` Linked pages: ${picked.diagnosis.slice(0, 3).join('; ')}.`
+        : ' No Confluence page is linked to the issue.';
       return {
         ok: false,
-        error: `No Confluence space to publish into — no page linked to ${issueKey} has a readable space. Link a Confluence page to the issue first, then publish.`,
+        error: `No Confluence space to publish into — no page linked to ${issueKey} has a readable space.${detail} Link a Confluence page to the issue with its full URL (…/spaces/<KEY>/pages/<ID>/…), then publish.`,
       };
     }
+    const spaceId = picked.spaceId;
     const title = reportTitle(issueKey);
     const storageValue = buildReportStorage({
       issueKey,
