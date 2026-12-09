@@ -1,0 +1,41 @@
+{
+  "run_at": "2026-12-09T19:26:32.289Z",
+  "deploy_run": "48384527747",
+  "version": "v9.2.0",
+  "issueKey": "SBOX-1",
+  "dryRun": true,
+  "response": {
+    "issueKey": "SBOX-1",
+    "mode": "cut",
+    "targetVersion": "1.0",
+    "versionCreated": false,
+    "children": [
+      {
+        "key": "SBOX-11",
+        "summary": "Checkout analytics events",
+        "previousVersions": []
+      },
+      {
+        "key": "SBOX-10",
+        "summary": "Payment error states",
+        "previousVersions": []
+      },
+      {
+        "key": "SBOX-9",
+        "summary": "Mobile checkout layout",
+        "previousVersions": []
+      }
+    ],
+    "moved": [],
+    "failed": [],
+    "beforeScore": 81,
+    "beforeBand": "Ready",
+    "afterScore": 95,
+    "afterBand": "Ready",
+    "scoreMatchesPlan": false,
+    "dryRun": true,
+    "executed": false,
+    "commentPosted": false,
+    "note": "Dry run — nothing was written. Run again with dryRun:false and confirm:true to execute."
+  }
+}
