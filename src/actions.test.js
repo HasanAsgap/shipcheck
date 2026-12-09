@@ -110,9 +110,9 @@ test('compactReadiness diagnostics report the runbook rollback state per page', 
     },
   });
   assert.deepEqual(r.diagnostics.pages, [
-    { title: 'Decision: ship it', lastUpdatedKnown: true, fetchStatus: 'ok', hasRollbackSection: null },
-    { title: 'Runbook: checkout deploy', lastUpdatedKnown: true, fetchStatus: 'ok', hasRollbackSection: false },
-    { title: 'Runbook: billing deploy', lastUpdatedKnown: false, fetchStatus: 'http-403', hasRollbackSection: null },
+    { title: 'Decision: ship it', lastUpdatedKnown: true, fetchStatus: 'ok', hasRollbackSection: null, spaceIdKnown: false, linkKind: 'unknown' },
+    { title: 'Runbook: checkout deploy', lastUpdatedKnown: true, fetchStatus: 'ok', hasRollbackSection: false, spaceIdKnown: false, linkKind: 'unknown' },
+    { title: 'Runbook: billing deploy', lastUpdatedKnown: false, fetchStatus: 'http-403', hasRollbackSection: null, spaceIdKnown: false, linkKind: 'unknown' },
   ]);
 });
 
@@ -203,8 +203,8 @@ test('compactReadiness diagnostics expose the applied config + page freshness (f
     pages: [
       // Fix round 12: hasRollbackSection rides along (null here — neither
       // fixture page carries a body-read result).
-      { title: 'Runbook: checkout rollback (ShipCheck proof)', lastUpdatedKnown: true, fetchStatus: 'ok', hasRollbackSection: null },
-      { title: 'Decision log', lastUpdatedKnown: false, fetchStatus: 'http-403', hasRollbackSection: null },
+      { title: 'Runbook: checkout rollback (ShipCheck proof)', lastUpdatedKnown: true, fetchStatus: 'ok', hasRollbackSection: null, spaceIdKnown: false, linkKind: 'unknown' },
+      { title: 'Decision log', lastUpdatedKnown: false, fetchStatus: 'http-403', hasRollbackSection: null, spaceIdKnown: false, linkKind: 'unknown' },
     ],
   });
   // Missing config/input degrade to unknown/null/[] — never throw.
