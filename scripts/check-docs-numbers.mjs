@@ -198,6 +198,11 @@ for (const rel of DOCS) {
   check(!text.includes('seven tools'), `${rel}: still says "seven tools" — the app has eight MCP tools since ronde 12`);
   check(!text.includes('five reads + two'), `${rel}: still says "five reads + two" — the app has five reads + three guarded writes since ronde 12`);
   check(text.includes('eight tools'), `${rel}: no "eight tools" — the MCP tool count in this doc is stale or missing`);
+  // 6. Test-count tripwire (fix ronde 17): README + DEVPOST-FINAL said
+  // "420 unit tests" in prose while "432/432" appeared elsewhere — the
+  // "N/N" denylist above never saw it, and the round-17 judge called it
+  // the single biggest credibility hit. The bare phrase fails loudly now.
+  check(!text.includes('420 unit tests'), `${rel}: still says "420 unit tests" — the suite is ${testTotal} tests`);
 }
 
 for (const n of notes) console.log(`  ${n}`);
