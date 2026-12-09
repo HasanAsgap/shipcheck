@@ -726,10 +726,110 @@ export async function fetchUserDisplayName(accountId, deps = {}) {
   }
 }
 
-function confluencePageIdFromUrl(url) {
-  if (!url) return null;
-  const m = String(url).match(/\/pages\/(\d+)(?:\/|$)/);
-  return m ? m[1] : null;
+// Fix ronde 17 (publish resolver) — WHY the live Publish failed 6x
+// (10 Dec 2026, SHIP-1): every linked page read `spaceId: null`, so
+// publishGoNoGoReport refused with "no page linked has a readable
+// space". The live diagnostics (MCP round 36) proved the cause: the
+// linked page's fetchStatus was 'skipped', i.e. its remote-link URL
+// carried NO `/pages/<digits>` — the old confluencePageIdFromUrl
+// returned null, the v2 metadata GET never ran, and spaceId stayed
+// null. Jira remote links to Confluence pages are NOT always canonical:
+// the UI also stores old-style `/display/<KEY>/<Title>` URLs, tiny
+// links (`/wiki/x/<token>`) and `viewpage.action?pageId=<id>` URLs,
+// none of which match `/pages/<digits>`. This parser reads every form
+// it can: { pageId, spaceKey, title, linkKind } — linkKind is
+// 'canonical' | 'viewpage' | 'display' | 'tiny' | 'space' | 'unknown'.
+// A display URL yields the space key + a decoded title; the title then
+// resolves the page (and its spaceId) through the v2 title lookup in
+// fetchLinkedPages — read:page:confluence, already held, no new scope.
+// A tiny link yields neither id nor key: only the remote link's own
+// title can save it. v1 is NOT a fallback: /rest/api/content returns
+// HTTP 410 Gone for Forge/OAuth calls (fix round 19e), and the v2
+// spaces endpoint needs read:space:confluence, which the app does not
+// hold — so a link that yields no id and no usable title stays
+// unresolvable, with a spaceNote that says exactly how to fix it
+// (re-link the page with its full URL). Exported for unit tests.
+export function parseConfluencePageLink(url) {
+  const raw = String(url || '');
+  const empty = { pageId: null, spaceKey: null, title: null, linkKind: 'unknown' };
+  if (!raw) return empty;
+  let m = raw.match(/\/spaces\/([A-Za-z0-9_~.+-]+)\/pages\/(\d+)(?:\/|$)/);
+  if (m) return { pageId: m[2], spaceKey: m[1], title: null, linkKind: 'canonical' };
+  m = raw.match(/[?&]pageId=(\d+)(?:&|$)/);
+  if (m) return { pageId: m[1], spaceKey: null, title: null, linkKind: 'viewpage' };
+  m = raw.match(/\/pages\/(\d+)(?:\/|$)/);
+  if (m) return { pageId: m[1], spaceKey: null, title: null, linkKind: 'canonical' };
+  m = raw.match(/\/display\/([A-Za-z0-9_~.+-]+)\/([^/?#]+)/);
+  if (m) {
+    let title = null;
+    try {
+      title = decodeURIComponent(m[2].replace(/\+/g, ' ')).trim() || null;
+    } catch {
+      title = null;
+    }
+    return { pageId: null, spaceKey: m[1], title, linkKind: 'display' };
+  }
+  if (/\/wiki\/x\/[A-Za-z0-9]+/.test(raw)) return { pageId: null, spaceKey: null, title: null, linkKind: 'tiny' };
+  m = raw.match(/\/spaces\/([A-Za-z0-9_~.+-]+)(?:\/|$)/);
+  if (m) return { pageId: null, spaceKey: m[1], title: null, linkKind: 'space' };
+  return empty;
+}
+
+// A remote link's own title is usable for the v2 title lookup only
+// when it names the page — Jira's generic fallbacks ('Confluence page',
+// 'Wiki Page') name nothing and would resolve the WRONG page.
+function isUsableLinkTitle(title) {
+  const t = String(title || '').trim();
+  if (!t) return false;
+  const lower = t.toLowerCase();
+  return lower !== 'confluence page' && lower !== 'wiki page';
+}
+
+// Resolve a Confluence page by exact title through the v2 list
+// endpoint (GET /wiki/api/v2/pages?title=… — read:page:confluence,
+// already held). Returns { pageId, spaceId } on an exact
+// case-insensitive title match, else null. Never throws. The lookup is
+// the fallback for links whose URL carries no page id (display URLs,
+// tiny links with a real title): without it those links can never yield
+// a space, and Publish fails even though the page is linked and
+// readable. When several pages share the title the first exact match
+// wins — the resolved page id is recorded on the page entry, so a
+// wrong-space publish is auditable in the diagnostics.
+async function resolvePageByTitle(title, confluenceGetFn, rc) {
+  const want = String(title || '').trim().toLowerCase();
+  if (!want) return null;
+  try {
+    const lr = await confluenceGetFn(`/wiki/api/v2/pages?title=${encodeURIComponent(String(title).trim())}&limit=10`, rc);
+    if (!lr?.ok || !Array.isArray(lr.json?.results)) return null;
+    const hit = lr.json.results.find(
+      (r) => typeof r?.title === 'string' && r.title.trim().toLowerCase() === want && r?.id != null && typeof r?.spaceId === 'string' && r.spaceId,
+    );
+    return hit ? { pageId: String(hit.id), spaceId: String(hit.spaceId) } : null;
+  } catch {
+    return null;
+  }
+}
+
+// Pick the space a Go/No-Go report publishes into: the first linked
+// page with a readable spaceId wins. Pure — the resolver
+// (publishGoNoGoReport) calls it on the pages collectReadiness already
+// resolved, so no API call happens here. When nothing resolves, the
+// diagnosis names EVERY linked page and why it yielded no space — the
+// old error ("no page linked has a readable space") hid that, so a
+// user could re-link the same unresolvable form forever. Returns
+// { spaceId, pageId, diagnosis } — diagnosis is null on success, else
+// an array of per-page reason strings (empty when no page is linked
+// at all). Exported for unit tests.
+export function pickPublishSpace(pages) {
+  const list = Array.isArray(pages) ? pages : [];
+  const withSpace = list.find((p) => typeof p?.spaceId === 'string' && p.spaceId);
+  if (withSpace) return { spaceId: withSpace.spaceId, pageId: withSpace.id || null, diagnosis: null };
+  const diagnosis = list.map((p) => {
+    const title = p?.title || 'linked page';
+    const reason = p?.spaceNote || (p?.pageFetch ? `page read ${p.pageFetch}` : 'no space found');
+    return `“${title}” (${p?.linkKind || 'unknown'}): ${reason}`;
+  });
+  return { spaceId: null, pageId: null, diagnosis };
 }
 
 // Does a Confluence storage-format body (XHTML) contain a rollback
@@ -773,7 +873,10 @@ export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
       for (const rl of Array.isArray(remote) ? remote : []) {
         const url = rl.object?.url || '';
         if (!/atlassian\.net\/wiki|confluence/i.test(url)) continue;
-        const pageId = confluencePageIdFromUrl(url);
+        const linkTitle = rl.object?.title || 'Confluence page';
+        const parsed = parseConfluencePageLink(url);
+        let pageId = parsed.pageId;
+        const spaceKey = parsed.spaceKey;
         let lastUpdated = null;
         // Sweep ronde 13 — the Go/No-Go report publishes into the space
         // of a page already linked here, so the v2 metadata read also
@@ -786,12 +889,44 @@ export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
         // `version.when` — Confluence v2 names the field `createdAt`
         // (v1 used `when`). Accept both so either representation works.
         let pageFetch = 'skipped';
+        let spaceNote = null;
+        // Fix ronde 17 — a link whose URL carries no page id (display
+        // URL, tiny link) never reached the v2 GET below, so its space
+        // stayed null and Publish failed for every linked page (live
+        // 10 Dec 2026, SHIP-1, 6 clicks, 2 browsers). Resolve it by
+        // exact title through the v2 list endpoint — same
+        // read:page:confluence scope, no new consent. The display slug
+        // is the title; a tiny link falls back to the remote link's own
+        // title when it names the page. A generic title ('Wiki Page')
+        // names nothing: the link stays unresolvable and spaceNote says
+        // how to fix it. A spaceId resolved by title SURVIVES a failed
+        // metadata GET below — the publish anchor is the space, not the
+        // freshness read.
+        if (!pageId) {
+          const lookupTitle = parsed.title || (isUsableLinkTitle(linkTitle) ? linkTitle : null);
+          if (lookupTitle) {
+            const hit = await resolvePageByTitle(lookupTitle, confluenceGetFn, rc);
+            if (hit) {
+              pageId = hit.pageId;
+              spaceId = hit.spaceId;
+            } else {
+              pageFetch = 'title-lookup-miss';
+              spaceNote = `title lookup found no page titled “${lookupTitle}” — re-link the page with its full URL (…/spaces/<KEY>/pages/<ID>/…)`;
+            }
+          } else if (parsed.linkKind === 'tiny') {
+            spaceNote = 'short link — the URL carries no page id and the link title names no page; re-link the page with its full URL (…/spaces/<KEY>/pages/<ID>/…)';
+          } else if (parsed.linkKind === 'space') {
+            spaceNote = 'space home link, not a page — link a page inside the space instead';
+          } else {
+            spaceNote = 'unrecognised Confluence URL form — re-link the page with its full URL (…/spaces/<KEY>/pages/<ID>/…)';
+          }
+        }
         if (pageId) {
           try {
             const cr = await confluenceGetFn(`/wiki/api/v2/pages/${pageId}`, rc);
             if (cr.ok) {
               lastUpdated = cr.json.version?.createdAt || cr.json.version?.when || null;
-              spaceId = typeof cr.json?.spaceId === 'string' ? cr.json.spaceId : null;
+              if (!spaceId) spaceId = typeof cr.json?.spaceId === 'string' ? cr.json.spaceId : null;
               pageFetch = lastUpdated ? 'ok' : 'no-version';
             } else {
               pageFetch = `http-${cr.status || 0}`;
@@ -812,7 +947,7 @@ export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
         // Fail-safe: any failure leaves hasRollbackSection null and a
         // VISIBLE note — the engine then treats rollback as unknown,
         // never as present and never as absent.
-        const pageOut = { id: pageId || url, title: rl.object?.title || 'Confluence page', url, lastUpdated, pageFetch, spaceId };
+        const pageOut = { id: pageId || url, title: linkTitle, url, lastUpdated, pageFetch, spaceId, spaceKey, linkKind: parsed.linkKind, spaceNote };
         if (pageId && /runbook/i.test(pageOut.title) && pageFetch !== 'skipped' && !pageFetch.startsWith('http-') && pageFetch !== 'error') {
           try {
             const br = await confluenceGetFn(`/wiki/api/v2/pages/${pageId}?body-format=storage`, rc);
