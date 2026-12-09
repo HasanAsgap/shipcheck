@@ -1,0 +1,156 @@
+{
+  "run_at": "2026-12-09T19:16:50.327Z",
+  "deploy_run": "48380292447",
+  "version": "v9.1.0",
+  "issueKey": "SBOX-1",
+  "response": {
+    "issueKey": "SBOX-1",
+    "summary": "Checkout revamp",
+    "status": "In Progress",
+    "score": 81,
+    "band": "Ready",
+    "gates": [],
+    "source": "twg+jira",
+    "identity": "user",
+    "topFindings": [
+      "high: Due in 1 day(s) with 3 open child issue(s)",
+      "medium: 3 of 10 child issues still open",
+      "medium: 1 assignee overloaded (>8 open items)"
+    ],
+    "findings": [
+      {
+        "id": "due-soon",
+        "severity": "high",
+        "title": "Due in 1 day(s) with 3 open child issue(s)",
+        "detail": "Due 2026-12-10.",
+        "url": "https://aldyfitry67.atlassian.net/browse/SBOX-1",
+        "action": "Confirm the date is still realistic with the team."
+      },
+      {
+        "id": "open-children",
+        "severity": "medium",
+        "title": "3 of 10 child issues still open",
+        "detail": "SBOX-9, SBOX-10, SBOX-11",
+        "url": "https://aldyfitry67.atlassian.net/browse/SBOX-9",
+        "action": "Close, defer or split the remaining child issues."
+      },
+      {
+        "id": "assignee-overload",
+        "severity": "medium",
+        "title": "1 assignee overloaded (>8 open items)",
+        "detail": "Hasan Asgap: 12 open",
+        "url": "https://aldyfitry67.atlassian.net/browse/SBOX-1",
+        "action": "Rebalance work before the release."
+      }
+    ],
+    "counts": {
+      "children": 10,
+      "openChildren": 3,
+      "openBlockers": 0,
+      "openPullRequests": 0,
+      "prsFromRemoteLinks": 0,
+      "prsUnknown": false,
+      "linkedPages": 1,
+      "openIncidents": 0,
+      "collidingIncidents": 0
+    },
+    "notes": [
+      "No runbook page linked — runbook freshness unknown."
+    ],
+    "coverage": [
+      {
+        "source": "jira",
+        "label": "Jira",
+        "status": "read",
+        "detail": "10 child issue(s); 0 blocker(s); 0 open SEV-1/2 incident(s) checked"
+      },
+      {
+        "source": "confluence",
+        "label": "Confluence",
+        "status": "read",
+        "detail": "1 page(s) linked"
+      },
+      {
+        "source": "bitbucket",
+        "label": "Bitbucket",
+        "status": "empty",
+        "detail": "no Bitbucket PR links on this issue"
+      },
+      {
+        "source": "github",
+        "label": "GitHub",
+        "status": "empty",
+        "detail": "no GitHub PR links on this issue"
+      },
+      {
+        "source": "teamwork-graph",
+        "label": "Teamwork Graph",
+        "status": "read",
+        "detail": "17 comment(s); 0 goal(s)"
+      }
+    ],
+    "blastRadius": {
+      "rows": [
+        {
+          "component": "No component",
+          "openChildren": [
+            "SBOX-9",
+            "SBOX-10",
+            "SBOX-11"
+          ],
+          "blockers": [],
+          "sev1": [],
+          "sev2": []
+        }
+      ],
+      "totals": {
+        "components": 1,
+        "openChildren": 3,
+        "openBlockers": 0,
+        "sev1": 0,
+        "sev2": 0
+      }
+    },
+    "diagnostics": {
+      "configSource": "defaults",
+      "configCustomized": false,
+      "runbookSlaHours": 2160,
+      "pages": [
+        {
+          "title": "Decision: new checkout flow",
+          "lastUpdatedKnown": true,
+          "fetchStatus": "ok"
+        }
+      ]
+    },
+    "reviewer": {
+      "enabled": true,
+      "source": "property"
+    },
+    "gateMode": {
+      "mode": "warn",
+      "source": "defaults"
+    },
+    "people": [
+      {
+        "accountId": "712020:57b019ab-cc40-4b02-9979-5e3844a8126a",
+        "displayName": "Hasan Asgap",
+        "openCount": 12,
+        "teamNames": [
+          "ShipCheck Demo"
+        ],
+        "teamsOk": true,
+        "openReleaseKeys": [
+          "SBOX-9",
+          "SBOX-10",
+          "SBOX-11"
+        ],
+        "releaseWorkOk": true
+      }
+    ],
+    "peopleStatus": {
+      "attempted": true,
+      "ok": true
+    }
+  }
+}
