@@ -6,8 +6,10 @@ import {
   projectConfigKey,
   getProjectConfig,
   saveProjectConfig,
+  getPolicyPreset,
+  applyPolicyPreset,
 } from './config.js';
-import { WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS } from './scoring.js';
+import { WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS, POLICY_PRESETS } from './scoring.js';
 
 // A Map-backed KVS stub, so the config read/write paths run without Forge.
 const mapStore = (initial = {}) => {
@@ -172,4 +174,73 @@ test('saveProjectConfig persists the runbook SLA and mirrors it in propertyBody'
   assert.equal(r.propertyBody.runbookSlaHours, 24);
   const back = await getProjectConfig('SHIP', { store, fetchProperty: async () => null });
   assert.equal(back.runbookSlaHours, 24);
+});
+
+// Policy presets (fix ronde 17 — named presets close the gap vs ShipGate).
+test('policy presets: exactly strict / standard / hotfix, unique ids', () => {
+  assert.deepEqual(POLICY_PRESETS.map((p) => p.id), ['strict', 'standard', 'hotfix']);
+  for (const p of POLICY_PRESETS) {
+    assert.equal(typeof p.label, 'string');
+    assert.ok(p.label.length > 0);
+    assert.equal(typeof p.description, 'string');
+    assert.deepEqual(Object.keys(p.weights).sort(), [...TUNABLE_WEIGHTS].sort());
+    assert.deepEqual(Object.keys(p.bands).sort(), ['atRiskAt', 'readyAt']);
+  }
+});
+
+test('policy presets: every preset validates clean (0 errors)', () => {
+  for (const p of POLICY_PRESETS) {
+    const { config, errors } = validateConfig({ weights: p.weights, bands: p.bands });
+    assert.deepEqual(errors, [], `preset ${p.id} should validate clean`);
+    for (const k of TUNABLE_WEIGHTS) assert.equal(config.weights[k], p.weights[k], `${p.id} ${k}`);
+    assert.deepEqual(config.bands, p.bands);
+  }
+});
+
+test('policy presets: strict is heavier than standard, hotfix lighter, on every weight and band', () => {
+  const byId = Object.fromEntries(POLICY_PRESETS.map((p) => [p.id, p]));
+  for (const k of TUNABLE_WEIGHTS) {
+    assert.ok(byId.strict.weights[k] > byId.standard.weights[k], `strict ${k} > standard`);
+    assert.ok(byId.standard.weights[k] > byId.hotfix.weights[k], `standard ${k} > hotfix`);
+  }
+  assert.ok(byId.strict.bands.readyAt > byId.standard.bands.readyAt);
+  assert.ok(byId.standard.bands.readyAt > byId.hotfix.bands.readyAt);
+  assert.ok(byId.strict.bands.atRiskAt > byId.standard.bands.atRiskAt);
+  assert.ok(byId.standard.bands.atRiskAt > byId.hotfix.bands.atRiskAt);
+});
+
+test('policy presets: standard equals the published defaults, strict/hotfix are customized', () => {
+  const { config: std, errors: stdErr } = validateConfig(applyPolicyPreset('standard'));
+  assert.deepEqual(std.weights, WEIGHTS);
+  assert.deepEqual(std.bands, DEFAULT_BANDS);
+  assert.equal(std.customized, false);
+  assert.deepEqual(stdErr, []);
+  for (const id of ['strict', 'hotfix']) {
+    const { config, errors } = validateConfig(applyPolicyPreset(id));
+    assert.equal(config.customized, true, `${id} should be customized`);
+    assert.deepEqual(errors, []);
+  }
+});
+
+test('policy presets: unknown id returns null; getPolicyPreset returns a copy', () => {
+  assert.equal(getPolicyPreset('nope'), null);
+  assert.equal(applyPolicyPreset('nope'), null);
+  assert.equal(getPolicyPreset(''), null);
+  const a = getPolicyPreset('strict');
+  const b = getPolicyPreset('strict');
+  a.weights.blockerEach = 0;
+  assert.notEqual(b.weights.blockerEach, 0, 'mutating one copy must not touch the next');
+  assert.equal(POLICY_PRESETS.find((p) => p.id === 'strict').weights.blockerEach, 25);
+});
+
+test('policy presets: applying a preset round-trips through saveProjectConfig', async () => {
+  const store = mapStore();
+  const r = await saveProjectConfig('SHIP', applyPolicyPreset('hotfix'), store);
+  assert.equal(r.ok, true);
+  assert.equal(r.config.weights.blockerEach, 10);
+  assert.equal(r.config.bands.readyAt, 70);
+  assert.equal(r.config.customized, true);
+  const back = await getProjectConfig('SHIP', { store, fetchProperty: async () => null });
+  assert.equal(back.weights.blockerEach, 10);
+  assert.equal(back.source, 'kvs');
 });
