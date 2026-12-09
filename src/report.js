@@ -31,7 +31,17 @@
 // src/jira.js). Every interpolated value is XML-escaped: an issue
 // summary must never be able to break out of the page markup.
 
-import api, { route } from '@forge/api';
+// Namespace import + explicit property reads (NOT `import api, { route }`).
+// Same bundler-interop bug as @forge/resolver (see src/index.js and
+// src/jira.js): the Forge bundler (CLI 16) can bind a default import to
+// the module namespace object instead of the exports, which makes
+// `api.asApp()` / `route` throw at call time. require('@forge/api') is
+// the API object itself, reachable as namespace.default, and
+// `assumeTrustedRoute` is a named export on the namespace — both are
+// direct property reads, bundler-proof.
+import * as forgeApi from '@forge/api';
+const api = forgeApi.default;
+const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
 
 export function escapeXml(value) {
   return String(value ?? '')
@@ -106,21 +116,30 @@ export function reportTitle(issueKey, date = new Date()) {
 // the person who clicked Publish, under their own permissions), asApp
 // fallback on throw — the same identity rule as confluenceGet in
 // src/jira.js. Exported only so tests can inject a stub.
-export async function defaultConfluencePost(path, body) {
+//
+// Fix HTTP 0 (10 Des 2026): this used `route`${path}`` with the whole
+// pre-built path ('/wiki/api/v2/pages') as ONE interpolation — `route`
+// treats each interpolation as one path segment and throws
+// "Disallowing path manipulation attempt" BEFORE any network call, for
+// BOTH identities, which surfaced as "Confluence refused the page
+// (HTTP 0)". The GET path (confluenceGet, src/jira.js) already knew
+// this (3 Dec 2026) and uses assumeTrustedRoute — this POST now does
+// the same. `reqs` is the test seam (injected request fns, same pattern
+// as jiraPut in src/jira.js): production callers pass nothing.
+export async function defaultConfluencePost(path, body, reqs = null) {
+  const asUserReq = reqs?.asUser || ((p, opts) => api.asUser().requestConfluence(p, opts));
+  const asAppReq = reqs?.asApp || ((p, opts) => api.asApp().requestConfluence(p, opts));
+  const opts = {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  };
   try {
-    const res = await api.asUser().requestConfluence(route`${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const res = await asUserReq(assumeTrustedRoute(path), opts);
     return { ok: res.ok, status: res.status, json: res.ok ? await res.json() : null, identity: 'user' };
   } catch {
     try {
-      const res = await api.asApp().requestConfluence(route`${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
+      const res = await asAppReq(assumeTrustedRoute(path), opts);
       return { ok: res.ok, status: res.status, json: res.ok ? await res.json() : null, identity: 'app' };
     } catch (e) {
       return { ok: false, status: 0, json: null, identity: 'app', error: String(e?.message || e) };
@@ -153,11 +172,17 @@ export async function createReportPage({ spaceId, title, storageValue }, deps = 
   }
   if (!res?.ok) {
     const status = typeof res?.status === 'number' ? res.status : 0;
+    // Fix HTTP 0 (10 Des 2026): status 0 means the request THREW and
+    // never reached Confluence — the old message hid the cause
+    // entirely, which is why the "Disallowing path manipulation
+    // attempt" throw read as a Confluence refusal. Surface the
+    // underlying error so the panel names it next time.
+    const detail = status === 0 && res?.error ? `: ${String(res.error).slice(0, 160)}` : '';
     const hint =
       status === 401 || status === 403
         ? ' (check the app has the write:page:confluence scope consented, and that you can create pages in this space)'
         : '';
-    return { ok: false, error: `Confluence refused the page (HTTP ${status})${hint}.` };
+    return { ok: false, error: `Confluence refused the page (HTTP ${status}${detail})${hint}.` };
   }
   const pageId = res.json?.id != null ? String(res.json.id) : '';
   if (!pageId) return { ok: false, error: 'Confluence accepted the create but returned no page id — refusing to claim the report exists.' };

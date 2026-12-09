@@ -1,7 +1,8 @@
 // Go/No-Go Confluence report tests (sweep ronde 13 — ShipGate parity).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReportStorage, reportTitle, createReportPage, escapeXml } from './report.js';
+import { buildReportStorage, reportTitle, createReportPage, defaultConfluencePost, escapeXml } from './report.js';
+import * as forgeApi from '@forge/api';
 
 const base = {
   issueKey: 'SHIP-1',
@@ -82,4 +83,77 @@ test('createReportPage refuses honestly: no space, no title, blank body, refused
     throw new Error('boom');
   };
   assert.match((await createReportPage({ spaceId: '1', title: 'T', storageValue: 'x' }, { confluencePostFn: throwing })).error, /Confluence publish failed/);
+});
+
+// HTTP 0 regression (10 Des 2026): `route` treats each interpolation
+// as ONE path segment — passing a whole pre-built path
+// ('/wiki/api/v2/pages') as a single interpolation throws
+// "Disallowing path manipulation attempt" before any network call.
+// defaultConfluencePost used exactly that pattern, so BOTH identities
+// threw and every live Publish failed with "Confluence refused the page
+// (HTTP 0)". The fix uses assumeTrustedRoute instead — this test pins
+// the behaviour so the forbidden pattern never comes back.
+test('route tag refuses a whole pre-built path; assumeTrustedRoute accepts it', () => {
+  assert.throws(() => forgeApi.route`${'/wiki/api/v2/pages'}`, /Disallowing path manipulation attempt/);
+  const rt = forgeApi.assumeTrustedRoute('/wiki/api/v2/pages');
+  assert.ok(rt && typeof rt === 'object');
+  assert.equal(rt.value_, '/wiki/api/v2/pages');
+});
+
+test('defaultConfluencePost builds the route without throwing and posts as the user first', async () => {
+  const seen = [];
+  const reqs = {
+    asUser: async (routeArg, opts) => {
+      seen.push({ routeArg, opts });
+      return { ok: true, status: 201, json: async () => ({ id: '7', _links: { webui: '/w' } }) };
+    },
+    asApp: async () => {
+      throw new Error('asApp must not be called when asUser succeeds');
+    },
+  };
+  const r = await defaultConfluencePost('/wiki/api/v2/pages', { spaceId: '1', title: 'T' }, reqs);
+  assert.equal(r.ok, true);
+  assert.equal(r.status, 201);
+  assert.equal(r.identity, 'user');
+  assert.equal(r.json.id, '7');
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].routeArg.value_, '/wiki/api/v2/pages');
+  assert.equal(seen[0].opts.method, 'POST');
+  assert.equal(JSON.parse(seen[0].opts.body).title, 'T');
+});
+
+test('defaultConfluencePost falls back to the app identity when the user call throws', async () => {
+  const reqs = {
+    asUser: async () => {
+      throw new Error('Authentication Required');
+    },
+    asApp: async () => ({ ok: true, status: 201, json: async () => ({ id: '8' }) }),
+  };
+  const r = await defaultConfluencePost('/wiki/api/v2/pages', { title: 'T' }, reqs);
+  assert.equal(r.ok, true);
+  assert.equal(r.identity, 'app');
+  assert.equal(r.json.id, '8');
+});
+
+test('defaultConfluencePost returns status 0 with the underlying error when both identities throw', async () => {
+  const reqs = {
+    asUser: async () => {
+      throw new Error('Disallowing path manipulation attempt');
+    },
+    asApp: async () => {
+      throw new Error('Disallowing path manipulation attempt');
+    },
+  };
+  const r = await defaultConfluencePost('/wiki/api/v2/pages', { title: 'T' }, reqs);
+  assert.equal(r.ok, false);
+  assert.equal(r.status, 0);
+  assert.match(r.error, /Disallowing path manipulation attempt/);
+});
+
+test('createReportPage names the underlying cause when the create throws (HTTP 0)', async () => {
+  const post = async () => ({ ok: false, status: 0, json: null, identity: 'app', error: 'Disallowing path manipulation attempt' });
+  const r = await createReportPage({ spaceId: '1', title: 'T', storageValue: 'x' }, { confluencePostFn: post });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /HTTP 0/);
+  assert.match(r.error, /Disallowing path manipulation attempt/);
 });
