@@ -88,9 +88,15 @@ export function parseApprovalRequest(raw) {
   return {
     issueKey,
     reviewerAccountId,
-    reviewerName: cleanName(raw.reviewerName, reviewerAccountId),
+    // Fix ronde 17: the name used to fall back to the raw accountId UUID,
+    // which the panel then showed ("Approval requested from
+    // 712020:…"). A missing name now falls back to a human label; the
+    // real display name is resolved at read time by
+    // resolveApprovalRequestNames (index.js) for records stored before
+    // this fix.
+    reviewerName: cleanName(raw.reviewerName, 'the reviewer'),
     requestedByAccountId: cleanId(raw.requestedByAccountId),
-    requestedByName: cleanName(raw.requestedByName, raw.requestedByAccountId || 'the agent'),
+    requestedByName: cleanName(raw.requestedByName, 'the agent'),
     reason:
       typeof raw.reason === 'string' && raw.reason.trim()
         ? raw.reason.trim().slice(0, MAX_REQUEST_REASON_CHARS)
@@ -343,6 +349,36 @@ export async function getApprovalRequest(issueKey, store = kvs, opts = {}) {
   } catch {
     return null;
   }
+}
+
+// Fix ronde 17: resolve display names for a stored approval request
+// whose name fell back to the raw accountId UUID (records stored before
+// parseApprovalRequest stopped falling back to the id). Returns a copy
+// with the real display name wherever the stored name is missing or is
+// the id itself; a lookup failure keeps the stored value, so resolving
+// a name can never break the request. `fetchNameFn` is the test seam
+// (index.js passes fetchUserDisplayName). Never throws.
+export async function resolveApprovalRequestNames(req, fetchNameFn) {
+  if (!req || typeof req !== 'object') return req;
+  const out = { ...req };
+  const needsName = (name, id) => !name || !String(name).trim() || String(name).trim() === String(id || '').trim();
+  if (needsName(out.reviewerName, out.reviewerAccountId) && typeof fetchNameFn === 'function') {
+    try {
+      const name = await fetchNameFn(out.reviewerAccountId);
+      if (typeof name === 'string' && name.trim()) out.reviewerName = name.trim();
+    } catch {
+      // Keep the stored value.
+    }
+  }
+  if (out.requestedByAccountId && needsName(out.requestedByName, out.requestedByAccountId) && typeof fetchNameFn === 'function') {
+    try {
+      const name = await fetchNameFn(out.requestedByAccountId);
+      if (typeof name === 'string' && name.trim()) out.requestedByName = name.trim();
+    } catch {
+      // Keep the stored value.
+    }
+  }
+  return out;
 }
 
 // Resolve a pending request ('approved' when the reviewer approves in
