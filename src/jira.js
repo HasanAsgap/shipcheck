@@ -36,6 +36,7 @@ const api = forgeApi.default;
 const assumeTrustedRoute = forgeApi.assumeTrustedRoute;
 import { computeReadiness, isDone } from './scoring.js';
 import { buildCoverageMap, summarizeCoverage } from './coverage.js';
+import { buildBlastRadius, summarizeBlastRadius } from './blastradius.js';
 import { recordSnapshot } from './history.js';
 import { getProjectConfig, PROJECT_CONFIG_PROPERTY_KEY } from './config.js';
 import { parsePrSignalsFromRemoteLinks } from './prs.js';
@@ -774,6 +775,11 @@ export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
         if (!/atlassian\.net\/wiki|confluence/i.test(url)) continue;
         const pageId = confluencePageIdFromUrl(url);
         let lastUpdated = null;
+        // Sweep ronde 13 — the Go/No-Go report publishes into the space
+        // of a page already linked here, so the v2 metadata read also
+        // captures spaceId (the create call needs the space's id, not
+        // its key). Absent on old responses — null, never a crash.
+        let spaceId = null;
         // Fix round 19f — WHY the live -8 proof still failed (5 Des
         // 01:08 WIB, v7.0.0 diagnostics): the v2 call now SUCCEEDS
         // (fetchStatus no-version, not 410) but the response has no
@@ -785,6 +791,7 @@ export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
             const cr = await confluenceGetFn(`/wiki/api/v2/pages/${pageId}`, rc);
             if (cr.ok) {
               lastUpdated = cr.json.version?.createdAt || cr.json.version?.when || null;
+              spaceId = typeof cr.json?.spaceId === 'string' ? cr.json.spaceId : null;
               pageFetch = lastUpdated ? 'ok' : 'no-version';
             } else {
               pageFetch = `http-${cr.status || 0}`;
@@ -805,7 +812,7 @@ export async function fetchLinkedPages(issue, notes, rc, deps = {}) {
         // Fail-safe: any failure leaves hasRollbackSection null and a
         // VISIBLE note — the engine then treats rollback as unknown,
         // never as present and never as absent.
-        const pageOut = { id: pageId || url, title: rl.object?.title || 'Confluence page', url, lastUpdated, pageFetch };
+        const pageOut = { id: pageId || url, title: rl.object?.title || 'Confluence page', url, lastUpdated, pageFetch, spaceId };
         if (pageId && /runbook/i.test(pageOut.title) && pageFetch !== 'skipped' && !pageFetch.startsWith('http-') && pageFetch !== 'error') {
           try {
             const br = await confluenceGetFn(`/wiki/api/v2/pages/${pageId}?body-format=storage`, rc);
@@ -1105,6 +1112,11 @@ export async function collectReadiness(issueKey, context = {}) {
     ...(typeof projectConfig.runbookSlaHours === 'number' ? { staleRunbookHours: projectConfig.runbookSlaHours } : {}),
   };
   const readiness = computeReadiness(input, effectiveWeights, projectConfig.bands);
+  // Sweep ronde 13 — blast radius (src/blastradius.js): the same
+  // engine input grouped by component, with the scorer's OWN colliding
+  // incidents (readiness.incidents) as the SEV column, so the view can
+  // never disagree with the score. Display only — never scored.
+  const blastRadius = buildBlastRadius(input, readiness.incidents);
   // Fix round 19: who could review this epic — recent Teamwork Graph
   // commenters first, then people holding open work on it (display only).
   // The epic's assignee is excluded (they cannot approve their own epic);
@@ -1159,6 +1171,7 @@ export async function collectReadiness(issueKey, context = {}) {
     band: readiness.band,
     source: twgOk ? 'twg+jira' : 'jira-only',
     coverage: summarizeCoverage(coverage),
+    blastRadius: summarizeBlastRadius(blastRadius),
     identity,
     children: children.length,
     blockers: blockers.length,
@@ -1202,6 +1215,10 @@ export async function collectReadiness(issueKey, context = {}) {
     // Fix ronde 12: per-source coverage map (see buildCoverageMap above)
     // — the panel footer and the MCP get-readiness output render this.
     coverage,
+    // Sweep ronde 13: blast radius (src/blastradius.js) — the same
+    // readiness grouped by component: open children, open blockers and
+    // colliding SEV-1/2 incidents per surface. Display only, never scored.
+    blastRadius,
     identity,
     goals,
     // Who holds the open work (fix round 14, P1-8): [{ accountId,

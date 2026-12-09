@@ -69,6 +69,14 @@ export function compactReadiness(r) {
     // only; it never changes the score. Older callers without a map
     // get an empty list, never a crash.
     coverage: Array.isArray(r.coverage) ? r.coverage : [],
+    // Sweep ronde 13 — blast radius (src/blastradius.js): the same
+    // readiness grouped by component. Display only; it never changes
+    // the score. Older callers without a map get the empty shape, never
+    // a crash.
+    blastRadius:
+      r.blastRadius && Array.isArray(r.blastRadius.rows)
+        ? { rows: r.blastRadius.rows, totals: r.blastRadius.totals || {} }
+        : { rows: [], totals: { components: 0, openChildren: 0, openBlockers: 0, sev1: 0, sev2: 0 } },
     // Self-verifying diagnostics (fix round 19c — the live -8 proof):
     // which config actually applied (project-property vs kvs vs defaults)
     // and whether each linked page's last-updated is KNOWN to the engine.

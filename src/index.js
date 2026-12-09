@@ -48,6 +48,7 @@ import { getGovEvents, synthesizeRequestEvents } from './govlog.js';
 import { isDone } from './scoring.js';
 import { executeCut } from './cut.js';
 import { executeRefinementSubtask } from './subtask.js';
+import { buildReportStorage, reportTitle, createReportPage } from './report.js';
 
 // Does the VIEWING user hold `permission` (optionally scoped to a
 // project)? Checked as the user — never as the app. Any failure (no user
@@ -173,6 +174,58 @@ export const handler = makeResolver({
       dryRun: payload?.dryRun !== false,
       confirm: payload?.confirm === true,
     });
+  },
+  // One-click Confluence Go/No-Go report (sweep ronde 13 — ShipGate
+  // parity): publish the current readiness verdict as a Confluence page
+  // in the space of the first Confluence page already linked to the
+  // issue. Creating a page is a write, so it needs a PROJECT admin
+  // (ADMINISTER_PROJECTS), checked as the viewing user — the same gate
+  // as the cut and the refinement sub-task. The page is a dated
+  // snapshot (title carries the date, body states the generation time),
+  // never a live verdict. A failed publish returns ok:false and changes
+  // nothing — no page, no score change, no gate change. Needs the
+  // write:page:confluence scope (v2 only accepts the granular scope);
+  // until the admin re-consents after deploy, the call fails honestly
+  // with the scope named in the error.
+  publishGoNoGoReport: async ({ payload }) => {
+    const issueKey = String(payload?.issueKey || '').trim().toUpperCase();
+    if (!issueKey) return { ok: false, error: 'Which work item? Give me a key such as SHIP-12.' };
+    const projectKey = issueKey.split('-')[0];
+    if (!(await hasPermission('ADMINISTER_PROJECTS', projectKey))) {
+      return { ok: false, error: `Only a project admin can publish a Go/No-Go report for ${projectKey}.` };
+    }
+    const r = await collectReadiness(issueKey, payload?.context || {});
+    if (!r.ok) return { ok: false, error: `Could not score ${issueKey} right now: ${r.error}` };
+    const spaceId = (r.input?.pages || []).find((p) => typeof p?.spaceId === 'string' && p.spaceId)?.spaceId || null;
+    if (!spaceId) {
+      return {
+        ok: false,
+        error: `No Confluence space to publish into — no page linked to ${issueKey} has a readable space. Link a Confluence page to the issue first, then publish.`,
+      };
+    }
+    const title = reportTitle(issueKey);
+    const storageValue = buildReportStorage({
+      issueKey,
+      summary: r.issue?.summary || '',
+      score: r.readiness?.score ?? null,
+      band: r.readiness?.band || '',
+      findings: r.readiness?.findings || [],
+      blockers: (r.input?.blockers || []).filter((b) => b?.key && !isDone(b?.status)),
+      incidents: r.readiness?.incidents || [],
+      coverage: r.coverage || [],
+      issueUrl: r.input?.issue?.url || null,
+    });
+    const created = await createReportPage({ spaceId, title, storageValue });
+    if (!created.ok) return { ok: false, error: created.error };
+    return {
+      ok: true,
+      issueKey,
+      pageId: created.pageId,
+      webui: created.webui,
+      title,
+      score: r.readiness?.score ?? null,
+      band: r.readiness?.band || '',
+    };
   },
   getScoreHistory: async ({ payload }) => {
     const issueKey = String(payload?.issueKey || '').trim().toUpperCase();
