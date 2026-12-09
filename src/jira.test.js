@@ -120,7 +120,7 @@ test('assigneeLoadFallback: assignees without an account id are skipped', async 
 
 // --- fetchLinkedPages: Confluence version read (fix round 19d) -----------
 
-import { fetchLinkedPages, pageHasRollbackSection } from './jira.js';
+import { fetchLinkedPages, pageHasRollbackSection, parseConfluencePageLink, pickPublishSpace } from './jira.js';
 
 const linkedIssue = {
   key: 'SBOX-33',
@@ -226,6 +226,138 @@ test('pageHasRollbackSection matches a heading, spaced and hyphenated forms, but
   assert.equal(pageHasRollbackSection(''), false);
   assert.equal(pageHasRollbackSection(null), false);
   assert.equal(pageHasRollbackSection(undefined), false);
+});
+
+// --- parseConfluencePageLink + publish-space resolution (fix ronde 17) ----
+// Live 10 Dec 2026 (SHIP-1): Publish failed 6x because every linked
+// page read spaceId null — the remote-link URL carried no /pages/<id>,
+// so the v2 GET never ran. The parser below reads every URL form Jira
+// can store; the fetchLinkedPages tests prove the title lookup that
+// rescues display URLs and tiny links with a real title.
+
+test('parseConfluencePageLink: canonical, personal-space, viewpage, display, tiny, space-home and unknown forms', () => {
+  assert.deepEqual(parseConfluencePageLink('https://aldyfitry67.atlassian.net/wiki/spaces/MFS/pages/3506177/ShipCheck+Release+notes+SHIP-1'), { pageId: '3506177', spaceKey: 'MFS', title: null, linkKind: 'canonical' });
+  assert.deepEqual(parseConfluencePageLink('https://aldyfitry67.atlassian.net/wiki/spaces/~x/pages/2129924/Runbook+checkout+rollback+ShipCheck+proof'), { pageId: '2129924', spaceKey: '~x', title: null, linkKind: 'canonical' });
+  assert.deepEqual(parseConfluencePageLink('https://aldyfitry67.atlassian.net/wiki/pages/viewpage.action?pageId=3506177'), { pageId: '3506177', spaceKey: null, title: null, linkKind: 'viewpage' });
+  assert.deepEqual(parseConfluencePageLink('https://aldyfitry67.atlassian.net/wiki/display/MFS/ShipCheck+Release+notes+SHIP-1'), { pageId: null, spaceKey: 'MFS', title: 'ShipCheck Release notes SHIP-1', linkKind: 'display' });
+  assert.deepEqual(parseConfluencePageLink('https://aldyfitry67.atlassian.net/wiki/display/MFS/ShipCheck%20Release%20notes'), { pageId: null, spaceKey: 'MFS', title: 'ShipCheck Release notes', linkKind: 'display' });
+  assert.deepEqual(parseConfluencePageLink('https://aldyfitry67.atlassian.net/wiki/x/AbCdEf123'), { pageId: null, spaceKey: null, title: null, linkKind: 'tiny' });
+  assert.deepEqual(parseConfluencePageLink('https://aldyfitry67.atlassian.net/wiki/spaces/MFS'), { pageId: null, spaceKey: 'MFS', title: null, linkKind: 'space' });
+  assert.deepEqual(parseConfluencePageLink('https://example.com/something'), { pageId: null, spaceKey: null, title: null, linkKind: 'unknown' });
+  assert.deepEqual(parseConfluencePageLink(''), { pageId: null, spaceKey: null, title: null, linkKind: 'unknown' });
+  assert.deepEqual(parseConfluencePageLink(null), { pageId: null, spaceKey: null, title: null, linkKind: 'unknown' });
+});
+
+const displayUrl = (slug) => `https://aldyfitry67.atlassian.net/wiki/display/MFS/${slug}`;
+const titleLookupHit = (path) => {
+  if (path.startsWith('/wiki/api/v2/pages?title=')) {
+    return { ok: true, status: 200, json: { results: [{ id: '3506177', title: 'ShipCheck Release notes SHIP-1', spaceId: '123456' }] } };
+  }
+  return { ok: true, status: 200, json: { id: '3506177', spaceId: '123456', version: { number: 1, createdAt: '2026-12-10T02:00:00.000Z' } } };
+};
+
+test('fetchLinkedPages: a display-URL link resolves by exact title lookup and yields spaceId (fix ronde 17)', async () => {
+  const requested = [];
+  const notes = [];
+  const { pages } = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => ({ ok: true, json: [{ object: { url: displayUrl('ShipCheck+Release+notes+SHIP-1'), title: 'ShipCheck Release notes SHIP-1' } }] }),
+    confluenceGetFn: async (path) => {
+      requested.push(path);
+      return titleLookupHit(path);
+    },
+  });
+  assert.deepEqual(requested, ['/wiki/api/v2/pages?title=ShipCheck%20Release%20notes%20SHIP-1&limit=10', '/wiki/api/v2/pages/3506177']);
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].id, '3506177');
+  assert.equal(pages[0].spaceId, '123456');
+  assert.equal(pages[0].spaceKey, 'MFS');
+  assert.equal(pages[0].linkKind, 'display');
+  assert.equal(pages[0].pageFetch, 'ok');
+  assert.equal(pages[0].lastUpdated, '2026-12-10T02:00:00.000Z');
+  assert.equal(pages[0].spaceNote, null);
+});
+
+test('fetchLinkedPages: a display-URL link whose title lookup misses stays unresolvable with a fixable note (fix ronde 17)', async () => {
+  const requested = [];
+  const notes = [];
+  const { pages } = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => ({ ok: true, json: [{ object: { url: displayUrl('Missing+Page'), title: 'Missing Page' } }] }),
+    confluenceGetFn: async (path) => {
+      requested.push(path);
+      return { ok: true, status: 200, json: { results: [] } };
+    },
+  });
+  assert.deepEqual(requested, ['/wiki/api/v2/pages?title=Missing%20Page&limit=10']);
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].spaceId, null);
+  assert.equal(pages[0].linkKind, 'display');
+  assert.equal(pages[0].pageFetch, 'title-lookup-miss');
+  assert.match(pages[0].spaceNote, /re-link the page with its full URL/i);
+});
+
+test('fetchLinkedPages: a tiny link with a generic title makes no page call and says how to fix it (fix ronde 17)', async () => {
+  const requested = [];
+  const notes = [];
+  const { pages } = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => ({ ok: true, json: [{ object: { url: 'https://aldyfitry67.atlassian.net/wiki/x/AbCdEf123', title: 'Wiki Page' } }] }),
+    confluenceGetFn: async (path) => {
+      requested.push(path);
+      return { ok: false, status: 500, json: null };
+    },
+  });
+  assert.deepEqual(requested, []);
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].spaceId, null);
+  assert.equal(pages[0].linkKind, 'tiny');
+  assert.equal(pages[0].pageFetch, 'skipped');
+  assert.match(pages[0].spaceNote, /short link/i);
+});
+
+test('fetchLinkedPages: a tiny link with a real title resolves by title lookup (fix ronde 17)', async () => {
+  const notes = [];
+  const { pages } = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => ({ ok: true, json: [{ object: { url: 'https://aldyfitry67.atlassian.net/wiki/x/AbCdEf123', title: 'ShipCheck Release notes SHIP-1' } }] }),
+    confluenceGetFn: async (path) => titleLookupHit(path),
+  });
+  assert.equal(pages[0].spaceId, '123456');
+  assert.equal(pages[0].linkKind, 'tiny');
+  assert.equal(pages[0].pageFetch, 'ok');
+});
+
+test('fetchLinkedPages: a spaceId resolved by title survives a refused metadata GET (fix ronde 17)', async () => {
+  const notes = [];
+  const { pages } = await fetchLinkedPages(linkedIssue, notes, {}, {
+    jiraGetFn: async () => ({ ok: true, json: [{ object: { url: displayUrl('ShipCheck+Release+notes+SHIP-1'), title: 'ShipCheck Release notes SHIP-1' } }] }),
+    confluenceGetFn: async (path) => {
+      if (path.startsWith('/wiki/api/v2/pages?title=')) {
+        return { ok: true, status: 200, json: { results: [{ id: '3506177', title: 'ShipCheck Release notes SHIP-1', spaceId: '123456' }] } };
+      }
+      return { ok: false, status: 403, json: null };
+    },
+  });
+  assert.equal(pages[0].spaceId, '123456');
+  assert.equal(pages[0].pageFetch, 'http-403');
+  assert.equal(pages[0].lastUpdated, null);
+});
+
+test('pickPublishSpace: first page with a spaceId wins; none yields a per-page diagnosis (fix ronde 17)', () => {
+  assert.deepEqual(pickPublishSpace([
+    { title: 'Wiki Page', linkKind: 'tiny', pageFetch: 'skipped', spaceNote: 'short link — re-link it' },
+    { id: '3506177', title: 'ShipCheck Release notes SHIP-1', spaceId: '123456', linkKind: 'display', pageFetch: 'ok' },
+  ]), { spaceId: '123456', pageId: '3506177', diagnosis: null });
+  const none = pickPublishSpace([
+    { title: 'Wiki Page', linkKind: 'tiny', pageFetch: 'skipped', spaceNote: 'short link — re-link it' },
+    { title: 'Missing Page', linkKind: 'display', pageFetch: 'title-lookup-miss', spaceNote: 'title lookup found no page' },
+  ]);
+  assert.equal(none.spaceId, null);
+  assert.equal(none.diagnosis.length, 2);
+  assert.match(none.diagnosis[0], /Wiki Page.*tiny.*short link/);
+  assert.match(none.diagnosis[1], /Missing Page.*display.*title lookup/);
+  assert.deepEqual(pickPublishSpace([]), { spaceId: null, pageId: null, diagnosis: [] });
+  assert.deepEqual(pickPublishSpace(null), { spaceId: null, pageId: null, diagnosis: [] });
+  // A page without spaceNote falls back to its pageFetch in the diagnosis.
+  const fallback = pickPublishSpace([{ title: 'Decision', linkKind: 'canonical', pageFetch: 'http-403' }]);
+  assert.match(fallback.diagnosis[0], /http-403/);
 });
 
 test('fetchLinkedPages: a non-runbook page gets NO body call and no rollback field', async () => {
