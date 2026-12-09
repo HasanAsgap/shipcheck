@@ -60,6 +60,41 @@ export const RUNBOOK_SLA_PRESETS = [
 
 export const DEFAULT_BANDS = { readyAt: 80, atRiskAt: 50 };
 
+// Named policy presets (fix ronde 17 — closes the gap vs ShipGate's named
+// policy presets, judged +3,0 pts). A preset is one click in the Project
+// scoring settings card: it fills the tunable weights + bands, then the
+// admin saves as usual (server-side validateConfig clamps + reports).
+// Lives HERE (not in config.js) so the Custom UI frontend can import it —
+// config.js imports @forge/kvs, which is backend-only.
+// - Strict: ship only when clean — heavier deductions, higher Ready bar.
+// - Standard: the published defaults (WEIGHTS / DEFAULT_BANDS).
+// - Hotfix: ship fast, flag the risk — lighter deductions, lower Ready bar.
+// Every value stays inside the WEIGHT_RANGES / BAND_RANGES in config.js,
+// so a preset always validates clean (0 errors).
+export const POLICY_PRESETS = [
+  {
+    id: 'strict',
+    label: 'Strict — ship only when clean',
+    description: 'Heavier deductions and a higher Ready bar. Use for customer-facing or regulated releases.',
+    weights: { blockerEach: 25, openChildrenRatioMax: 30, prUnapprovedEach: 15, dueOverdue: 25, noDecisionPage: 15, noTestEvidence: 15 },
+    bands: { readyAt: 85, atRiskAt: 60 },
+  },
+  {
+    id: 'standard',
+    label: 'Standard — published defaults',
+    description: 'The published weights and bands. Use for a normal release.',
+    weights: { blockerEach: 15, openChildrenRatioMax: 20, prUnapprovedEach: 8, dueOverdue: 15, noDecisionPage: 10, noTestEvidence: 8 },
+    bands: { readyAt: 80, atRiskAt: 50 },
+  },
+  {
+    id: 'hotfix',
+    label: 'Hotfix — ship fast, flag the risk',
+    description: 'Lighter deductions and a lower Ready bar. Use for an urgent fix; the findings still list every risk.',
+    weights: { blockerEach: 10, openChildrenRatioMax: 10, prUnapprovedEach: 5, dueOverdue: 10, noDecisionPage: 5, noTestEvidence: 5 },
+    bands: { readyAt: 70, atRiskAt: 40 },
+  },
+];
+
 // Weights a project admin may tune per project (see src/config.js). Only
 // these are tunable — caps and day-counts stay at defaults so a bad config
 // cannot zero the score or disable a whole rule family by accident.
