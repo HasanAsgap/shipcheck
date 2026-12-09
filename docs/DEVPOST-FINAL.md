@@ -64,18 +64,18 @@ Multi-user, proven live 5 Dec 2026 on the same v7.9.0 build: a team "ShipCheck D
 The panel also keeps a score history per epic (trend over releases) and an interactive what-if preview, so the team sees whether readiness is improving and exactly which fix moves the number. The history is recorded on every check and on every issue update or comment (drift trigger); the panel shows a dependency graph of the epic, its blockers and its children; and each project can tune the deduction weights and score bands on the Release Dashboard — the panel, Rovo, MCP and what-if all score with the same configuration.
 
 How it scores against the judging rubric — one line of evidence per criterion:
-- Technological Implementation (20%): 420 unit tests (incl. gate override reason, SEV incidents, runbook freshness + configurable runbook SLA, TWG people context + reviewer suggestions, Reviewer mode, auto audit comment, verdict-first async audit comment, audit-comment dedupe, property unwrap, Confluence v2 page read, Admin Setup Status, executable what-if cut (7th MCP tool) + one-click refinement sub-task creation from the What-If preview (8th MCP tool, create-refinement-subtask)); one deterministic engine shared by panel + Rovo + MCP + what-if; hard gates + ship-gate workflowValidator (warn/note/block, fail-open); KVS history + drift trigger; Teamwork Graph reads with a Jira-only fallback; PRs read live from the GitHub API (optional read-only PAT, 5,000/hour) and the Bitbucket API (public repos, no auth); unreadable PRs fall back to remote links (state UNVERIFIED, never deducted); reads run as the viewer, settings changes need a project admin.
+- Technological Implementation (20%): 432 unit tests (incl. gate override reason, SEV incidents, runbook freshness + configurable runbook SLA, TWG people context + reviewer suggestions, Reviewer mode, auto audit comment, verdict-first async audit comment, audit-comment dedupe, property unwrap, Confluence v2 page read, Admin Setup Status, executable what-if cut (7th MCP tool) + one-click refinement sub-task creation from the What-If preview (8th MCP tool, create-refinement-subtask)); one deterministic engine shared by panel + Rovo + MCP + what-if; hard gates + ship-gate workflowValidator (warn/note/block, fail-open); KVS history + drift trigger; Teamwork Graph reads with a Jira-only fallback; PRs read live from the GitHub API (optional read-only PAT, 5,000/hour) and the Bitbucket API (public repos, no auth); unreadable PRs fall back to remote links (state UNVERIFIED, never deducted); reads run as the viewer, settings changes need a project admin.
 - Design (20%): one question per surface — gauge + NO-GO banner + checklist with a next action per finding; dependency-graph SVG; dashboard ranked lowest-first; project scoring settings.
 - Potential Impact (20%): replaces gut feel in every release go/no-go meeting with auditable evidence; the what-if names exactly which fix moves the number (SHIP-1: 49 → 64 by resolving SHIP-5).
 - Innovation / Idea (20%): gates, not vibes — the score is evidence, the gate is the decision; per-project PolicyConfig instead of hardcoded weights; the same engine answers in Jira, in Rovo chat, and over MCP; $0 LLM cost.
-- Presentation (20%): video v10 2:24 (<5 min, Public https://youtu.be/f0OnC0LuEn8) opening with the problem,
+- Presentation (20%): video v11-rev2 1:43 (<5 min, Public https://www.youtube.com/watch?v=2_v-a10rt14) opening with the problem,
   then a recorded live MCP clip on real data (FIVE tools — recorded 4 Dec, before the sixth tool shipped: SHIP-1 49,
   what-if 49 → 64, fixVersion roll-up Unreleased 49, Bitbucket PR #20
   MERGED / #1 DECLINED; the sixth tool, request-reviewer-approval, is proven live in docs/evidence/mcp-live-output-SHIP-1-round22.json; the seventh tool, cut-open-children-to-version, is proven live in docs/evidence/mcp-cut-live-round33.json; the eighth tool, create-refinement-subtask, is proven live in docs/evidence/mcp-subtask-preview-round35.json (round 35) and mcp-subtask-preview-round36.json (round 36)) closing on real browser screenshots, then the
   live validator scenes (Block refusal with the exact error + note mode
   with no dialog); fixtures moved after the live proof; live demo project
   + labelled fixtures; skill.md + rovo:skill so a third-party agent can
-  try the tools in 2 minutes. Honest limits (round-15 judge watched v10 in full): 01:36–02:17 is still a slideshow of static render cards (not live browser footage), the Inspector results panel is truncated ~12–18 characters wide (00:14–01:35), and ~47 s is dead air with the voiceover desynced — see Field 10; v9 remains Public at https://youtu.be/Far7POpOAdc.
+  try the tools in 2 minutes. Honest limits (round-17 judge watched v11-rev2 in full): the narration still says "Seven tools" while the end card says 8 MCP tools; no round-13 upgrade footage (blast radius, Confluence publish, GovTimeline); the MCP clip is raw Inspector JSON, not a real agent call — all three are fixed in v11-rev3, being prepared for upload before submit (see Field 10); v10 remains Public at https://youtu.be/f0OnC0LuEn8; v9 remains Public at https://youtu.be/Far7POpOAdc.
 
 Live on the demo site, SHIP-1 scores 49 (Not ready) — real Jira data, verified 3 Dec 2026 via MCP and panel (see Field 8) and re-verified 5 Dec 2026 via MCP (post-deploy round-22 run, identity "user", source "twg+jira"). The live panel shows the critical-blocker gate naming SHIP-5 plus four findings (open blocker, due date passed, 2 of 3 children open, no test evidence). PR #1 is linked and MERGED (merged_at 2026-12-03T13:43:08Z), read live from the GitHub API — a merged PR is never deducted. The bundled demo data shows the other end of the scale — SHIP-12 scores 86 (Ready), SHIP-27 scores 34 (Not ready) — clearly labelled DEMO DATA in the video and computed by the same engine.
 
@@ -398,38 +398,38 @@ Development was AI-assisted (Muse). Kiro was not used to build ShipCheck.
 ## Field 10 — Video
 
 ```
-https://youtu.be/f0OnC0LuEn8
+https://www.youtube.com/watch?v=2_v-a10rt14
 ```
 
-Status 8 Dec 2026: the link above is video v10, Public on YouTube
-(2:24, https://youtu.be/f0OnC0LuEn8). It is the submission video.
-Local file: shipcheck-demo-v10.mp4, 2:24 (144.47 s), 1280x720,
-4,427,013 bytes, sha256
-0262dff5d85c5e8150dec0889b2a08dd54d81ef84bb9b58838a50ac203b8f8fb.
-v10 opens with the problem + live SHIP-1 proof, then live Inspector
-footage (real Playwright screen recording, not a terminal session):
-tools/list (7 tools), get-readiness SHIP-1 49, what-if 49 → 64, the
-cut on SBOX-1 executed live 89 → 95 + restore → 89, and the
+Status 10 Dec 2026: the link above is video v11-rev2, Public on YouTube
+(1:43, https://www.youtube.com/watch?v=2_v-a10rt14). It is the submission video.
+Local file: shipcheck-demo-v11-rev2.mp4, 1:43 (102.61 s), 1280x720,
+4,045,930 bytes, sha256
+37d74e8c17da48951bd2fcbd170860654557788ca36d1feae10599f9e6a28252.
+v11-rev2 re-uses the v11-rev footage + narration (only the final 5 s end
+card was re-cut, 10 Dec 2026): it opens with the problem + live SHIP-1
+proof, then live Inspector footage (real Playwright screen recording,
+not a terminal session): tools/list, get-readiness SHIP-1 49, what-if
+49 → 64, the cut on SBOX-1 executed live 89 → 95 + restore → 89, and the
 request-reviewer-approval already-pending result — then the dashboard
 + Reviewer Mode renders (labelled renders from live data), the Admin
-Settings card, and the 6 Dec live SEV-1 refusal evidence card.
-Honest limits: v10 pins the deployed release at recording time —
-the v8.3 release (351 tests passing, 7 MCP tools), SBOX-1 89-era cut footage — while the
-live app is v9.0.0 / 432/432 / 8 tools and live SBOX-1 is 81 since
-7 Dec 2026 (MCP round 36, due-soon −8); the live scores shown
-(SHIP-1 49, what-if 49 → 64) are unchanged. The Settings card in v10
-reads "7 tools answer" — the live card reads 8 after fix round 13.
-v9 (3:09, https://youtu.be/Far7POpOAdc) stays Public as the previous
-version; v8 (3:39, https://youtu.be/DDan8bwMN2Q — its title names the
-v7.3 release because it is a recut of v7.3 footage) stays Public before
-it; v7 (2:23, https://youtu.be/3HfhfdXQhaU) stays Public before that.
-Video v11-rev2 (102.61 s, 4,045,930 bytes, sha256
-37d74e8c17da48951bd2fcbd170860654557788ca36d1feae10599f9e6a28252)
-is READY for upload: its end card pins v9.0.0 (432 tests passing,
-8 MCP tools, 17 scopes), matching live v9.0.0 / 432/432 / 8 tools.
-It re-uses the v11-rev footage + narration byte-identical in content
-(only the final 5 s end card was re-cut, 10 Dec 2026). Fallback if
-upload fails at submit time: v10 above.
+Settings card, and the 6 Dec live SEV-1 refusal evidence card. Its end
+card pins v9.0.0 (432 tests passing, 8 MCP tools, 17 scopes), matching
+live v9.0.0 / 432/432 / 8 tools.
+Honest limits: v11-rev2's narration still says "Seven tools" while the
+end card says 8 MCP tools; it shows no round-13 upgrade footage (blast
+radius panel, Confluence Go/No-Go publish, GovTimeline, 8th tool); and
+the MCP clip is raw Inspector JSON, not a real agent call (round-17
+judge, 10 Dec 2026). All three are fixed in v11-rev3 — clean re-record
+in v9.0.0 with "Eight tools" narration, round-13 footage, and a real
+agent calling the tools — being prepared for upload before submit; v10
+(2:24, https://youtu.be/f0OnC0LuEn8) is the fallback if the rev3 upload
+fails at submit time. The live scores shown (SHIP-1 49, what-if 49 → 64)
+are unchanged. v9 (3:09, https://youtu.be/Far7POpOAdc) stays Public as
+the previous version; v8 (3:39, https://youtu.be/DDan8bwMN2Q — its title
+names the v7.3 release because it is a recut of v7.3 footage) stays
+Public before it; v7 (2:23, https://youtu.be/3HfhfdXQhaU) stays Public
+before that.
 
 ## Field 11 — Links
 
@@ -473,8 +473,8 @@ upload fails at submit time: v10 above.
 | Bonus | Best app with Atlassian MCP ✓ (the bonus slot is used for MCP; the Teamwork Graph integration stays in the app) |
 | GitHub repo | Public ✓ — root holds the full source: README.md, LICENSE (MIT), src/, static/, docs/, manifest.yml, skills/, skill.md ✓. Deployed build deploy package HEAD 5943f6e, code HEAD 5943f6e |
 | License | LICENSE (MIT, HASAN ASGAP) in the repo root ✓ (1,068 bytes) |
-| YouTube video | Video v10 PUBLIC: https://youtu.be/f0OnC0LuEn8 (2:24, 7 Dec 2026) — the submission video (see Field 10). v9 stays Public at https://youtu.be/Far7POpOAdc (3:09); v8 stays Public at https://youtu.be/DDan8bwMN2Q. |
-| Video re-cut v10 | 2:24 (144.47 s), 1280x720, 4,427,013 bytes, sha256 0262dff5d85c5e8150dec0889b2a08dd54d81ef84bb9b58838a50ac203b8f8fb ✓ — live Inspector footage (tools/list, get-readiness 49, what-if 49 → 64, cut executed 89 → 95 + restore → 89) + dashboard/Reviewer renders + 6 Dec live SEV-1 evidence card (see Field 10). Verified 7 Dec 00:04 WIB: 10/10 sampled frames, no blank frame, every beat legible ✓. Era note: v10 pins the v8.3 release (351 tests passing, 7 MCP tools) + SBOX-1 89-era footage — live is v9.0.0 / 432/432 / 8 tools, SBOX-1 81 since 7 Dec (round 36); the live scores shown (SHIP-1 49, what-if 49 → 64) are unchanged. v11-rev2 (102.61 s, 4,045,930 bytes, sha256 37d74e8c17da48951bd2fcbd170860654557788ca36d1feae10599f9e6a28252) is READY for upload — its end card pins v9.0.0 (432/432, 8 MCP tools, 17 scopes), matching live; upload it as the Field 10 video at submit time (v10 is the fallback). |
+| YouTube video | Video v11-rev2 PUBLIC: https://www.youtube.com/watch?v=2_v-a10rt14 (1:43, 10 Dec 2026) — the submission video (see Field 10). v10 stays Public at https://youtu.be/f0OnC0LuEn8 (2:24); v9 stays Public at https://youtu.be/Far7POpOAdc (3:09); v8 stays Public at https://youtu.be/DDan8bwMN2Q. |
+| Video re-cut v11-rev2 | 1:43 (102.61 s), 1280x720, 4,045,930 bytes, sha256 37d74e8c17da48951bd2fcbd170860654557788ca36d1feae10599f9e6a28252 ✓ — live Inspector footage (tools/list, get-readiness 49, what-if 49 → 64, cut executed 89 → 95 + restore → 89) + dashboard/Reviewer renders + 6 Dec live SEV-1 evidence card (see Field 10). End card pins v9.0.0 (432/432, 8 MCP tools, 17 scopes), matching live. Public at https://www.youtube.com/watch?v=2_v-a10rt14 — the submission video. v10 (2:24, 144.47 s, sha256 0262dff5d85c5e8150dec0889b2a08dd54d81ef84bb9b58838a50ac203b8f8fb, verified 7 Dec 00:04 WIB: 10/10 sampled frames, no blank frame, every beat legible) stays Public at https://youtu.be/f0OnC0LuEn8 as the fallback. Era note: v10 pins the v8.3 release (351 tests passing, 7 MCP tools) + SBOX-1 89-era footage — live is v9.0.0 / 432/432 / 8 tools, SBOX-1 81 since 7 Dec (round 36); the live scores shown (SHIP-1 49, what-if 49 → 64) are unchanged. |
 | MCP live (SHIP-1) | 5 Dec 2026 post-deploy (round 22): 6/6 tools, isError false; get-readiness SHIP-1 49 Not ready, source "twg+jira", identity "user", 4 findings (1 open blocker, due date passed 2026-11-20, 2 of 3 children open, no test evidence) + structured findings (4 entries, first id open-blockers); list-blockers full contract (SHIP-5, Backlog, Highest, real URL); what-if SHIP-5 49 → 64 (+15), gate cleared; get-release-readiness roll-up: "Unreleased" worstScore 49 Not ready, epics ["SHIP-1"]; request-reviewer-approval guard refused with the "not enabled" error (Reviewer off for SHIP — no comment posted, no request stored). Evidence: docs/evidence/mcp-live-output-SHIP-1-round22.json + docs/evidence/mcp-whatif-SHIP-5-round22.json + docs/evidence/mcp-runbook-proof-round19.json (SBOX-33 95 → 87, −8 stale-runbook, SLA 1 hour — round 19, still the latest −8 proof). Round 23 post-deploy: get-readiness SHIP-1 49 / SBOX-1 89 / SBOX-12 37 / SBOX-35 65, identity "user", source "twg+jira"; new reviewer + gateMode fields read {enabled:false, source:"defaults"} for SBOX though the panel shows Reviewer ON — the KVS partition proven live; the property mirror lands on the next toggle save. Round 24 post-deploy: same four baselines; the re-save under the prior release warned the mirror PUT failed asUser ("Authentication Required") — fixed in the following release by an asApp fallback on throw; the happy path still waited on the re-save under that release. Evidence ronde 24: docs/evidence/mcp-live-output-SHIP-1-round24.json + docs/evidence/mcp-live-output-SBOX-1-round24.json + docs/evidence/mcp-live-output-SBOX-12-round24.json + docs/evidence/mcp-live-output-SBOX-35-round24.json. Round 25 post-deploy: same four baselines; the re-save under the prior release warned the mirror PUT failed (401) — fixed in the following release by a jiraPut fallback on asUser HTTP 401 + a browser-session mirror + identity-named failures; the happy path still waits on the re-save under that release. Evidence ronde 25: docs/evidence/mcp-live-output-SHIP-1-round25.json + docs/evidence/mcp-live-output-SBOX-1-round25.json + docs/evidence/mcp-live-output-SBOX-12-round25.json + docs/evidence/mcp-live-output-SBOX-35-round25.json. Round 26 post-deploy: same four baselines; the re-save under v7.8.0 landed the mirror with NO warning — reviewer:{enabled:true,source:"property"} for SBOX-1/SBOX-12/SBOX-35; root cause proven: Set project property needs `manage:jira-project` (scope added, 16 scopes). Happy path PASSED: --request SBOX-35 → status "requested", reviewer Hasan Asgap, score 65 "At risk", commentId 10036, [verify] PASSED; the ADF comment is confirmed on SBOX-35, BUT the GovTimeline showed no approval-requested event and the panel said "No second-person approval recorded" — the request record + gov event live in MCP's KVS partition (fix round 27). Evidence ronde 26: docs/evidence/mcp-live-output-SHIP-1-round26.json + docs/evidence/mcp-live-output-SBOX-1-round26.json + docs/evidence/mcp-live-output-SBOX-12-round26.json + docs/evidence/mcp-live-output-SBOX-35-round26.json + docs/evidence/mcp-request-live-round26.json (the --request response: status "requested", commentId 10036). Round 27 post-deploy: same baselines (SHIP-1 49, SBOX-1 89, SBOX-12 37; SBOX-35/36 deleted); the happy-path --request SBOX-37 PASSED (status "requested", reviewer Hasan Asgap, score 65 "At risk", commentId 10037, mirror {ok:true, via:"user"}); the GovTimeline NOW shows "Approval requested — 5/12/2026, 06.51.12 — Requested from Hasan Asgap at score 65" and the panel shows "Approval requested from Hasan Asgap … awaiting their approval" (browser-verified) — the round-27 fix (mirror the request to the issue property `shipcheck-approval-request` + synthesize the timeline event) closes the round-26 gap; the request still never approves anything by itself. Evidence ronde 27: docs/evidence/mcp-live-output-SHIP-1-round27.json + docs/evidence/mcp-live-output-SBOX-1-round27.json + docs/evidence/mcp-live-output-SBOX-12-round27.json + docs/evidence/mcp-whatif-SHIP-5-round27.json + docs/evidence/mcp-request-live-round27.json (the --request response: status "requested", commentId 10037, mirror ok:true via "user"). §9d multi-user (5 Dec, same deploy): disposable epic SBOX-39 (65 "At risk", team "ShipCheck Demo" of 3) — get-readiness people[] = 3 with teamNames ["ShipCheck Demo"], source "twg+jira"; "Who to ask" shows a real second reviewer from both test users' views; --request to Test User 1 → status "requested", commentId 10038, selfRequest false, mirror ok; GovTimeline + panel show "Approval requested from Test User 1 at score 65" (11.30.54); cleanup done, baselines intact. Honest limit: the two other members are test accounts (aldyfitry67+test1/2@gmail.com), not colleagues; TWG multi-user reads do not work on the clean-test site. Evidence: docs/evidence/mcp-live-output-SBOX-39-9d.json + docs/evidence/mcp-request-live-9d.json. Evidence: docs/evidence/mcp-live-output-SHIP-1-round23.json + docs/evidence/mcp-live-output-SBOX-1-round23.json + docs/evidence/mcp-live-output-SBOX-12-round23.json + docs/evidence/mcp-live-output-SBOX-35-round23.json |
 | Manifest `app:` single | `grep -c '^app:'` = 1, YAML parse with duplicate-key detection passes, manifest validator 0 errors, `forge lint` green in CI ✓ |
 | Submit deadline | Confirmed from the official rules https://codegeist2026.devpost.com/rules (read 3 Dec 2026 13:38 UTC): Submission Period closes **Tuesday 22 Dec 2026 12:00 PT = 23 Dec 2026 03:00 WIB** ✓. Judging 5 Jan–3 Feb 2027; winners ~15 Feb 2027 |
