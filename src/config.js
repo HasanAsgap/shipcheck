@@ -38,7 +38,7 @@
 // "No history yet" after many live checks).
 
 import { kvs } from '@forge/kvs';
-import { WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS, POLICY_PRESETS, RUNBOOK_SLA_HOURS_MIN, RUNBOOK_SLA_HOURS_MAX, RUNBOOK_SLA_HOURS_DEFAULT } from './scoring.js';
+import { WEIGHTS, DEFAULT_BANDS, TUNABLE_WEIGHTS, POLICY_PRESETS, SEV_HARD_GATE_MODES, RUNBOOK_SLA_HOURS_MIN, RUNBOOK_SLA_HOURS_MAX, RUNBOOK_SLA_HOURS_DEFAULT } from './scoring.js';
 import { unwrapEntityProperty } from './props.js';
 
 // Named policy presets (fix ronde 17 — the definitions live in scoring.js
@@ -52,13 +52,13 @@ import { unwrapEntityProperty } from './props.js';
 export function getPolicyPreset(id) {
   const preset = POLICY_PRESETS.find((p) => p.id === String(id || '').trim().toLowerCase());
   if (!preset) return null;
-  return { id: preset.id, label: preset.label, description: preset.description, weights: { ...preset.weights }, bands: { ...preset.bands } };
+  return { id: preset.id, label: preset.label, description: preset.description, weights: { ...preset.weights }, bands: { ...preset.bands }, sevHardGate: preset.sevHardGate || 'off' };
 }
 
 export function applyPolicyPreset(id) {
   const preset = getPolicyPreset(id);
   if (!preset) return null;
-  return { weights: { ...preset.weights }, bands: { ...preset.bands }, runbookSlaHours: RUNBOOK_SLA_HOURS_DEFAULT };
+  return { weights: { ...preset.weights }, bands: { ...preset.bands }, runbookSlaHours: RUNBOOK_SLA_HOURS_DEFAULT, sevHardGate: preset.sevHardGate || 'off' };
 }
 
 // Jira project property that carries the same config JSON. Read with
@@ -69,14 +69,26 @@ export const PROJECT_CONFIG_PROPERTY_KEY = 'shipcheck-config';
 
 // Only these weights are tunable per project — the ones teams actually argue
 // about. Caps and day-counts stay at defaults so a bad config cannot zero
-// the score or disable a whole rule family by accident.
+// the score or disable a whole rule family by accident. Fix ronde 19
+// (rank 4a): the eight remaining per-rule deduction weights join the
+// tunable set (see TUNABLE_WEIGHTS in scoring.js). Every new range caps
+// at 20 — at or below twice the published default — so no single tuned
+// weight can dominate the score on its own.
 const WEIGHT_RANGES = {
   blockerEach: [0, 30],
   openChildrenRatioMax: [0, 40],
   prUnapprovedEach: [0, 20],
+  prFailedChecksEach: [0, 20],
+  incidentSevEach: [0, 20],
   dueOverdue: [0, 30],
+  dueSoon: [0, 20],
   noDecisionPage: [0, 20],
+  staleDecisionPage: [0, 20],
   noTestEvidence: [0, 20],
+  noRollbackSection: [0, 20],
+  staleRunbook: [0, 20],
+  staleActivity: [0, 20],
+  overloadedAssigneeEach: [0, 20],
 };
 
 const BAND_RANGES = {
@@ -91,7 +103,7 @@ export const projectConfigKey = (projectKey) =>
   `project-config:${String(projectKey || '').trim().toUpperCase()}`;
 
 export function defaultConfig() {
-  return { weights: { ...WEIGHTS }, bands: { ...DEFAULT_BANDS }, runbookSlaHours: RUNBOOK_SLA_HOURS_DEFAULT, customized: false };
+  return { weights: { ...WEIGHTS }, bands: { ...DEFAULT_BANDS }, runbookSlaHours: RUNBOOK_SLA_HOURS_DEFAULT, sevHardGate: 'off', customized: false };
 }
 
 function clampNumber(value, [min, max], fallback) {
@@ -138,11 +150,25 @@ export function validateConfig(raw) {
     }
     config.runbookSlaHours = clamped;
   }
+  // SEV-1 hard gate (fix ronde 19, rank 4b): 'off' | 'sev1' |
+  // 'sev1-sev2'. An unknown value is NOT clamped silently — it is
+  // rejected back to 'off' and reported, so a typo can never switch a
+  // gate on (or off) by accident.
+  if (raw.sevHardGate !== undefined) {
+    const mode = String(raw.sevHardGate || '').trim().toLowerCase();
+    if (SEV_HARD_GATE_MODES.includes(mode)) {
+      config.sevHardGate = mode;
+    } else {
+      errors.push(`sevHardGate '${raw.sevHardGate}' is not one of ${SEV_HARD_GATE_MODES.join(', ')} — reset to 'off'`);
+      config.sevHardGate = 'off';
+    }
+  }
   config.customized =
     TUNABLE_WEIGHTS.some((k) => config.weights[k] !== WEIGHTS[k]) ||
     config.bands.readyAt !== DEFAULT_BANDS.readyAt ||
     config.bands.atRiskAt !== DEFAULT_BANDS.atRiskAt ||
-    config.runbookSlaHours !== RUNBOOK_SLA_HOURS_DEFAULT;
+    config.runbookSlaHours !== RUNBOOK_SLA_HOURS_DEFAULT ||
+    config.sevHardGate !== 'off';
   return { config, errors };
 }
 
@@ -192,7 +218,7 @@ export async function saveProjectConfig(projectKey, raw, store = kvs) {
       ok: true,
       config,
       errors,
-      propertyBody: { weights: config.weights, bands: config.bands, runbookSlaHours: config.runbookSlaHours },
+      propertyBody: { weights: config.weights, bands: config.bands, runbookSlaHours: config.runbookSlaHours, sevHardGate: config.sevHardGate },
       mirror:
         `Saved for the panel and dashboard. Rovo/MCP read the Jira project property instead (Forge storage is separate per install): ` +
         `a project admin mirrors these weights once with PUT /rest/api/3/project/${String(projectKey || '').trim().toUpperCase()}/properties/${PROJECT_CONFIG_PROPERTY_KEY} and the JSON in propertyBody.`,

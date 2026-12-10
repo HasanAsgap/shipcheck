@@ -47,7 +47,7 @@ const DOCS = ['README.md', 'docs/DEVPOST-FINAL.md'];
 // README "Previous deployed" line names its version/head/run, and the checker below has no
 // exemption for that line. When a later round bumps the numbers,
 // move the values this round replaced into these lists in the same PR.
-const PREVIOUS_TEST_COUNTS = [136, 142, 161, 185, 207, 222, 234, 256, 261, 262, 266, 267, 281, 283, 299, 305, 311, 314, 330, 351, 353, 432, 440, 447];
+const PREVIOUS_TEST_COUNTS = [136, 142, 161, 185, 207, 222, 234, 256, 261, 262, 266, 267, 281, 283, 299, 305, 311, 314, 330, 351, 353, 420, 432, 440, 447, 452];
 const PREVIOUS_DEPLOYS = [
   { version: 'v5.2.0', head: '7136ffdd', run: '47244663357' },
   { version: 'v5.3.0', head: '176a10ad', run: '47316018461' },
@@ -203,7 +203,23 @@ for (const rel of DOCS) {
   // "420 unit tests" in prose while "432/432" appeared elsewhere — the
   // "N/N" denylist above never saw it, and the round-17 judge called it
   // the single biggest credibility hit. The bare phrase fails loudly now.
-  check(!text.includes('420 unit tests'), `${rel}: still says "420 unit tests" — the suite is ${testTotal} tests`);
+  // Fix ronde 19: the tripwire used to hardcode ONLY '420 unit tests' —
+  // the round-18 judge caught "452 unit tests" in the same prose while
+  // this checker passed anyway. Every superseded count is now checked
+  // in BOTH forms ("N/N" above, "N unit tests" here), so the next stale
+  // count cannot slip through in prose. History lines may still say
+  // "452 tests" (no "unit", no slash) — that is the documented history
+  // form, not a current claim.
+  for (const old of PREVIOUS_TEST_COUNTS) {
+    check(!text.includes(`${old} unit tests`), `${rel}: still says "${old} unit tests" — the suite is ${testTotal} tests`);
+  }
+  // 7. Current-video tripwire (fix ronde 19): the round-18 judge caught
+  // README calling v11-rev2 the current video while v11-rev3 was already
+  // the submission video. v11-rev2 may still appear as a PREVIOUS video
+  // ("remains Public", the re-cut history row) — only the current-video
+  // claims are banned.
+  check(!text.includes('current video v11-rev2'), `${rel}: still calls v11-rev2 the current video — v11-rev3 is the submission video`);
+  check(!text.includes('Demo video v11-rev2'), `${rel}: still calls v11-rev2 the demo video — v11-rev3 is the submission video`);
 }
 
 for (const n of notes) console.log(`  ${n}`);

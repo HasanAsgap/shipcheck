@@ -137,6 +137,7 @@ export function planRefinementSubtask(readiness, subtaskTypes, opts = {}) {
     },
     readiness.config?.weights,
     readiness.config?.bands,
+    { sevHardGate: readiness.config?.sevHardGate || 'off' },
   );
   const beforeScore = readiness?.readiness?.score ?? null;
   const beforeBand = readiness?.readiness?.band || null;

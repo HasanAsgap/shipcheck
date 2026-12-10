@@ -140,7 +140,17 @@ export function buildApprovalRequestComment({
   reason,
 }) {
   const key = cleanKey(issueKey);
-  const reviewer = cleanName(reviewerName, reviewerAccountId);
+  // Fix ronde 19 (4d): a name that is still the raw accountId (the user-API
+  // lookup failed upstream) must never render as visible text — the
+  // @-mention below already carries the id, so the text is a human label.
+  // The stored record keeps the id (requestApproval), so the read path
+  // (resolveApprovalRequestNames) can still resolve the real name later.
+  const reviewer =
+    typeof reviewerName === 'string' &&
+    reviewerName.trim() &&
+    reviewerName.trim() !== String(reviewerAccountId || '').trim()
+      ? reviewerName.trim()
+      : 'the reviewer';
   const requester = cleanName(requestedByName, 'the agent');
   const blockers = cleanBlockers(criticalBlockers);
   const scoreText =

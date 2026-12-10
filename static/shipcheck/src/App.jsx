@@ -175,9 +175,17 @@ const WEIGHT_LABELS = {
   blockerEach: 'Per open blocker',
   openChildrenRatioMax: 'Open children (max)',
   prUnapprovedEach: 'Per unapproved PR',
+  prFailedChecksEach: 'Per PR with failing checks',
+  incidentSevEach: 'Per colliding SEV-1/2 incident',
   dueOverdue: 'Overdue due date',
+  dueSoon: 'Due soon (within 3 days)',
   noDecisionPage: 'No decision page',
+  staleDecisionPage: 'Stale decision page',
   noTestEvidence: 'No test evidence',
+  noRollbackSection: 'Runbook without rollback section',
+  staleRunbook: 'Stale runbook',
+  staleActivity: 'Stale activity',
+  overloadedAssigneeEach: 'Per overloaded assignee',
 };
 
 // Per-project scoring settings (G4): number inputs for the tunable
@@ -201,19 +209,24 @@ function ProjectSettings({ projectKey }) {
   const setWeight = (k, v) => setDraft({ ...draft, weights: { ...draft.weights, [k]: v } });
   const setBand = (k, v) => setDraft({ ...draft, bands: { ...draft.bands, [k]: v } });
   const setSla = (v) => setDraft({ ...draft, runbookSlaHours: v });
+  const setSevGate = (v) => setDraft({ ...draft, sevHardGate: v });
   // Named policy preset (fix ronde 17): one click fills the tunable
   // weights + bands from POLICY_PRESETS; the admin still saves as usual.
+  // Fix ronde 19: a preset also carries the SEV-1 hard gate (Strict turns
+  // it on), so presetOf must compare it too — otherwise a Strict project
+  // would read as "Custom" the moment the gate is on.
   const presetOf = (d) => {
     if (!d) return '';
     const hit = POLICY_PRESETS.find((p) =>
       TUNABLE_WEIGHTS.every((k) => d.weights[k] === p.weights[k]) &&
-      d.bands.readyAt === p.bands.readyAt && d.bands.atRiskAt === p.bands.atRiskAt);
+      d.bands.readyAt === p.bands.readyAt && d.bands.atRiskAt === p.bands.atRiskAt &&
+      (d.sevHardGate || 'off') === (p.sevHardGate || 'off'));
     return hit ? hit.id : '';
   };
   const applyPreset = (id) => {
     const p = POLICY_PRESETS.find((x) => x.id === id);
     if (!p) return;
-    setDraft({ ...draft, weights: { ...draft.weights, ...p.weights }, bands: { ...p.bands } });
+    setDraft({ ...draft, weights: { ...draft.weights, ...p.weights }, bands: { ...p.bands }, sevHardGate: p.sevHardGate || 'off' });
     setStatus(`Preset “${p.label}” applied to the draft — Save settings to use it.`);
   };
   const save = async () => {
@@ -237,7 +250,7 @@ function ProjectSettings({ projectKey }) {
   const reset = async () => {
     setSaving(true);
     try {
-      const res = await invoke('saveProjectConfig', { projectKey, config: { weights: { ...WEIGHTS }, bands: { ...DEFAULT_BANDS }, runbookSlaHours: RUNBOOK_SLA_HOURS_DEFAULT } });
+      const res = await invoke('saveProjectConfig', { projectKey, config: { weights: { ...WEIGHTS }, bands: { ...DEFAULT_BANDS }, runbookSlaHours: RUNBOOK_SLA_HOURS_DEFAULT, sevHardGate: 'off' } });
       if (res?.ok) { setConfig(res.config); setDraft(res.config); setStatus('Reset to defaults.'); }
       else setStatus(`Could not save: ${(res?.errors || ['unknown error']).join('; ')}`);
     } finally { setSaving(false); }
@@ -249,6 +262,7 @@ function ProjectSettings({ projectKey }) {
         Deduction weights and score bands for this project. The panel and dashboard use them immediately; Rovo and MCP read them from the Jira project property — a project admin mirrors them once (see the note after saving).
         {' '}{config.customized ? 'Custom weights are active.' : 'Using the defaults.'}
         {' '}The runbook freshness SLA decides when a stale runbook costs 8 points — 1 hour is the demo-proof setting (link a real runbook page, wait an hour, watch the score drop 8 live).
+        {' '}The SEV hard gate turns a colliding SEV-1 incident into a NO-GO whatever the score — off by default, on under the Strict preset.
       </p>
       <div className="settings-grid">
         <label className="settings-row">
@@ -280,6 +294,14 @@ function ProjectSettings({ projectKey }) {
             {RUNBOOK_SLA_PRESETS.map((p) => (
               <option key={p.hours} value={p.hours}>{p.label}</option>
             ))}
+          </select>
+        </label>
+        <label className="settings-row">
+          SEV hard gate
+          <select value={draft.sevHardGate || 'off'} onChange={(e) => setSevGate(e.target.value)}>
+            <option value="off">Off — SEV incidents only deduct points</option>
+            <option value="sev1">SEV-1 blocks the release (NO-GO)</option>
+            <option value="sev1-sev2">SEV-1 or SEV-2 blocks the release (NO-GO)</option>
           </select>
         </label>
       </div>
@@ -699,7 +721,7 @@ function TrendPanel({ issueKey }) {
   );
 }
 
-function WhatIfPanel({ input, readiness, weights, bands }) {
+function WhatIfPanel({ input, readiness, weights, bands, sevHardGate }) {
   const [selBlockers, setSelBlockers] = useState([]);
   const [selChildren, setSelChildren] = useState(false);
   const [selApprove, setSelApprove] = useState([]);
@@ -732,7 +754,7 @@ function WhatIfPanel({ input, readiness, weights, bands }) {
         fixChecks: selFix,
         linkDecisionPage: selDecision,
         addTestEvidence: selTests,
-      }, weights || WEIGHTS, bands || DEFAULT_BANDS)
+      }, weights || WEIGHTS, bands || DEFAULT_BANDS, { sevHardGate: sevHardGate || 'off' })
     : null;
   const afterStyle = sim ? BAND_STYLE[sim.after.band] || BAND_STYLE.Unknown : null;
   return (
@@ -1598,7 +1620,7 @@ export default function App() {
       <ReviewerPanel issueKey={d.issueKey} projectKey={d.config?.projectKey} context={{ cloudId: state.cloudId || null, siteUrl: state.siteUrl || null }} />
       <GovTimeline issueKey={d.issueKey} projectKey={d.config?.projectKey} />
       <DependencyGraph input={d.input} onOpenIssue={openIssue} />
-      <WhatIfPanel input={d.input} readiness={d.readiness} weights={d.config?.weights} bands={d.config?.bands} />
+      <WhatIfPanel input={d.input} readiness={d.readiness} weights={d.config?.weights} bands={d.config?.bands} sevHardGate={d.config?.sevHardGate} />
       <CutPanel issueKey={d.issueKey} input={d.input} onCutDone={loadLive} />
       <RefinementPanel issueKey={d.issueKey} input={d.input} onRefined={loadLive} />
       <TrendPanel issueKey={d.issueKey} />

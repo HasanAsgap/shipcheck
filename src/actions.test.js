@@ -4,7 +4,7 @@
 // live instead (docs/evidence/).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compactReadiness, blockersResponse, missingResponse, releaseReadinessResponse, criticalBlockerKeys, cutResponse, subtaskResponse } from './actions.js';
+import { compactReadiness, blockersResponse, missingResponse, releaseReadinessResponse, criticalBlockerKeys, cutResponse, subtaskResponse, resolveRequestDisplayNames } from './actions.js';
 
 const SITE = 'https://aldyfitry67.atlassian.net';
 const fakeR = {
@@ -391,4 +391,50 @@ test('subtaskResponse shapes the refinement result flat for MCP (fix ronde 12)',
   assert.equal(dry.executed, false);
   assert.equal(dry.planAfterScore, 89);
   assert.deepEqual(dry.created, []);
+});
+
+// --- Ronde 19 (rank 4d): approval-request display names never fall back to a raw UUID ---
+
+test('resolveRequestDisplayNames: names from the people/suggestions lists win, no API call', async () => {
+  let calls = 0;
+  const names = await resolveRequestDisplayNames({
+    reviewerAccountId: 'acct:reviewer-1',
+    callerId: 'acct:caller-1',
+    displayNameOf: (id) => ({ 'acct:reviewer-1': 'Rani Reviewer', 'acct:caller-1': 'Aldi Caller' }[id] || null),
+    fetchNameFn: async () => { calls += 1; return 'must not be called'; },
+  });
+  assert.equal(names.reviewerName, 'Rani Reviewer');
+  assert.equal(names.requestedByName, 'Aldi Caller');
+  assert.equal(calls, 0);
+});
+
+test('resolveRequestDisplayNames: an id missing from the lists is resolved via the user API', async () => {
+  const names = await resolveRequestDisplayNames({
+    reviewerAccountId: '712020:8a552c05-aaa',
+    callerId: '712020:8a552c05-bbb',
+    displayNameOf: () => null,
+    fetchNameFn: async (id) => (id === '712020:8a552c05-aaa' ? 'Test User 1' : 'Hasan Asgap'),
+  });
+  assert.equal(names.reviewerName, 'Test User 1');
+  assert.equal(names.requestedByName, 'Hasan Asgap');
+});
+
+test('resolveRequestDisplayNames: a failed lookup never returns a raw UUID — human labels instead', async () => {
+  const names = await resolveRequestDisplayNames({
+    reviewerAccountId: '712020:8a552c05-aaa',
+    callerId: '712020:8a552c05-bbb',
+    displayNameOf: () => null,
+    fetchNameFn: async () => null,
+  });
+  assert.equal(names.reviewerName, null);
+  assert.equal(names.requestedByName, 'the agent');
+  assert.doesNotMatch(JSON.stringify(names), /712020/);
+  const throwing = await resolveRequestDisplayNames({
+    reviewerAccountId: '712020:8a552c05-aaa',
+    callerId: '',
+    displayNameOf: () => null,
+    fetchNameFn: async () => { throw new Error('user API down'); },
+  });
+  assert.equal(throwing.reviewerName, null);
+  assert.equal(throwing.requestedByName, 'the agent');
 });

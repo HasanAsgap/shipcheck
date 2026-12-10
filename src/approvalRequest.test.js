@@ -96,6 +96,19 @@ test('buildApprovalRequestComment omits the reason paragraph when none is given'
   assert.doesNotMatch(JSON.stringify(adf), /Reason:/);
 });
 
+test('buildApprovalRequestComment (ronde 19, 4d): an unresolved reviewer name renders as "@the reviewer", never the raw account id', () => {
+  const adf = buildApprovalRequestComment({
+    ...baseArgs,
+    reviewerName: '712020:8a552c05-aaa',
+    reviewerAccountId: '712020:8a552c05-aaa',
+  });
+  const mention = adf.content[0].content.find((n) => n.type === 'mention');
+  assert.equal(mention.attrs.id, '712020:8a552c05-aaa');
+  assert.equal(mention.attrs.text, '@the reviewer');
+  const visibleText = adf.content.flatMap((p) => (p.content || []).filter((n) => n.type === 'text').map((n) => n.text)).join(' ');
+  assert.doesNotMatch(visibleText, /712020/);
+});
+
 test('requestApproval happy path posts one comment, stores the record, logs the gov event', async () => {
   const store = fakeStore();
   const posts = [];
