@@ -85,3 +85,16 @@ test('empty and malformed input degrades to an empty map, never a crash', () => 
   assert.equal(summarizeBlastRadius(null), '');
   assert.equal(summarizeBlastRadius(buildBlastRadius({ children: [child('SHIP-2', ['a'])] }, [])), 'a: 1 open, 0 blocker(s), 0 SEV-1, 0 SEV-2');
 });
+
+test('two blockers on two different components build two rows, no "No component" row', () => {
+  const r = buildBlastRadius(
+    { children: [], blockers: [blocker('SHIP-5', ['Payments']), blocker('SHIP-9', ['Webhooks'])] },
+    [],
+  );
+  assert.equal(r.rows.length, 2);
+  assert.deepEqual(r.rows.map((row) => row.component), ['Payments', 'Webhooks']);
+  assert.deepEqual(r.rows[0].blockers, ['SHIP-5']);
+  assert.deepEqual(r.rows[1].blockers, ['SHIP-9']);
+  assert.equal(r.rows.some((row) => row.component === NO_COMPONENT), false);
+  assert.deepEqual(r.totals, { components: 2, openChildren: 0, openBlockers: 2, sev1: 0, sev2: 0 });
+});

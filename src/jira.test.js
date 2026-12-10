@@ -5,7 +5,7 @@
 // /rest/api/3/search/jql.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES, jiraPut, putReviewerProperty, putApprovalRequestProperty, fetchUserDisplayName, createIssue, listSubtaskIssueTypes } from './jira.js';
+import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES, jiraPut, putReviewerProperty, putApprovalRequestProperty, fetchUserDisplayName, createIssue, listSubtaskIssueTypes, toBlocker, fetchBlockers } from './jira.js';
 
 const assignees = [
   { accountId: 'a1', displayName: 'Hasan' },
@@ -701,4 +701,65 @@ test('listSubtaskIssueTypes: a failed createmeta read is an error', async () => 
   });
   assert.equal(r.ok, false);
   assert.match(r.error, /403/);
+});
+
+// --- Blocker components for the blast radius (fix ronde 20, cacat juri #2) ---
+
+// The issuelink payload only carries summary/status/issuetype/priority
+// for the linked issue — never components (Atlassian) — so SHIP-5 with
+// component Payments in Jira used to map to [] and land in the
+// "No component" blast-radius row. fetchBlockers now fetches the blocker
+// issue itself (ISSUE_FIELDS already includes components).
+const blockerLink = (key, fields = {}) => ({
+  type: { inward: 'is blocked by', outward: 'blocks', name: 'Blocks' },
+  inwardIssue: { key, fields: { summary: `${key} summary`, status: { name: 'To Do' }, priority: { name: 'Highest' }, ...fields } },
+});
+
+test('toBlocker: components carried by the link payload itself are mapped as-is', () => {
+  const b = toBlocker(blockerLink('SHIP-5', { components: [{ name: 'Payments' }] }), null);
+  assert.equal(b.key, 'SHIP-5');
+  assert.deepEqual(b.components, ['Payments']);
+});
+
+test('toBlocker: fetched components land on the blocker when the payload carries none (live SHIP-5 / Payments)', () => {
+  const b = toBlocker(blockerLink('SHIP-5'), null, ['Payments']);
+  assert.deepEqual(b.components, ['Payments']);
+});
+
+test('toBlocker: a blocker with no components anywhere maps to [] (stays "No component")', () => {
+  const b = toBlocker(blockerLink('SHIP-5'), null);
+  assert.deepEqual(b.components, []);
+  assert.equal(b.summary, 'SHIP-5 summary');
+  assert.equal(b.priority, 'Highest');
+});
+
+test('fetchBlockers: fetches each blocker without payload components once, never fetches one that already carries them', async () => {
+  const fetchedKeys = [];
+  const fetchIssueFn = async (key) => {
+    fetchedKeys.push(key);
+    return { ok: true, issue: { key, fields: { components: [{ name: 'Payments' }] } } };
+  };
+  const issue = { fields: { issuelinks: [
+    blockerLink('SHIP-5'),
+    blockerLink('SHIP-9', { components: [{ name: 'Webhooks' }] }),
+    blockerLink('SHIP-5'),
+  ] } };
+  const notes = [];
+  const out = await fetchBlockers(issue, notes, null, {}, fetchIssueFn);
+  assert.deepEqual(fetchedKeys, ['SHIP-5']);
+  assert.equal(out.length, 3);
+  assert.deepEqual(out[0].components, ['Payments']);
+  assert.deepEqual(out[1].components, ['Webhooks']);
+  assert.deepEqual(out[2].components, ['Payments']);
+  assert.deepEqual(notes, []);
+});
+
+test('fetchBlockers: a failed blocker fetch degrades to [] + a note, never throws', async () => {
+  const fetchIssueFn = async () => ({ ok: false, error: 'SHIP-5 does not exist or you cannot see it.' });
+  const issue = { fields: { issuelinks: [blockerLink('SHIP-5')] } };
+  const notes = [];
+  const out = await fetchBlockers(issue, notes, null, {}, fetchIssueFn);
+  assert.deepEqual(out[0].components, []);
+  assert.equal(notes.length, 1);
+  assert.match(notes[0], /SHIP-5/);
 });

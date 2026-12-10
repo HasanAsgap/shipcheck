@@ -12,10 +12,10 @@
 
 // Rovo puts the person chatting in payload.context.accountId, the site in
 // payload.context.cloudId, and the open work item in context.jira.issueKey.
-import { collectReadiness, collectProjectReadiness, fetchIssueAssignee, fetchReviewerProperty, putApprovalRequestProperty, fetchUserDisplayName } from './jira.js';
+import { collectReadiness, collectProjectReadiness, fetchIssueAssignee, fetchReviewerProperty, fetchApprovalRequestProperty, putApprovalRequestProperty, fetchUserDisplayName } from './jira.js';
 import { simulateWhatIf } from './scoring.js';
 import { getReviewerEnabled } from './reviewer.js';
-import { requestApproval, pickSuggestedReviewer } from './approvalRequest.js';
+import { requestApproval, pickSuggestedReviewer, readApprovalRequest, resolveApprovalRequestNames } from './approvalRequest.js';
 import { executeCut } from './cut.js';
 import { executeRefinementSubtask } from './subtask.js';
 
@@ -198,6 +198,37 @@ export async function resolveRequestDisplayNames({ reviewerAccountId, callerId, 
   };
 }
 
+// Fix ronde 20 (cacat juri #7 — no-arg --request pending-check ordering):
+// the pending-request check used to run AFTER the shortlist pick (inside
+// requestApproval), so a no-arg call on a single-user site — empty
+// shortlist — refused "No one to ask" even when a pending request already
+// existed for the issue (live SBOX-1: Test User 1, commentId 10075). The
+// check now runs FIRST for the no-arg path:
+//   * explicit reviewer → untouched: requestApproval keeps its own
+//     same-reviewer already-pending check, and the pending read is never
+//     consulted for an explicit call;
+//   * no-arg + a pending request exists → return it, no pick needed;
+//   * no-arg + no pending + empty shortlist → null reviewer: the caller
+//     still refuses "No one to ask" (guard #3 — correct, never a guess).
+// readPendingFn is the test seam (the action passes a property-aware
+// readApprovalRequest, the same read the panel uses). Exported for tests.
+export async function resolveNoArgReviewerOrPending({ reviewerAccountId, suggestions, excludeAccountIds, readPendingFn }) {
+  const explicit = String(reviewerAccountId || '').trim();
+  if (explicit) return { reviewerAccountId: explicit, reviewerName: null, pending: null };
+  let pending = null;
+  if (typeof readPendingFn === 'function') {
+    try {
+      pending = await readPendingFn();
+    } catch {
+      pending = null;
+    }
+  }
+  if (pending && pending.status === 'pending') return { reviewerAccountId: null, reviewerName: null, pending };
+  const pick = pickSuggestedReviewer({ suggestions, excludeAccountIds });
+  if (!pick) return { reviewerAccountId: null, reviewerName: null, pending: null };
+  return { reviewerAccountId: pick.accountId, reviewerName: pick.displayName || null, pending: null };
+}
+
 // Write-back MCP tool (fix round 22): ask a second person to review a
 // work item before it can ship. Records a pending approval request in
 // KVS and posts a comment on the epic naming the reviewer, the score and
@@ -210,9 +241,13 @@ export async function resolveRequestDisplayNames({ reviewerAccountId, callerId, 
 //      the flag as OFF while the panel showed ON.
 //   2. The epic's assignee can never be the requested reviewer
 //      (second-person rule — same as the panel's recordReviewerApproval).
-//   3. No reviewer given → ask the top of the "Who to ask" shortlist
-//      (recent Teamwork Graph commenters first), excluding the assignee
-//      and the caller; nobody left → a clear error, never a guess.
+//   3. No reviewer given → first return an already-pending request for
+//      the issue if one exists (fix ronde 20, cacat juri #7 — the check
+//      used to run after the pick, so a no-arg call on a single-user site
+//      refused "No one to ask" while a pending request sat there); else
+//      ask the top of the "Who to ask" shortlist (recent Teamwork Graph
+//      commenters first), excluding the assignee and the caller; nobody
+//      left → a clear error, never a guess.
 //   4. The request NEVER approves anything by itself — the reviewer
 //      approves in the Jira panel, and the approval still expires on a
 //      new critical blocker or a score drop. On a single-user site the
@@ -262,17 +297,49 @@ export async function requestReviewerApprovalAction(payload) {
       // asUser); a failed lookup falls back to a human label and never
       // fails the request.
     } else {
-      const pick = pickSuggestedReviewer({
+      // Fix ronde 20 (cacat juri #7): check already-pending BEFORE the
+      // shortlist pick, so a no-arg call returns the pending request that
+      // already exists instead of refusing "No one to ask" on an empty
+      // shortlist. The "No one to ask" refusal below is unchanged: it
+      // only fires when there is no pending request AND nobody to pick.
+      const resolved = await resolveNoArgReviewerOrPending({
+        reviewerAccountId: '',
         suggestions,
         excludeAccountIds: [assignee?.accountId, callerId].filter(Boolean),
+        readPendingFn: async () =>
+          (await readApprovalRequest(key, undefined, { fetchProperty: (ik) => fetchApprovalRequestProperty(ik) })).request,
       });
-      if (!pick) {
+      if (resolved.pending) {
+        // Return the existing pending request, shaped exactly like the
+        // already-pending response requestApproval returns below (same
+        // fields, same note): no second comment is posted, no new
+        // request is recorded.
+        const named = await resolveApprovalRequestNames(resolved.pending, fetchUserDisplayName);
+        const selfRequest = Boolean(named.requestedByAccountId) && named.requestedByAccountId === named.reviewerAccountId;
+        return {
+          issueKey: key,
+          status: 'already-pending',
+          requestedReviewer: { accountId: named.reviewerAccountId, name: named.reviewerName || 'the reviewer' },
+          requestedBy: named.requestedByName || 'the agent',
+          score: r.readiness.score,
+          band: r.readiness.band,
+          criticalBlockers: named.criticalBlockers || [],
+          commentId: named.commentId,
+          requestedAt: named.requestedAt,
+          selfRequest,
+          mirror: null,
+          note: selfRequest
+            ? 'On this single-user site the requester and the reviewer are the same person — the request still never approves anything by itself; the approval must be recorded in the Jira panel.'
+            : 'The request never approves anything by itself — the reviewer approves in the Jira panel, and the approval expires if a new critical blocker appears or the score drops.',
+        };
+      }
+      if (!resolved.reviewerAccountId) {
         return {
           error: `No one to ask for ${key} — the only people holding open work here are the assignee and you. Invite a teammate to the project first, or pass reviewerAccountId explicitly.`,
         };
       }
-      reviewerAccountId = pick.accountId;
-      reviewerName = pick.displayName;
+      reviewerAccountId = resolved.reviewerAccountId;
+      reviewerName = resolved.reviewerName;
     }
     // Fix ronde 19 (4d): resolve BOTH names through one helper. The old
     // code resolved the reviewer above but left requestedByName as

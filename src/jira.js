@@ -494,14 +494,28 @@ function toChild(i, siteUrl) {
   };
 }
 
-function toBlocker(link, siteUrl) {
+export function toBlocker(link, siteUrl, fetchedComponents) {
   const o = link.outwardIssue || link.inwardIssue || {};
   const f = o.fields || {};
+  // Fix ronde 20 (cacat juri #2): the issuelink payload only carries
+  // summary/status/issuetype/priority for the linked issue (Atlassian:
+  // "we only send summary/status/issuetype/priority") — never
+  // components — so a blocker mapped from the link alone always landed
+  // in the "No component" blast-radius row even when the blocker HAS a
+  // component in Jira (live: SHIP-5 / Payments). The caller passes the
+  // components fetched from the blocker issue itself (fetchIssue,
+  // ISSUE_FIELDS already includes components); a link payload that DOES
+  // carry components is used as-is. Unreadable components degrade to []
+  // — the row is display-only, the score never changes.
+  const fromLink = Array.isArray(f.components) ? f.components.map((c) => c?.name || c).filter(Boolean) : [];
+  const components =
+    fromLink.length > 0 ? fromLink : Array.isArray(fetchedComponents) ? fetchedComponents.filter(Boolean) : [];
   return {
     key: o.key,
     summary: f.summary || '',
     status: { name: f.status?.name || '' },
     priority: f.priority?.name || null,
+    components,
     // Deep link into the blocker. Null when the site URL was not supplied
     // (Rovo/MCP calls) — the finding still names the key + next action.
     url: issueUrl(siteUrl, o.key),
@@ -572,14 +586,56 @@ async function fetchOpenIncidents(projectKey, notes, rc, siteUrl) {
   }), ok: true };
 }
 
-async function fetchBlockers(issue, notes, siteUrl) {
+export async function fetchBlockers(issue, notes, siteUrl, rc, fetchIssueFn = fetchIssue) {
   const links = Array.isArray(issue.fields?.issuelinks) ? issue.fields.issuelinks : [];
   // Fix round 13 (src/links.js): a "Blocks" link is read from BOTH
   // faces — inward "is blocked by" (created from the epic) and outward
   // "blocks" (created from the bug side; the same physical link). A
   // backwards-created link used to be invisible here and sailed through
   // the gate in Block mode (proven live 4 Dec 2026 08:55).
-  return links.filter((l) => blockerLinkIssue(l) !== null).map((l) => toBlocker(l, siteUrl));
+  const blockerLinks = links.filter((l) => blockerLinkIssue(l) !== null);
+  const linkComponents = (l) => {
+    const f = (l.outwardIssue || l.inwardIssue || {}).fields || {};
+    return Array.isArray(f.components) ? f.components.map((c) => c?.name || c).filter(Boolean) : [];
+  };
+  // Fix ronde 20 (cacat juri #2): the link payload never carries
+  // components (see toBlocker), so each blocker WITHOUT them needs one
+  // GET of the blocker issue itself — deduped by key, in parallel, and
+  // skipped entirely for links that already carry components. A failed
+  // fetch degrades to [] (the "No component" row), never breaks the
+  // read. No new scope: the same GET /rest/api/3/issue the main read
+  // already uses.
+  const toFetch = [
+    ...new Set(
+      blockerLinks
+        .filter((l) => linkComponents(l).length === 0)
+        .map((l) => blockerLinkIssue(l)?.key)
+        .filter(Boolean),
+    ),
+  ];
+  const fetchedByKey = new Map();
+  const failed = [];
+  await Promise.all(
+    toFetch.map(async (key) => {
+      try {
+        const res = await fetchIssueFn(key, rc);
+        if (res?.ok) {
+          const f = res.issue?.fields || {};
+          fetchedByKey.set(key, Array.isArray(f.components) ? f.components.map((c) => c?.name || c).filter(Boolean) : []);
+        } else {
+          fetchedByKey.set(key, []);
+          failed.push(key);
+        }
+      } catch {
+        fetchedByKey.set(key, []);
+        failed.push(key);
+      }
+    }),
+  );
+  if (failed.length > 0 && Array.isArray(notes)) {
+    notes.push(`Blocker components could not be read for ${failed.join(', ')} — those blockers show under "No component".`);
+  }
+  return blockerLinks.map((l) => toBlocker(l, siteUrl, fetchedByKey.get(blockerLinkIssue(l)?.key) || []));
 }
 
 async function fetchPullRequests(issueId, issueKey, notes, rc) {
@@ -1096,7 +1152,7 @@ export async function collectReadiness(issueKey, context = {}) {
     notes.push(`${deferredChildren.length} child issue(s) cut to another version — out of scope for this release: ${names}.`);
   }
   const pullRequests = prResult.list;
-  const blockers = await fetchBlockers(issueJson, notes, siteUrl);
+  const blockers = await fetchBlockers(issueJson, notes, siteUrl, rc);
 
   // Assignees: the epic's children assignees + the epic assignee.
   const assigneeMap = new Map();

@@ -4,7 +4,7 @@
 // live instead (docs/evidence/).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compactReadiness, blockersResponse, missingResponse, releaseReadinessResponse, criticalBlockerKeys, cutResponse, subtaskResponse, resolveRequestDisplayNames } from './actions.js';
+import { compactReadiness, blockersResponse, missingResponse, releaseReadinessResponse, criticalBlockerKeys, cutResponse, subtaskResponse, resolveRequestDisplayNames, resolveNoArgReviewerOrPending } from './actions.js';
 
 const SITE = 'https://aldyfitry67.atlassian.net';
 const fakeR = {
@@ -437,4 +437,84 @@ test('resolveRequestDisplayNames: a failed lookup never returns a raw UUID — h
   });
   assert.equal(throwing.reviewerName, null);
   assert.equal(throwing.requestedByName, 'the agent');
+});
+
+// --- No-arg --request pending-check ordering (fix ronde 20, cacat juri #7) ---
+
+// The live SBOX-1 pending request (round 39 evidence): Test User 1,
+// commentId 10075, requested 7 Dec 2026. A no-arg call on this
+// single-user site used to refuse "No one to ask" (empty shortlist)
+// while this record sat there; the pending check now runs first.
+const sbox1Pending = {
+  issueKey: 'SBOX-1',
+  reviewerAccountId: '712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273',
+  reviewerName: 'Test User 1',
+  requestedByAccountId: '712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273',
+  requestedByName: 'the agent',
+  score: 74,
+  band: 'At risk',
+  criticalBlockers: [],
+  requestedAt: 1796573242579,
+  status: 'pending',
+  commentId: '10075',
+};
+
+test('resolveNoArgReviewerOrPending: no-arg returns the pending request when one exists (empty shortlist)', async () => {
+  const r = await resolveNoArgReviewerOrPending({
+    reviewerAccountId: '',
+    suggestions: [],
+    excludeAccountIds: [],
+    readPendingFn: async () => sbox1Pending,
+  });
+  assert.equal(r.pending, sbox1Pending);
+  assert.equal(r.pending.commentId, '10075');
+  assert.equal(r.pending.reviewerName, 'Test User 1');
+  assert.equal(r.reviewerAccountId, null);
+});
+
+test('resolveNoArgReviewerOrPending: no-arg with no pending and an empty shortlist picks nobody (guard #3)', async () => {
+  const r = await resolveNoArgReviewerOrPending({
+    reviewerAccountId: '',
+    suggestions: [],
+    excludeAccountIds: [],
+    readPendingFn: async () => null,
+  });
+  assert.equal(r.pending, null);
+  assert.equal(r.reviewerAccountId, null);
+});
+
+test('resolveNoArgReviewerOrPending: an explicit reviewer never consults the pending read', async () => {
+  let consulted = false;
+  const r = await resolveNoArgReviewerOrPending({
+    reviewerAccountId: '712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273',
+    suggestions: [],
+    excludeAccountIds: [],
+    readPendingFn: async () => { consulted = true; return sbox1Pending; },
+  });
+  assert.equal(r.reviewerAccountId, '712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273');
+  assert.equal(r.pending, null);
+  assert.equal(consulted, false);
+});
+
+test('resolveNoArgReviewerOrPending: no-arg with no pending still picks the top of the shortlist', async () => {
+  const r = await resolveNoArgReviewerOrPending({
+    reviewerAccountId: '',
+    suggestions: [{ accountId: 'acct:teammate', displayName: 'Teammate' }],
+    excludeAccountIds: [],
+    readPendingFn: async () => null,
+  });
+  assert.equal(r.reviewerAccountId, 'acct:teammate');
+  assert.equal(r.reviewerName, 'Teammate');
+  assert.equal(r.pending, null);
+});
+
+test('resolveNoArgReviewerOrPending: a pending request wins over the shortlist — no second reviewer is picked', async () => {
+  const r = await resolveNoArgReviewerOrPending({
+    reviewerAccountId: '',
+    suggestions: [{ accountId: 'acct:teammate', displayName: 'Teammate' }],
+    excludeAccountIds: [],
+    readPendingFn: async () => sbox1Pending,
+  });
+  assert.equal(r.pending, sbox1Pending);
+  assert.equal(r.reviewerAccountId, null);
 });

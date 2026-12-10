@@ -158,6 +158,38 @@ test('requestApproval is idempotent for the same reviewer — no second comment'
   assert.equal(posts, 1);
 });
 
+// Fix ronde 20 (cacat juri #7), explicit path: the explicit --request
+// still returns the stored pending request unchanged — the live SBOX-1
+// shape (Test User 1, commentId 10075) — and posts no second comment.
+test('requestApproval: explicit --request returns the live SBOX-1 already-pending record, no second comment', async () => {
+  const store = fakeStore();
+  let posts = 0;
+  const sbox1 = {
+    issueKey: 'SBOX-1',
+    reviewerAccountId: '712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273',
+    reviewerName: 'Test User 1',
+    requestedByAccountId: '712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273',
+    requestedByName: 'the agent',
+    score: 74,
+    band: 'At risk',
+    criticalBlockers: [],
+    requestedAt: 1796573242579,
+    status: 'pending',
+    commentId: '10075',
+  };
+  await store.set(approvalRequestKey('SBOX-1'), sbox1);
+  const res = await requestApproval(
+    { issueKey: 'SBOX-1', reviewerAccountId: '712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273', reviewerName: 'Test User 1', requestedByAccountId: '712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273', requestedByName: 'the agent', score: 74, band: 'At risk', criticalBlockers: [] },
+    { store, postFn: async () => { posts += 1; return { id: 'must-not-post' }; }, nowFn: () => NOW },
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.status, 'already-pending');
+  assert.equal(res.request.commentId, '10075');
+  assert.equal(res.request.reviewerName, 'Test User 1');
+  assert.equal(res.request.requestedAt, 1796573242579);
+  assert.equal(posts, 0);
+});
+
 test('requestApproval for a different reviewer supersedes the pending one and posts again', async () => {
   const store = fakeStore();
   let posts = 0;
