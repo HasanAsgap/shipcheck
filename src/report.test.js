@@ -49,8 +49,20 @@ test('report body degrades honestly with no findings, blockers or incidents', ()
   assert.match(body, /Coverage unknown\./);
 });
 
-test('report title is dated and uppercases the key', () => {
-  assert.equal(reportTitle('ship-1', new Date('2026-12-08T03:00:00.000Z')), 'ShipCheck Go/No-Go — SHIP-1 — 2026-12-08');
+test('report title carries date + UTC time and uppercases the key', () => {
+  assert.equal(reportTitle('ship-1', new Date('2026-12-08T03:00:00.000Z')), 'ShipCheck Go/No-Go — SHIP-1 — 2026-12-08 03:00 UTC');
+});
+
+test('report titles differ within the same day (duplicate-title fix, 10 Dec 2026)', () => {
+  const morning = reportTitle('SHIP-1', new Date('2026-12-10T06:52:00.000Z'));
+  const afternoon = reportTitle('SHIP-1', new Date('2026-12-10T15:30:00.000Z'));
+  assert.equal(morning, 'ShipCheck Go/No-Go — SHIP-1 — 2026-12-10 06:52 UTC');
+  assert.equal(afternoon, 'ShipCheck Go/No-Go — SHIP-1 — 2026-12-10 15:30 UTC');
+  assert.notEqual(morning, afternoon);
+});
+
+test('report title falls back to undated for an invalid date', () => {
+  assert.equal(reportTitle('SHIP-1', new Date('invalid')), 'ShipCheck Go/No-Go — SHIP-1 — undated');
 });
 
 test('createReportPage posts storage format to the v2 endpoint and returns the page id', async () => {

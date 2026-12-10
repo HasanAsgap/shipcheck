@@ -22,9 +22,14 @@
 // the release — it returns { ok: false, error } and the panel shows the
 // reason (no linked page, no space, Confluence refused, scope not yet
 // consented). The report is a snapshot of the verdict at publish time:
-// the page title carries the date, and the body states the score, the
-// band and the generation time, so a stale report cannot be mistaken
-// for a live verdict.
+// the page title carries the date and UTC time (HH:MM), and the body
+// states the score, the band and the generation time, so a stale report
+// cannot be mistaken for a live verdict. The HH:MM stamp matters:
+// Confluence refuses a second page with the same title in a space
+// (HTTP 400), so a date-only title broke the second Publish of the
+// same day (10 Dec 2026: the 13:52 WIB page already held
+// "… — 2026-12-10" when the panel tried again). Two publishes on the
+// same day now get different titles.
 //
 // The body is Confluence STORAGE format (XHTML) — the same format the
 // runbook-freshness read already parses (see pageHasRollbackSection in
@@ -108,8 +113,9 @@ export function buildReportStorage({
 
 export function reportTitle(issueKey, date = new Date()) {
   const key = String(issueKey || '').trim().toUpperCase();
-  const day = date instanceof Date && !Number.isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : 'undated';
-  return `ShipCheck Go/No-Go — ${key} — ${day}`;
+  const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : null;
+  const stamp = d ? `${d.toISOString().slice(0, 10)} ${d.toISOString().slice(11, 16)} UTC` : 'undated';
+  return `ShipCheck Go/No-Go — ${key} — ${stamp}`;
 }
 
 // Default Confluence POST: asUser first (the page is then authored by
