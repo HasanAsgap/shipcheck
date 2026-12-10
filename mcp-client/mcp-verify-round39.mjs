@@ -14,9 +14,13 @@
 //    10075) and the response must carry the reviewer's DISPLAY name, never
 //    the raw accountId. If no request is pending, the call creates one (the
 //    tool working as designed) — the script records which case happened.
-// Baselines unchanged: SHIP-1 49, what-if 49 -> 64, SBOX-1 81 or 89
-// (due-soon boundary — the due date is past, so 89 is now expected and 81
-// is accepted only if the -8 still applies), SBOX-12 37.
+// Baselines unchanged: SHIP-1 49, what-if 49 -> 64, SBOX-1 74, SBOX-12 37.
+// SBOX-1 was 81 in round 36 (due-soon -8 within 3 days of the 2026-12-10
+// due date) and 81-or-89 in round 38. The due date is now PAST: the
+// due-soon -8 dropped off and the due-overdue -15 fired instead, so
+// SBOX-1 reads 74 = 81 + 8 - 15 (verified live by the coordinator before
+// this round: findings due-overdue, open-children, assignee-overload).
+// SHIP-1 49 and SBOX-12 37 are unchanged from round 38.
 // The Confluence publish is panel-only (not an MCP tool); live Publish proof
 // is a browser step, NOT probed here.
 // No live cut, no restore, no writes of any kind in this round — except the
@@ -74,7 +78,7 @@ const save = (name, data) => {
 
 save('mcp-tools-round39.json', { tools: tools.tools.map((t) => ({ name: t.name, description: t.description || '' })) });
 
-// Baselines: SHIP-1 49, what-if 49 -> 64, SBOX-1 81 or 89, SBOX-12 37.
+// Baselines: SHIP-1 49, what-if 49 -> 64, SBOX-1 74, SBOX-12 37.
 const ship1 = await call('get-readiness', { issueKey: 'SHIP-1' });
 if (scoreOf(ship1.json) !== 49) failures.push(`SHIP-1 scores ${scoreOf(ship1.json)}, expected 49`);
 const band = ship1.json?.readiness?.band ?? ship1.json?.band ?? null;
@@ -145,8 +149,8 @@ if (release.json?.error) failures.push(`get-release-readiness errored: ${release
 save('mcp-release-readiness-SBOX-round39.json', { projectKey: 'SBOX', response: release.json });
 
 const sbox1 = await call('get-readiness', { issueKey: 'SBOX-1' });
-if (![81, 89].includes(scoreOf(sbox1.json))) failures.push(`SBOX-1 scores ${scoreOf(sbox1.json)}, expected 81 or 89 (due-soon boundary, see header)`);
-else console.log(`[verify] SBOX-1 scores ${scoreOf(sbox1.json)} (81 = due-soon -8 still applies, 89 = it dropped off)`);
+if (scoreOf(sbox1.json) !== 74) failures.push(`SBOX-1 scores ${scoreOf(sbox1.json)}, expected 74 (due date past: due-soon -8 dropped, due-overdue -15 fired — see header)`);
+else console.log(`[verify] SBOX-1 scores 74 (due-overdue -15, due-soon dropped)`);
 save('mcp-live-output-SBOX-1-round39.json', { issueKey: 'SBOX-1', response: sbox1.json });
 
 const sbox12 = await call('get-readiness', { issueKey: 'SBOX-12' });
@@ -163,32 +167,50 @@ if (!guard.json?.error || !/not enabled/.test(guard.json.error)) {
   console.log('[verify] request guard OK: refused with the "not enabled" error, no comment posted');
 }
 
-// Display-name proof, live: the request on SBOX-1 returns the existing
-// pending request (already-pending since 7 Dec, commentId 10075). The
-// response must carry the reviewer's DISPLAY name — never the raw
-// accountId — in BOTH requestedReviewer.name and the structured output.
-// If no request is pending, this call CREATES one (the tool working as
-// designed); the script records which case happened and still asserts
-// the name.
-const req = await call('request-reviewer-approval', { issueKey: 'SBOX-1' });
-const reqReviewer = req.json?.requestedReviewer ?? req.json?.readiness?.requestedReviewer ?? null;
+// Display-name proof, live. Two calls:
+// (a) No reviewer given: on this single-user site the "Who to ask"
+//     shortlist is empty (reviewerSuggestions null since round 38;
+//     only Hasan Asgap holds open work), so the tool must refuse with
+//     the documented "No one to ask" guard error (guard #3 in
+//     src/actions.js) — never a guess. That refusal is the CORRECT
+//     outcome here, not a failure. (Known limitation, recorded in the
+//     fix report: the pending-request check runs after the pick, so a
+//     no-arg call cannot return an existing pending request —
+//     candidate for the next round, not a blocker.)
+// (b) Explicit reviewer (Test User 1, 712020:8a552c05-abc6-4c48-b74f-
+//     2f11fc1a7273 — the same call the Inspector beat7 and the agent
+//     session make): returns the EXISTING pending request
+//     (already-pending since 7 Dec, commentId 10075). The response must
+//     carry the reviewer's DISPLAY name — never the raw accountId.
+//     Status must be 'already-pending': a 'requested' here would mean
+//     the 7 Dec record is gone and a duplicate comment was posted.
+const REVIEWER_TEST_USER_1 = '712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273';
+const noArg = await call('request-reviewer-approval', { issueKey: 'SBOX-1' });
+if (!noArg.json?.error || !/No one to ask/.test(noArg.json.error)) {
+  failures.push(`no-arg request on SBOX-1 did not refuse with "No one to ask": ${noArg.text.slice(0, 200)}`);
+} else {
+  console.log('[verify] no-arg request guard OK: refused "No one to ask", no comment posted');
+}
+const req = await call('request-reviewer-approval', { issueKey: 'SBOX-1', reviewerAccountId: REVIEWER_TEST_USER_1 });
+const reqReviewer = req.json?.requestedReviewer ?? null;
 const reqStatus = req.json?.status ?? null;
-console.log(`[verify] SBOX-1 request status=${reqStatus} reviewer=${JSON.stringify(reqReviewer)?.slice(0, 200)}`);
+console.log(`[verify] SBOX-1 request status=${reqStatus} commentId=${req.json?.commentId} reviewer=${JSON.stringify(reqReviewer)?.slice(0, 200)}`);
+if (reqStatus !== 'already-pending') failures.push(`SBOX-1 request status is ${reqStatus}, expected already-pending (a new 'requested' would mean the 7 Dec record is gone + a duplicate comment was posted)`);
+if (String(req.json?.commentId ?? '') !== '10075') failures.push(`SBOX-1 request commentId is ${req.json?.commentId}, expected 10075 (the 7 Dec request)`);
 if (reqReviewer) {
-  const looksLikeAccountId = /^\d+:[0-9a-f-]{8,}$/i.test(String(reqReviewer.name || ''));
-  if (looksLikeAccountId) failures.push(`requestedReviewer.name is still the raw accountId: ${reqReviewer.name}`);
-  if (reqReviewer.accountId && reqReviewer.name === reqReviewer.accountId) failures.push('requestedReviewer.name equals the raw accountId');
+  if (reqReviewer.accountId !== REVIEWER_TEST_USER_1) failures.push(`requestedReviewer.accountId is ${reqReviewer.accountId}, expected ${REVIEWER_TEST_USER_1}`);
+  if (reqReviewer.name !== 'Test User 1') failures.push(`requestedReviewer.name is ${JSON.stringify(reqReviewer.name)}, expected "Test User 1"`);
   else console.log(`[verify] display name OK: ${reqReviewer.name}`);
 } else {
   failures.push(`request-reviewer-approval on SBOX-1 returned no requestedReviewer: ${req.text.slice(0, 300)}`);
 }
-save('mcp-request-SBOX-1-round39.json', { issueKey: 'SBOX-1', response: req.json });
+save('mcp-request-SBOX-1-round39.json', { issueKey: 'SBOX-1', reviewerAccountId: REVIEWER_TEST_USER_1, response: req.json });
 
 // Cut tool answers via DRY-RUN preview only — writes nothing.
 const preview = await call('cut-open-children-to-version', { issueKey: 'SBOX-1', childKeys: 'SBOX-11,SBOX-10,SBOX-9', targetVersion: '1.0', dryRun: true, confirm: false });
 if (preview.json?.error) failures.push(`cut dry-run errored: ${preview.text.slice(0, 200)}`);
 if (preview.json?.executed === true) failures.push('cut dry-run executed a write — guard broken');
-if (![81, 89].includes(preview.json?.beforeScore)) failures.push(`cut preview beforeScore ${preview.json?.beforeScore}, expected 81 or 89`);
+if (![74].includes(preview.json?.beforeScore)) failures.push(`cut preview beforeScore ${preview.json?.beforeScore}, expected 74`);
 if (typeof preview.json?.afterScore !== 'number' || preview.json.afterScore <= preview.json.beforeScore) failures.push(`cut preview afterScore ${preview.json?.afterScore} does not improve on beforeScore ${preview.json?.beforeScore}`);
 else console.log(`[verify] cut preview ${preview.json.beforeScore} -> ${preview.json.afterScore} (dry-run, no write)`);
 save('mcp-cut-preview-round39.json', { issueKey: 'SBOX-1', dryRun: true, response: preview.json });
