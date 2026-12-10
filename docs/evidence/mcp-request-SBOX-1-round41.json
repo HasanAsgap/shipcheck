@@ -1,0 +1,39 @@
+{
+  "run_at": "2026-12-10T18:19:33.057Z",
+  "deploy_run": "48611248010",
+  "version": "v9.3.1",
+  "issueKey": "SBOX-1",
+  "reviewerAccountId": "712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273",
+  "noArgResponse": {
+    "issueKey": "SBOX-1",
+    "status": "already-pending",
+    "requestedReviewer": {
+      "accountId": "712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273",
+      "name": "Test User 1"
+    },
+    "requestedBy": "the agent",
+    "score": 74,
+    "band": "At risk",
+    "criticalBlockers": [],
+    "commentId": "10075",
+    "requestedAt": 1796573242579,
+    "selfRequest": false,
+    "note": "The request never approves anything by itself — the reviewer approves in the Jira panel, and the approval expires if a new critical blocker appears or the score drops."
+  },
+  "response": {
+    "issueKey": "SBOX-1",
+    "status": "already-pending",
+    "requestedReviewer": {
+      "accountId": "712020:8a552c05-abc6-4c48-b74f-2f11fc1a7273",
+      "name": "Test User 1"
+    },
+    "requestedBy": "the agent",
+    "score": 74,
+    "band": "At risk",
+    "criticalBlockers": [],
+    "commentId": "10075",
+    "requestedAt": 1796573242579,
+    "selfRequest": false,
+    "note": "The request never approves anything by itself — the reviewer approves in the Jira panel, and the approval expires if a new critical blocker appears or the score drops."
+  }
+}
