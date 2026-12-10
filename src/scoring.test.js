@@ -156,6 +156,94 @@ test('incident deductions cap at 20 for three colliding incidents', () => {
   assert.ok(r.findings.some((f) => f.id === 'incident-cluster'));
 });
 
+// --- SEV-1 hard gate (fix ronde 19, rank 4b — judge ronde 18 defect #7) ---
+
+const sevInput = (incidents) => clearInput({
+  children: [childWith('SHIP-2', { components: ['checkout'] }), testChild()],
+  incidents,
+});
+
+test('sevHardGate off (default): a colliding SEV-1 only deducts — score 90, still Ready, no gate', () => {
+  const r = computeReadiness(sevInput([incident('SHIP-54', 'SEV-1', 'In Progress', ['checkout'], ['sev-1'])]));
+  assert.equal(r.score, 90);
+  assert.equal(r.band, 'Ready');
+  assert.equal(r.gates.length, 0);
+});
+
+test('sevHardGate sev1: a colliding SEV-1 forces the gate + Not ready, score unchanged at 90', () => {
+  const r = computeReadiness(
+    sevInput([incident('SHIP-54', 'SEV-1', 'In Progress', ['checkout'], ['sev-1'])]),
+    WEIGHTS,
+    undefined,
+    { sevHardGate: 'sev1' },
+  );
+  assert.equal(r.score, 90);
+  assert.equal(r.band, 'Not ready');
+  assert.equal(r.gates.length, 1);
+  assert.equal(r.gates[0].id, 'sev-incident-block');
+  assert.match(r.gates[0].title, /SEV-1/);
+  assert.match(r.gates[0].detail, /SHIP-54/);
+});
+
+test('sevHardGate sev1: a colliding SEV-2 alone does NOT gate', () => {
+  const r = computeReadiness(
+    sevInput([incident('SHIP-55', 'SEV-2', 'In Progress', ['checkout'], ['sev-2'])]),
+    WEIGHTS,
+    undefined,
+    { sevHardGate: 'sev1' },
+  );
+  assert.equal(r.score, 90);
+  assert.equal(r.band, 'Ready');
+  assert.equal(r.gates.length, 0);
+});
+
+test('sevHardGate sev1-sev2: a colliding SEV-2 gates too', () => {
+  const r = computeReadiness(
+    sevInput([incident('SHIP-55', 'SEV-2', 'In Progress', ['checkout'], ['sev-2'])]),
+    WEIGHTS,
+    undefined,
+    { sevHardGate: 'sev1-sev2' },
+  );
+  assert.equal(r.score, 90);
+  assert.equal(r.band, 'Not ready');
+  assert.ok(r.gates.some((g) => g.id === 'sev-incident-block'));
+});
+
+test('sevHardGate sev1: a Done SEV-1 never gates', () => {
+  const r = computeReadiness(
+    sevInput([incident('SHIP-54', 'SEV-1', 'Done', ['checkout'], ['sev-1'])]),
+    WEIGHTS,
+    undefined,
+    { sevHardGate: 'sev1' },
+  );
+  assert.equal(r.score, 100);
+  assert.equal(r.band, 'Ready');
+  assert.equal(r.gates.length, 0);
+});
+
+test('sevHardGate unknown value is treated as off, never as a gate', () => {
+  const r = computeReadiness(
+    sevInput([incident('SHIP-54', 'SEV-1', 'In Progress', ['checkout'], ['sev-1'])]),
+    WEIGHTS,
+    undefined,
+    { sevHardGate: 'everything' },
+  );
+  assert.equal(r.score, 90);
+  assert.equal(r.band, 'Ready');
+  assert.equal(r.gates.length, 0);
+});
+
+test('simulateWhatIf carries the SEV gate through before/after (no assumption resolves incidents)', () => {
+  const input = sevInput([incident('SHIP-54', 'SEV-1', 'In Progress', ['checkout'], ['sev-1'])]);
+  const sim = simulateWhatIf(input, { addTestEvidence: true }, WEIGHTS, undefined, { sevHardGate: 'sev1' });
+  assert.equal(sim.before.score, 90);
+  assert.equal(sim.before.band, 'Not ready');
+  assert.ok(sim.before.gates.some((g) => g.id === 'sev-incident-block'));
+  assert.equal(sim.after.score, 90);
+  assert.equal(sim.after.band, 'Not ready');
+  assert.ok(sim.after.gates.some((g) => g.id === 'sev-incident-block'));
+});
+
 test('a runbook page not updated in 90 days deducts 8', () => {
   const r = computeReadiness(clearInput({
     pages: [page(), page('Runbook: checkout deploy', '2026-08-01T00:00:00.000Z')],

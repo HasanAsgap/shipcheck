@@ -133,7 +133,9 @@ export function planCut(readiness, projectVersions, opts = {}) {
   // under the release-scope rule the cut removes exactly those children
   // from the score, so the prediction is exact — the execute step still
   // re-reads live and reports any mismatch.
-  const sim = simulateWhatIf(readiness.input, { resolveChildren: keys }, readiness.config?.weights, readiness.config?.bands);
+  const sim = simulateWhatIf(readiness.input, { resolveChildren: keys }, readiness.config?.weights, readiness.config?.bands, {
+    sevHardGate: readiness.config?.sevHardGate || 'off',
+  });
   return {
     ok: true,
     plan: {

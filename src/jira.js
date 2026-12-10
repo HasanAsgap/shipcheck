@@ -1246,7 +1246,12 @@ export async function collectReadiness(issueKey, context = {}) {
     ...projectConfig.weights,
     ...(typeof projectConfig.runbookSlaHours === 'number' ? { staleRunbookHours: projectConfig.runbookSlaHours } : {}),
   };
-  const readiness = computeReadiness(input, effectiveWeights, projectConfig.bands);
+  const readiness = computeReadiness(input, effectiveWeights, projectConfig.bands, {
+    // Fix ronde 19 (rank 4b): the SEV-1 hard gate rides the project
+    // config — off by default, 'sev1' under the Strict preset. The
+    // gate only forces the band; the numeric score is untouched.
+    sevHardGate: projectConfig.sevHardGate || 'off',
+  });
   // Sweep ronde 13 — blast radius (src/blastradius.js): the same
   // engine input grouped by component, with the scorer's OWN colliding
   // incidents (readiness.incidents) as the SEV column, so the view can
@@ -1376,6 +1381,7 @@ export async function collectReadiness(issueKey, context = {}) {
       weights: projectConfig.weights,
       bands: projectConfig.bands,
       runbookSlaHours: projectConfig.runbookSlaHours,
+      sevHardGate: projectConfig.sevHardGate || 'off',
       customized: projectConfig.customized === true,
       source: projectConfig.source || 'defaults',
     },

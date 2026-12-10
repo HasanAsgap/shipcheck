@@ -122,7 +122,7 @@ test('saveProjectConfig returns the property mirror for the admin', async () => 
   const r = await saveProjectConfig('SHIP', { weights: { blockerEach: 5 }, bands: {} }, store);
   assert.equal(r.ok, true);
   assert.equal(r.config.weights.blockerEach, 5);
-  assert.deepEqual(r.propertyBody, { weights: r.config.weights, bands: r.config.bands, runbookSlaHours: r.config.runbookSlaHours });
+  assert.deepEqual(r.propertyBody, { weights: r.config.weights, bands: r.config.bands, runbookSlaHours: r.config.runbookSlaHours, sevHardGate: r.config.sevHardGate });
   assert.match(r.mirror, /shipcheck-config/);
   assert.match(r.mirror, /SHIP/);
   // And the value is really in the store for the next read.
@@ -242,5 +242,86 @@ test('policy presets: applying a preset round-trips through saveProjectConfig', 
   assert.equal(r.config.customized, true);
   const back = await getProjectConfig('SHIP', { store, fetchProperty: async () => null });
   assert.equal(back.weights.blockerEach, 10);
+  assert.equal(back.source, 'kvs');
+});
+
+// --- Ronde 19 (rank 4a/4b): the eight remaining deduction weights + SEV hard gate ---
+
+test('ronde 19: the eight newly-tunable weights validate and clamp like the original six', () => {
+  const { config, errors } = validateConfig({
+    weights: {
+      prFailedChecksEach: 99, incidentSevEach: 5, staleRunbook: 12,
+      staleDecisionPage: 0, noRollbackSection: 4, staleActivity: 7,
+      overloadedAssigneeEach: 20, dueSoon: -3,
+    },
+  });
+  assert.equal(config.weights.prFailedChecksEach, 20);
+  assert.equal(config.weights.incidentSevEach, 5);
+  assert.equal(config.weights.staleRunbook, 12);
+  assert.equal(config.weights.staleDecisionPage, 0);
+  assert.equal(config.weights.noRollbackSection, 4);
+  assert.equal(config.weights.staleActivity, 7);
+  assert.equal(config.weights.overloadedAssigneeEach, 20);
+  assert.equal(config.weights.dueSoon, 0);
+  assert.equal(config.customized, true);
+  assert.equal(errors.length, 2); // only the two out-of-range values report
+  assert.match(errors.join('; '), /prFailedChecksEach clamped to 20/);
+  assert.match(errors.join('; '), /dueSoon clamped to 0/);
+});
+
+test('ronde 19: caps and day-counts stay NON-tunable — a config cannot zero the score', () => {
+  const { config, errors } = validateConfig({
+    weights: { blockerCap: 0, prTotalCap: 0, incidentSevCap: 0, stalePageDays: 1, overloadThreshold: 99 },
+  });
+  assert.equal(config.weights.blockerCap, WEIGHTS.blockerCap);
+  assert.equal(config.weights.prTotalCap, WEIGHTS.prTotalCap);
+  assert.equal(config.weights.incidentSevCap, WEIGHTS.incidentSevCap);
+  assert.equal(config.weights.stalePageDays, WEIGHTS.stalePageDays);
+  assert.equal(config.weights.overloadThreshold, WEIGHTS.overloadThreshold);
+  assert.deepEqual(errors, []);
+  assert.equal(config.customized, false);
+});
+
+test('ronde 19: sevHardGate defaults to off; valid modes pass, an unknown value resets to off with an error', () => {
+  assert.equal(defaultConfig().sevHardGate, 'off');
+  for (const mode of ['off', 'sev1', 'sev1-sev2']) {
+    const { config, errors } = validateConfig({ sevHardGate: mode });
+    assert.equal(config.sevHardGate, mode, mode);
+    assert.deepEqual(errors, []);
+    assert.equal(config.customized, mode !== 'off', mode);
+  }
+  const bad = validateConfig({ sevHardGate: 'everything' });
+  assert.equal(bad.config.sevHardGate, 'off');
+  assert.equal(bad.errors.length, 1);
+  assert.match(bad.errors[0], /sevHardGate 'everything' is not one of/);
+  assert.equal(bad.config.customized, false);
+});
+
+test('ronde 19: presets carry the SEV gate — Strict on (sev1), Standard/Hotfix off — and the six original values are unchanged', () => {
+  assert.equal(getPolicyPreset('strict').sevHardGate, 'sev1');
+  assert.equal(getPolicyPreset('standard').sevHardGate, 'off');
+  assert.equal(getPolicyPreset('hotfix').sevHardGate, 'off');
+  const strict = getPolicyPreset('strict');
+  assert.deepEqual(
+    { blockerEach: strict.weights.blockerEach, openChildrenRatioMax: strict.weights.openChildrenRatioMax, prUnapprovedEach: strict.weights.prUnapprovedEach, dueOverdue: strict.weights.dueOverdue, noDecisionPage: strict.weights.noDecisionPage, noTestEvidence: strict.weights.noTestEvidence },
+    { blockerEach: 25, openChildrenRatioMax: 30, prUnapprovedEach: 15, dueOverdue: 25, noDecisionPage: 15, noTestEvidence: 15 },
+  );
+  assert.equal(applyPolicyPreset('strict').sevHardGate, 'sev1');
+  assert.equal(applyPolicyPreset('standard').sevHardGate, 'off');
+  // A preset applied + validated (including its gate) is clean.
+  for (const id of ['strict', 'standard', 'hotfix']) {
+    const { errors } = validateConfig(applyPolicyPreset(id));
+    assert.deepEqual(errors, [], `preset ${id} should validate clean including sevHardGate`);
+  }
+});
+
+test('ronde 19: saveProjectConfig round-trips sevHardGate and includes it in the property mirror body', async () => {
+  const store = mapStore();
+  const r = await saveProjectConfig('SHIP', applyPolicyPreset('strict'), store);
+  assert.equal(r.ok, true);
+  assert.equal(r.config.sevHardGate, 'sev1');
+  assert.equal(r.propertyBody.sevHardGate, 'sev1');
+  const back = await getProjectConfig('SHIP', { store, fetchProperty: async () => null });
+  assert.equal(back.sevHardGate, 'sev1');
   assert.equal(back.source, 'kvs');
 });
