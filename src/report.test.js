@@ -1,7 +1,7 @@
 // Go/No-Go Confluence report tests (sweep ronde 13 — ShipGate parity).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReportStorage, reportTitle, createReportPage, defaultConfluencePost, escapeXml } from './report.js';
+import { buildReportStorage, reportTitle, createReportPage, defaultConfluencePost, escapeXml, normalizeConfluenceWebui } from './report.js';
 import * as forgeApi from '@forge/api';
 
 const base = {
@@ -60,7 +60,7 @@ test('createReportPage posts storage format to the v2 endpoint and returns the p
     return { ok: true, status: 200, json: { id: '12345', _links: { webui: '/spaces/DEV/pages/12345' } }, identity: 'user' };
   };
   const r = await createReportPage({ spaceId: '999', title: 'T', storageValue: '<p>x</p>' }, { confluencePostFn: post });
-  assert.deepEqual(r, { ok: true, pageId: '12345', webui: '/spaces/DEV/pages/12345', identity: 'user' });
+  assert.deepEqual(r, { ok: true, pageId: '12345', webui: '/wiki/spaces/DEV/pages/12345', identity: 'user' });
   assert.equal(seen.path, '/wiki/api/v2/pages');
   assert.equal(seen.body.spaceId, '999');
   assert.equal(seen.body.status, 'current');
@@ -83,6 +83,28 @@ test('createReportPage refuses honestly: no space, no title, blank body, refused
     throw new Error('boom');
   };
   assert.match((await createReportPage({ spaceId: '1', title: 'T', storageValue: 'x' }, { confluencePostFn: throwing })).error, /Confluence publish failed/);
+});
+
+// /wiki/ prefix (10 Des 2026): the Confluence v2 API returns `_links.webui`
+// WITHOUT the `/wiki/` prefix, so the panel's `siteUrl + webui` link
+// opened a Jira dead-link page instead of the Confluence report.
+// normalizeConfluenceWebui pins the fix at the source.
+test('normalizeConfluenceWebui inserts the missing /wiki/ prefix', () => {
+  assert.equal(normalizeConfluenceWebui('/spaces/DEV/pages/12345'), '/wiki/spaces/DEV/pages/12345');
+  assert.equal(normalizeConfluenceWebui('/wiki/spaces/DEV/pages/12345'), '/wiki/spaces/DEV/pages/12345');
+  assert.equal(normalizeConfluenceWebui('spaces/DEV/pages/12345'), '/wiki/spaces/DEV/pages/12345');
+  assert.equal(normalizeConfluenceWebui(''), null);
+  assert.equal(normalizeConfluenceWebui(null), null);
+  assert.equal(normalizeConfluenceWebui(12345), null);
+});
+
+test('createReportPage returns the live SHIP-1 webui with /wiki/ so the panel link opens Confluence', async () => {
+  const liveWebui = '/spaces/~71202057b019abcc404b0299795e3844a8126a/pages/3506188/ShipCheck+Go+No-Go+SHIP-1+2026-12-09';
+  const post = async () => ({ ok: true, status: 200, json: { id: '3506188', _links: { webui: liveWebui } }, identity: 'user' });
+  const r = await createReportPage({ spaceId: '~71202057b019abcc404b0299795e3844a8126a', title: 'T', storageValue: '<p>x</p>' }, { confluencePostFn: post });
+  assert.equal(r.webui, '/wiki/spaces/~71202057b019abcc404b0299795e3844a8126a/pages/3506188/ShipCheck+Go+No-Go+SHIP-1+2026-12-09');
+  // The panel builds siteUrl + webui — the result must open Confluence, not Jira.
+  assert.match(`https://aldyfitry67.atlassian.net${r.webui}`, /\/wiki\/spaces\//);
 });
 
 // HTTP 0 regression (10 Des 2026): `route` treats each interpolation

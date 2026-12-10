@@ -147,6 +147,21 @@ export async function defaultConfluencePost(path, body, reqs = null) {
   }
 }
 
+// Normalize a Confluence v2 `_links.webui` value into a path the panel
+// can safely append to the site URL. The v2 API returns the path WITHOUT
+// the `/wiki/` prefix (e.g. `/spaces/<KEY>/pages/<ID>/...`), and the
+// panel builds `siteUrl + webui` — without the prefix that lands on a
+// Jira dead-link page instead of the Confluence page (10 Des 2026:
+// the live SHIP-1 report link opened "Oops, you've found a dead link").
+// Already prefixed → unchanged; absolute without prefix → insert
+// `/wiki`; relative → prefix `/wiki/`; empty / non-string → null.
+export function normalizeConfluenceWebui(webui) {
+  if (typeof webui !== 'string' || !webui.trim()) return null;
+  if (webui.startsWith('/wiki/')) return webui;
+  if (webui.startsWith('/')) return `/wiki${webui}`;
+  return `/wiki/${webui}`;
+}
+
 // Create the report page in one Confluence space. The space comes from
 // a page already linked to the issue (its spaceId, read by
 // fetchLinkedPages) — the report lands next to the team's own runbook
@@ -189,7 +204,7 @@ export async function createReportPage({ spaceId, title, storageValue }, deps = 
   return {
     ok: true,
     pageId,
-    webui: typeof res.json?._links?.webui === 'string' ? res.json._links.webui : null,
+    webui: normalizeConfluenceWebui(res.json?._links?.webui),
     identity: res.identity || null,
   };
 }
