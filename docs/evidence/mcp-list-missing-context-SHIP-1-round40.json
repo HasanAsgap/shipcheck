@@ -1,0 +1,47 @@
+{
+  "run_at": "2026-12-10T17:56:26.895Z",
+  "deploy_run": "48591970257",
+  "version": "v9.3.1",
+  "issueKey": "SHIP-1",
+  "response": {
+    "issueKey": "SHIP-1",
+    "score": 41,
+    "band": "Not ready",
+    "missing": [
+      {
+        "severity": "blocker",
+        "title": "Due date passed (2026-11-20)",
+        "detail": "Was due 21 day(s) ago and is still open.",
+        "action": "Re-plan the date or cut scope to meet it.",
+        "url": "https://aldyfitry67.atlassian.net/browse/SHIP-1"
+      },
+      {
+        "severity": "high",
+        "title": "2 of 3 child issues still open",
+        "detail": "SHIP-2, SHIP-3",
+        "action": "Close, defer or split the remaining child issues.",
+        "url": "https://aldyfitry67.atlassian.net/browse/SHIP-2"
+      },
+      {
+        "severity": "medium",
+        "title": "1 unapproved PR",
+        "detail": "Docs: sync README + DEVPOST-FINAL to deployed v9.3.0 (470/470) + round 39 evidence",
+        "action": "Get reviews on the open PRs and fix failing checks.",
+        "url": "https://github.com/HasanAsgap/shipcheck/pull/120"
+      },
+      {
+        "severity": "medium",
+        "title": "No test evidence linked",
+        "detail": "No child issue or page mentions testing/QA.",
+        "action": "Add a test plan or link the test results.",
+        "url": "https://aldyfitry67.atlassian.net/browse/SHIP-1"
+      }
+    ],
+    "linkedGoals": [],
+    "identity": "user",
+    "notes": [
+      "2 PR(s) read live from the GitHub API.",
+      "No runbook page linked — runbook freshness unknown."
+    ]
+  }
+}
