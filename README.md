@@ -1,8 +1,10 @@
 # ShipCheck — Release Confidence for Jira
 
-**Codegeist 2026 — Apps for Software Teams · Bonus claimed: Best app with Atlassian MCP**
-(Teamwork Graph stays in the architecture — see below — but the bonus slot
-is claimed for MCP; decision 1 Dec 2026, see docs/DEVPOST-FINAL.md.)
+**Codegeist 2026 — Apps for Software Teams · Bonus primary: Best app with Atlassian MCP**
+(Also eligible for Best Agents — rovo:agent + rovo:skill + eight rovo:action
+modules — and Best apps with Teamwork Graph integration; one submission can
+win at most one Grand Prize + one Bonus Prize, so every eligible bonus is
+entered. See docs/DEVPOST-FINAL.md Field 4/8/8b/8c.)
 
 ShipCheck answers one question on every Jira epic: **is this ready to ship, and
 what is still blocking it?** It shows a 0–100 release-confidence score plus a
@@ -164,6 +166,16 @@ and reviewer context may read as unknown there rather than empty.
 | `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut addenda; current video v11-rev5 (2:57, limit <5 min) — outline in README.md "Video v9 outline" (v9, 3:09, remains Public at https://youtu.be/Far7POpOAdc) |
 | `docs/DEVPOST-FINAL.md` | Submission text: title, description, testing instructions |
 | `scripts/seed-demo.mjs` | Seeds the SHIP demo project via Jira/Confluence REST (`npm run seed`, `--dry-run` to preview) |
+
+## Try it without installing — playground
+
+`playground/index.html` runs the exact scoring engine (`src/scoring.js`)
+in the browser: sliders for blockers, open children, PRs, SEV incidents,
+due date, decision page and test evidence, with live score, band, hard
+gates, findings and what-if. Defaults mirror live SHIP-1 (41 → 56).
+Serve the repo root with any static server and open `/playground/`
+(GitHub Pages: Settings → Pages → deploy from `main` root, then
+`/shipcheck/playground/`).
 
 ## Run the checks (no login needed)
 

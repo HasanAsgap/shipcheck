@@ -5,7 +5,7 @@
 // /rest/api/3/search/jql.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES, jiraPut, putReviewerProperty, putApprovalRequestProperty, fetchUserDisplayName, createIssue, listSubtaskIssueTypes, toBlocker, fetchBlockers } from './jira.js';
+import { jqlCount, assigneeLoadFallback, JQL_COUNT_PAGE_SIZE, JQL_COUNT_MAX_PAGES, jiraPut, putReviewerProperty, putApprovalRequestProperty, fetchUserDisplayName, createIssue, listSubtaskIssueTypes, toBlocker, fetchBlockers, peopleStatusFor } from './jira.js';
 
 const assignees = [
   { accountId: 'a1', displayName: 'Hasan' },
@@ -762,4 +762,16 @@ test('fetchBlockers: a failed blocker fetch degrades to [] + a note, never throw
   assert.deepEqual(out[0].components, []);
   assert.equal(notes.length, 1);
   assert.match(notes[0], /SHIP-5/);
+});
+
+test('peopleStatusFor: no assignees is a successful empty read, not a failure (audit 12 Dec 2026)', () => {
+  // Live SHIP-1: epic + children unassigned, Teamwork Graph coverage read,
+  // yet peopleStatus was attempted=false/ok=false — indistinguishable
+  // from a broken graph read.
+  assert.deepEqual(peopleStatusFor({ cloudId: 'c1', assigneeCount: 0 }),
+    { attempted: true, ok: true, error: null, reason: 'no-assignees' });
+  assert.deepEqual(peopleStatusFor({ cloudId: null, assigneeCount: 2 }),
+    { attempted: false, ok: false, error: null, reason: 'no-teamwork-graph-context' });
+  assert.equal(peopleStatusFor({ cloudId: 'c1', assigneeCount: 2, failedCount: 1, error: 'x' }).ok, false);
+  assert.equal(peopleStatusFor({ cloudId: 'c1', assigneeCount: 2 }).reason, 'read');
 });

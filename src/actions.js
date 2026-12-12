@@ -135,8 +135,9 @@ export function compactReadiness(r) {
         attempted: r.peopleStatus.attempted === true,
         ok: r.peopleStatus.ok === true,
         error: typeof r.peopleStatus.error === 'string' ? r.peopleStatus.error : null,
+        reason: typeof r.peopleStatus.reason === 'string' ? r.peopleStatus.reason : null,
       }
-      : { attempted: false, ok: false, error: null },
+      : { attempted: false, ok: false, error: null, reason: null },
   };
 }
 

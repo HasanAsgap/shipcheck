@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ShipCheck playground — same scoring engine, no install</title>
+<style>body{font-family:system-ui,sans-serif;max-width:880px;margin:2rem auto;padding:0 1rem;line-height:1.5}label{display:block;margin:.7rem 0}input[type=range]{width:280px;vertical-align:middle}.score{font-size:4rem;font-weight:800}.band{font-size:1.3rem;font-weight:700}li{margin:.35rem 0}code{background:#eee;padding:.1rem .3rem;border-radius:4px}</style></head>
+<body>
+<h1>ShipCheck playground</h1>
+<p>Try the release gate without installing anything. This page imports
+<code>src/scoring.js</code> — the exact deterministic engine behind the Jira
+panel, Rovo agent and MCP tools. No LLM, no network calls, sample data only.
+Move a control and watch the score, band, hard gates and next actions change.</p>
+<div class="score" id="score">–</div><div class="band" id="band"></div><p id="gates"></p>
+<label>Open Highest/Critical blockers <input type="range" id="blockers" min="0" max="3" value="1"> <b id="blockersV"></b></label>
+<label>Open child issues (of 3) <input type="range" id="open" min="0" max="3" value="2"> <b id="openV"></b></label>
+<label>Open unapproved PRs <input type="range" id="prs" min="0" max="3" value="1"> <b id="prsV"></b></label>
+<label>PRs with failing checks <input type="range" id="failed" min="0" max="3" value="0"> <b id="failedV"></b></label>
+<label>Open SEV-1/2 incidents colliding <input type="range" id="sev" min="0" max="3" value="0"> <b id="sevV"></b></label>
+<label><input type="checkbox" id="overdue" checked> Due date passed</label>
+<label><input type="checkbox" id="page" checked> Linked Confluence decision page (fresh)</label>
+<label><input type="checkbox" id="test"> Test evidence linked</label>
+<label><input type="checkbox" id="overloaded"> Assignee overloaded (&gt;8 open items)</label>
+<h2>Findings — evidence + next action</h2><ul id="findings"></ul>
+<h2>What-if</h2><p id="whatif"></p>
+<p>Defaults mirror the live demo epic SHIP-1 on 11 Dec 2026 (41, Not ready;
+resolving its Highest blocker lifts it to 56, At risk). Full app:
+<a href="https://github.com/HasanAsgap/shipcheck">github.com/HasanAsgap/shipcheck</a>
+· HASAN ASGAP, Codegeist 2026, Apps for Software Teams.</p>
+<script type="module">
+import { computeReadiness, simulateWhatIf } from '../src/scoring.js';
+const $ = id => document.getElementById(id);
+const day = n => new Date(Date.now() + n*864e5).toISOString();
+function input() {
+  const open = +$('open').value;
+  return {
+    issue: { key:'DEMO-1', summary:'Playground epic', status:'In Progress',
+      components:['Payments'], labels:[], duedate: $('overdue').checked ? day(-2).slice(0,10) : day(30).slice(0,10), updated: day(0) },
+    children: Array.from({length:3},(_,i)=>({ key:'DEMO-'+(i+2), summary:'Child '+(i+1),
+      status: i<open?'In Progress':'Done', issuetype: $('test').checked&&i===2?'Test':'Story', labels: $('test').checked&&i===2?['qa']:[] })),
+    blockers: Array.from({length:+$('blockers').value},(_,i)=>({ key:'DEMO-B'+(i+1), summary:'Critical blocker', status:'In Progress', priority:'Highest' })),
+    pullRequests: Array.from({length:+$('prs').value},(_,i)=>({ id:'pr-'+i, title:'Open PR '+(i+1), state:'OPEN', approved:false, checksFailed:i<+$('failed').value })),
+    pages: $('page').checked ? [{ id:'1', title:'Decision page', lastUpdated: day(-1) }] : [],
+    assigneeLoad: [{ accountId:'a1', displayName:'Demo owner', openCount: $('overloaded').checked?12:5 }],
+    incidents: Array.from({length:+$('sev').value},(_,i)=>({ key:'INC-'+(i+1), summary:'SEV incident', status:'In Progress', priority:'Highest', severity:'SEV-1', components:['Payments'], labels:[] })),
+    comments: [{ createdAt: day(0) }], notes: ['Playground sample data — not your Jira.'],
+  };
+}
+function render() {
+  for (const id of ['blockers','open','prs','failed','sev']) $(id+'V').textContent = $(id).value;
+  const inp = input(), r = computeReadiness(inp);
+  $('score').textContent = r.score + '/100'; $('band').textContent = r.band;
+  $('gates').textContent = r.gates?.length ? 'Hard gate: ' + r.gates.map(g=>g.title+' — '+g.detail).join('; ') : 'No hard gate active.';
+  $('findings').innerHTML = r.findings.length
+    ? r.findings.map(f=>'<li><b>'+f.severity+'</b> '+f.title+' — '+f.action+'</li>').join('')
+    : '<li>No findings. Ready to ship.</li>';
+  const w = simulateWhatIf(inp, { resolveBlockers: inp.blockers.map(b=>b.key) });
+  $('whatif').textContent = 'Resolve all blockers: ' + w.before.score + ' (' + w.before.band + ') → '
+    + w.after.score + ' (' + w.after.band + '), delta +' + w.delta + '.';
+}
+document.querySelectorAll('input').forEach(el => el.addEventListener('input', render));
+render();
+</script></body></html>

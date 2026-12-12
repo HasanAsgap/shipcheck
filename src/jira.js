@@ -1078,6 +1078,18 @@ async function mapWithConcurrency(items, limit, fn) {
   return results;
 }
 
+// People-read status semantics (audit 12 Dec 2026): an epic with NO
+// assignees (live SHIP-1 + children unassigned) has nobody to look up in
+// Teamwork Graph. That is a successful empty read, not a failed one —
+// reporting attempted=false/ok=false there read as a bug next to a
+// coverage map showing Teamwork Graph was read. No cloudId still means
+// the graph was never attempted.
+export function peopleStatusFor({ cloudId = null, assigneeCount = 0, failedCount = 0, error = null } = {}) {
+  if (!cloudId) return { attempted: false, ok: false, error: null, reason: 'no-teamwork-graph-context' };
+  if (assigneeCount === 0) return { attempted: true, ok: true, error: null, reason: 'no-assignees' };
+  return { attempted: true, ok: failedCount === 0, error: error || null, reason: failedCount === 0 ? 'read' : 'read-failed' };
+}
+
 // Dashboard cache (fix round 8): one entry per project, 60 s TTL.
 const PROJECT_CACHE_TTL_MS = 60_000;
 const PROJECT_PARALLELISM = 3;
@@ -1219,7 +1231,7 @@ export async function collectReadiness(issueKey, context = {}) {
   // query this organization" — and the panel must show that status
   // honestly, never an empty list dressed as complete.
   let people = [];
-  let peopleStatus = { attempted: false, ok: false, error: null };
+  let peopleStatus = peopleStatusFor({ cloudId: context.cloudId, assigneeCount: assignees.length });
   if (context.cloudId && assignees.length > 0) {
     const { teamsByAccount, failedAccountIds } = await assigneeTeamsFromGraph(assignees.map((a) => a.accountId), notes);
     // Fix ronde 12: team-membership read failures are Teamwork Graph
@@ -1230,11 +1242,12 @@ export async function collectReadiness(issueKey, context = {}) {
     // (fix round 18: one source of truth for open-ness).
     const openReleaseKeys = children.filter((c) => !isDone(c.status)).map((c) => c.key);
     const releaseWork = await openReleaseWorkFromGraph(assignees.map((a) => a.accountId), openReleaseKeys, notes);
-    peopleStatus = {
-      attempted: true,
-      ok: releaseWork.failedAccountIds.length === 0,
+    peopleStatus = peopleStatusFor({
+      cloudId: context.cloudId,
+      assigneeCount: assignees.length,
+      failedCount: releaseWork.failedAccountIds.length,
       error: releaseWork.error,
-    };
+    });
     people = assignees.map((a) => ({
       accountId: a.accountId,
       displayName: a.displayName || a.accountId,

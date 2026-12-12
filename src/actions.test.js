@@ -177,11 +177,12 @@ test('compactReadiness carries peopleStatus, defaulting to not-attempted (fix ro
     attempted: true,
     ok: false,
     error: 'User is not permitted to query this organization',
+    reason: null,
   });
   assert.deepEqual(compactReadiness(withStatus).people[0].openReleaseKeys, ['SHIP-5']);
   // A readiness without peopleStatus (older callers) maps to not-attempted,
   // never to a silent "read OK, nothing found".
-  assert.deepEqual(compactReadiness(fakeR).peopleStatus, { attempted: false, ok: false, error: null });
+  assert.deepEqual(compactReadiness(fakeR).peopleStatus, { attempted: false, ok: false, error: null, reason: null });
 });
 
 test('compactReadiness diagnostics expose the applied config + page freshness (fix round 19c)', () => {
