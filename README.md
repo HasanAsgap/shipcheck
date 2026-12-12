@@ -169,13 +169,17 @@ and reviewer context may read as unknown there rather than empty.
 
 ## Try it without installing — playground
 
+**Live, 30 seconds, no install, no account:
+https://hasanasgap.github.io/shipcheck/playground/**
+
 `playground/index.html` runs the exact scoring engine (`src/scoring.js`)
-in the browser: sliders for blockers, open children, PRs, SEV incidents,
-due date, decision page and test evidence, with live score, band, hard
-gates, findings and what-if. Defaults mirror live SHIP-1 (41 → 56).
-Serve the repo root with any static server and open `/playground/`
-(GitHub Pages: Settings → Pages → deploy from `main` root, then
-`/shipcheck/playground/`).
+in the browser: policy preset toggle (Strict / Standard / Hotfix), sliders
+for blockers, open children, PRs, SEV incidents, due date, decision page
+and test evidence, with live gauge, band, hard gates, findings and
+one-click what-if fixes. Defaults mirror live SHIP-1 under Standard
+(41, Not ready, hard gate; resolving the blocker → 56, At risk; Strict
+re-scores the same evidence to 0, Hotfix to 63). No network calls, no LLM.
+Locally: serve the repo root with any static server and open `/playground/`.
 
 ## Run the checks (no login needed)
 

@@ -1,33 +1,142 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ShipCheck playground — same scoring engine, no install</title>
-<style>body{font-family:system-ui,sans-serif;max-width:880px;margin:2rem auto;padding:0 1rem;line-height:1.5}label{display:block;margin:.7rem 0}input[type=range]{width:280px;vertical-align:middle}.score{font-size:4rem;font-weight:800}.band{font-size:1.3rem;font-weight:700}li{margin:.35rem 0}code{background:#eee;padding:.1rem .3rem;border-radius:4px}</style></head>
-<body>
+<meta name="description" content="Try the ShipCheck release gate in your browser. Exact src/scoring.js engine, sample data, no install, no account, no network calls, no LLM.">
+<style>
+:root{--ink:#172b4d;--muted:#5e6c84;--line:#dfe1e6;--bg:#f4f5f7;--card:#fff;--blue:#0052cc;--red:#de350b;--amber:#ff8b00;--green:#00875a}
+*{box-sizing:border-box}body{font-family:-apple-system,"Segoe UI",system-ui,sans-serif;margin:0;background:var(--bg);color:var(--ink);line-height:1.5}
+.wrap{max-width:980px;margin:0 auto;padding:1.4rem 1rem 3rem}
+header{background:#0747a6;color:#fff;border-radius:12px;padding:1.4rem 1.6rem;margin-bottom:1rem}
+header h1{margin:0 0 .4rem;font-size:1.9rem}header p{margin:0;opacity:.92;max-width:46rem}
+header code{background:rgba(255,255,255,.18);padding:.05rem .35rem;border-radius:4px}
+.grid{display:grid;grid-template-columns:300px 1fr;gap:1rem}@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1.1rem 1.2rem;margin-bottom:1rem}
+.card h2{margin:.1rem 0 .7rem;font-size:1.05rem}.hint{color:var(--muted);font-size:.88rem;margin:.2rem 0 .8rem}
+.gaugebox{text-align:center}
+.gauge{position:relative;width:210px;height:210px;margin:.2rem auto}
+.gauge svg{transform:rotate(-90deg)}
+.gauge .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gauge .num b{font-size:3.4rem;line-height:1}.gauge .num span{color:var(--muted);font-weight:600}
+.band{font-size:1.35rem;font-weight:800;text-align:center}
+.gate{margin:.7rem 0 0;padding:.6rem .8rem;border-radius:8px;font-size:.92rem;text-align:left}
+.gate.on{background:#ffebe6;border:1px solid #ffbdad;color:#bf2600;font-weight:600}
+.gate.off{background:#e3fcef;border:1px solid #abf5d1;color:#006644}
+.seg{display:flex;gap:.4rem;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:.5rem .8rem;font-weight:600}
+button:hover{border-color:var(--blue);color:var(--blue)}
+button[aria-pressed="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.preset-desc{color:var(--muted);font-size:.9rem;margin:.6rem 0 0;min-height:2.6em}
+label.ctl{display:flex;align-items:center;gap:.7rem;margin:.75rem 0;font-weight:600}
+label.ctl span{flex:1}label.ctl b{min-width:1.4em;text-align:center;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.05rem .3rem}
+input[type=range]{width:170px;accent-color:var(--blue)}
+label.chk{display:block;margin:.55rem 0;font-weight:600}label.chk input{accent-color:var(--blue);width:1.05rem;height:1.05rem;vertical-align:-2px}
+.scenarios{display:flex;gap:.4rem;flex-wrap:wrap}
+ul.findings{list-style:none;margin:0;padding:0}
+ul.findings li{display:flex;gap:.6rem;align-items:flex-start;padding:.55rem 0;border-bottom:1px solid var(--line)}
+ul.findings li:last-child{border-bottom:0}
+.chip{flex:none;font-size:.72rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;padding:.15rem .5rem;border-radius:99px;margin-top:.15rem}
+.chip.blocker{background:#ffebe6;color:#bf2600}.chip.high{background:#fff0b3;color:#7a5c00}
+.chip.medium{background:#deebff;color:#0747a6}.chip.low{background:var(--bg);color:var(--muted)}
+.whatif{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.6rem}
+.wi{text-align:left;padding:.8rem .9rem}
+.wi .t{display:block;font-weight:700}.wi .s{display:block;font-size:1.25rem;font-weight:800;margin-top:.25rem}
+.wi .d{display:block;color:var(--muted);font-size:.88rem}
+footer{color:var(--muted);font-size:.92rem}footer a{color:var(--blue)}
+</style></head>
+<body><div class="wrap">
+<header>
 <h1>ShipCheck playground</h1>
 <p>Try the release gate without installing anything. This page imports
 <code>src/scoring.js</code> — the exact deterministic engine behind the Jira
 panel, Rovo agent and MCP tools. No LLM, no network calls, sample data only.
 Move a control and watch the score, band, hard gates and next actions change.</p>
-<div class="score" id="score">–</div><div class="band" id="band"></div><p id="gates"></p>
-<label>Open Highest/Critical blockers <input type="range" id="blockers" min="0" max="3" value="1"> <b id="blockersV"></b></label>
-<label>Open child issues (of 3) <input type="range" id="open" min="0" max="3" value="2"> <b id="openV"></b></label>
-<label>Open unapproved PRs <input type="range" id="prs" min="0" max="3" value="1"> <b id="prsV"></b></label>
-<label>PRs with failing checks <input type="range" id="failed" min="0" max="3" value="0"> <b id="failedV"></b></label>
-<label>Open SEV-1/2 incidents colliding <input type="range" id="sev" min="0" max="3" value="0"> <b id="sevV"></b></label>
-<label><input type="checkbox" id="overdue" checked> Due date passed</label>
-<label><input type="checkbox" id="page" checked> Linked Confluence decision page (fresh)</label>
-<label><input type="checkbox" id="test"> Test evidence linked</label>
-<label><input type="checkbox" id="overloaded"> Assignee overloaded (&gt;8 open items)</label>
-<h2>Findings — evidence + next action</h2><ul id="findings"></ul>
-<h2>What-if</h2><p id="whatif"></p>
-<p>Defaults mirror the live demo epic SHIP-1 on 11 Dec 2026 (41, Not ready;
-resolving its Highest blocker lifts it to 56, At risk). Full app:
+</header>
+
+<div class="card">
+<h2>Policy preset</h2>
+<p class="hint">Same named presets as Project scoring settings in the Forge app. One click re-weights every deduction and the Ready bar.</p>
+<div class="seg" id="presets" role="group" aria-label="Policy preset"></div>
+<p class="preset-desc" id="presetDesc"></p>
+</div>
+
+<div class="grid">
+<div>
+<div class="card gaugebox">
+<div class="gauge" aria-label="Readiness score gauge">
+<svg width="210" height="210" viewBox="0 0 210 210">
+<circle cx="105" cy="105" r="92" fill="none" stroke="#ebecf0" stroke-width="16"/>
+<circle id="ring" cx="105" cy="105" r="92" fill="none" stroke="#de350b" stroke-width="16" stroke-linecap="round" stroke-dasharray="578" stroke-dashoffset="578" style="transition:stroke-dashoffset .35s ease,stroke .35s ease"/>
+</svg>
+<div class="num"><b id="score">–</b><span>/ 100</span></div>
+</div>
+<div class="band" id="band"></div>
+<p class="gate on" id="gates"></p>
+</div>
+<div class="card">
+<h2>Scenarios</h2>
+<p class="hint">One click sets every control. Start from the live demo state, then clear it.</p>
+<div class="scenarios">
+<button type="button" data-scenario="live">Live SHIP-1 · 41</button>
+<button type="button" data-scenario="resolved">Blocker resolved · 56</button>
+<button type="button" data-scenario="clear">All clear</button>
+<button type="button" data-scenario="sev">SEV collision</button>
+</div>
+</div>
+</div>
+
+<div>
+<div class="card">
+<h2>Evidence controls</h2>
+<label class="ctl"><span>Open Highest/Critical blockers</span><input type="range" id="blockers" min="0" max="3" value="1"><b id="blockersV"></b></label>
+<label class="ctl"><span>Open child issues (of 3)</span><input type="range" id="open" min="0" max="3" value="2"><b id="openV"></b></label>
+<label class="ctl"><span>Open unapproved PRs</span><input type="range" id="prs" min="0" max="3" value="1"><b id="prsV"></b></label>
+<label class="ctl"><span>PRs with failing checks</span><input type="range" id="failed" min="0" max="3" value="0"><b id="failedV"></b></label>
+<label class="ctl"><span>Open SEV-1/2 incidents colliding</span><input type="range" id="sev" min="0" max="3" value="0"><b id="sevV"></b></label>
+<label class="chk"><input type="checkbox" id="overdue" checked> Due date passed</label>
+<label class="chk"><input type="checkbox" id="page" checked> Linked Confluence decision page (fresh)</label>
+<label class="chk"><input type="checkbox" id="test"> Test evidence linked</label>
+<label class="chk"><input type="checkbox" id="overloaded"> Assignee overloaded (&gt;8 open items)</label>
+</div>
+
+<div class="card">
+<h2>What-if — click a fix, see the computed score</h2>
+<p class="hint">Each card runs <code>simulateWhatIf</code> from the same engine on the current controls. Nothing is guessed; the delta is recomputed.</p>
+<div class="whatif" id="whatif"></div>
+</div>
+
+<div class="card">
+<h2>Findings — evidence + next action</h2>
+<ul class="findings" id="findings"></ul>
+</div>
+</div>
+</div>
+
+<footer>
+<p>Defaults mirror the live demo epic SHIP-1 on 11 Dec 2026 under the Standard
+preset (41, Not ready, hard gate on the Highest blocker; resolving it lifts
+the score to 56, At risk). Strict re-scores the same evidence to 0; Hotfix to
+63 — the gate still says no while a critical blocker is open.</p>
+<p>Full app, source and install path:
 <a href="https://github.com/HasanAsgap/shipcheck">github.com/HasanAsgap/shipcheck</a>
 · HASAN ASGAP, Codegeist 2026, Apps for Software Teams.</p>
+</footer>
+</div>
+
 <script type="module">
-import { computeReadiness, simulateWhatIf } from '../src/scoring.js';
+import { computeReadiness, simulateWhatIf, POLICY_PRESETS, WEIGHTS } from '../src/scoring.js';
 const $ = id => document.getElementById(id);
 const day = n => new Date(Date.now() + n*864e5).toISOString();
+let preset = POLICY_PRESETS.find(p => p.id === 'standard');
+const BAND_COLOR = { 'Ready': '#00875a', 'At risk': '#ff8b00', 'Not ready': '#de350b' };
+
+for (const p of POLICY_PRESETS) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = p.label; b.dataset.preset = p.id;
+  b.setAttribute('aria-pressed', String(p === preset));
+  b.addEventListener('click', () => { preset = p; render(); });
+  $('presets').appendChild(b);
+}
+
 function input() {
   const open = +$('open').value;
   return {
@@ -43,17 +152,89 @@ function input() {
     comments: [{ createdAt: day(0) }], notes: ['Playground sample data — not your Jira.'],
   };
 }
+
+const SCENARIOS = {
+  live:     { blockers:1, open:2, prs:1, failed:0, sev:0, overdue:true,  page:true,  test:false, overloaded:false },
+  resolved: { blockers:0, open:2, prs:1, failed:0, sev:0, overdue:true,  page:true,  test:false, overloaded:false },
+  clear:    { blockers:0, open:0, prs:0, failed:0, sev:0, overdue:false, page:true,  test:true,  overloaded:false },
+  sev:      { blockers:0, open:1, prs:0, failed:0, sev:1, overdue:false, page:true,  test:true,  overloaded:false },
+};
+document.querySelectorAll('[data-scenario]').forEach(btn => btn.addEventListener('click', () => {
+  const s = SCENARIOS[btn.dataset.scenario];
+  for (const id of ['blockers','open','prs','failed','sev']) $(id).value = s[id];
+  for (const id of ['overdue','page','test','overloaded']) $(id).checked = s[id];
+  render();
+}));
+
 function render() {
   for (const id of ['blockers','open','prs','failed','sev']) $(id+'V').textContent = $(id).value;
-  const inp = input(), r = computeReadiness(inp);
-  $('score').textContent = r.score + '/100'; $('band').textContent = r.band;
-  $('gates').textContent = r.gates?.length ? 'Hard gate: ' + r.gates.map(g=>g.title+' — '+g.detail).join('; ') : 'No hard gate active.';
-  $('findings').innerHTML = r.findings.length
-    ? r.findings.map(f=>'<li><b>'+f.severity+'</b> '+f.title+' — '+f.action+'</li>').join('')
-    : '<li>No findings. Ready to ship.</li>';
-  const w = simulateWhatIf(inp, { resolveBlockers: inp.blockers.map(b=>b.key) });
-  $('whatif').textContent = 'Resolve all blockers: ' + w.before.score + ' (' + w.before.band + ') → '
-    + w.after.score + ' (' + w.after.band + '), delta +' + w.delta + '.';
+  document.querySelectorAll('#presets button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.preset === preset.id)));
+  $('presetDesc').textContent = preset.description +
+    ' Ready at ' + preset.bands.readyAt + ', At risk at ' + preset.bands.atRiskAt + '.';
+  const weights = { ...WEIGHTS, ...preset.weights };
+  const opts = { sevHardGate: preset.sevHardGate };
+  const inp = input(), r = computeReadiness(inp, weights, preset.bands, opts);
+
+  $('score').textContent = r.score;
+  $('band').textContent = r.band;
+  $('band').style.color = BAND_COLOR[r.band] || '#172b4d';
+  const C = 2 * Math.PI * 92;
+  $('ring').setAttribute('stroke-dasharray', C.toFixed(1));
+  $('ring').setAttribute('stroke-dashoffset', (C * (1 - r.score / 100)).toFixed(1));
+  $('ring').setAttribute('stroke', BAND_COLOR[r.band] || '#172b4d');
+  const gates = $('gates');
+  if (r.gates && r.gates.length) {
+    gates.className = 'gate on';
+    gates.textContent = '⛔ Hard gate: ' + r.gates.map(g => g.title + ' — ' + g.detail).join('; ');
+  } else {
+    gates.className = 'gate off';
+    gates.textContent = '✓ No hard gate active.';
+  }
+
+  const ul = $('findings'); ul.textContent = '';
+  if (!r.findings.length) {
+    const li = document.createElement('li'); li.textContent = 'No findings. Ready to ship.'; ul.appendChild(li);
+  }
+  for (const f of r.findings) {
+    const li = document.createElement('li');
+    const chip = document.createElement('span');
+    chip.className = 'chip ' + f.severity; chip.textContent = f.severity;
+    const txt = document.createElement('span');
+    const b = document.createElement('b'); b.textContent = f.title;
+    txt.append(b, document.createTextNode(' — ' + f.action));
+    li.append(chip, txt); ul.appendChild(li);
+  }
+
+  const fixes = [
+    ['Resolve all blockers', { resolveBlockers: inp.blockers.map(b => b.key) }],
+    ['Approve all PRs', { approvePRs: inp.pullRequests.map(p => p.id) }],
+    ['Close open children', { resolveChildren: inp.children.filter(c => c.status !== 'Done').map(c => c.key) }],
+    ['Add test evidence', { addTestEvidence: true }],
+    ['Link decision page', { linkDecisionPage: true }],
+    ['Fix everything above', {
+      resolveBlockers: inp.blockers.map(b => b.key),
+      approvePRs: inp.pullRequests.map(p => p.id),
+      fixChecks: inp.pullRequests.map(p => p.id),
+      resolveChildren: inp.children.filter(c => c.status !== 'Done').map(c => c.key),
+      addTestEvidence: true, linkDecisionPage: true,
+    }],
+  ];
+  const box = $('whatif'); box.textContent = '';
+  for (const [title, assumptions] of fixes) {
+    const w = simulateWhatIf(inp, assumptions, weights, preset.bands, opts);
+    const card = document.createElement('button');
+    card.type = 'button'; card.className = 'wi';
+    card.title = 'Preview only — use the controls or a scenario to apply';
+    const t = document.createElement('span'); t.className = 't'; t.textContent = title;
+    const s = document.createElement('span'); s.className = 's';
+    s.textContent = w.before.score + ' → ' + w.after.score;
+    s.style.color = BAND_COLOR[w.after.band] || '#172b4d';
+    const d = document.createElement('span'); d.className = 'd';
+    d.textContent = w.after.band + ' · delta ' + (w.delta >= 0 ? '+' : '') + w.delta +
+      (w.after.gates && w.after.gates.length ? ' · hard gate remains' : ' · no hard gate');
+    card.append(t, s, d); box.appendChild(card);
+  }
 }
 document.querySelectorAll('input').forEach(el => el.addEventListener('input', render));
 render();
