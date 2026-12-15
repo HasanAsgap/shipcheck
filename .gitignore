@@ -4,3 +4,10 @@ node_modules/
 static/shipcheck/build/
 static/shipcheck/node_modules/
 .DS_Store
+
+# Internal strategy docs (never public)
+docs/DEVPOST-DRAFT.md
+docs/SUBMIT-CHECKLIST.md
+.env
+*.pem
+*.key
