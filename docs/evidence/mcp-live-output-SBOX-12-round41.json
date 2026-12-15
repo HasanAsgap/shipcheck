@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-12-10T18:19:17.012Z",
+  "run_at": "2026-12-15T20:55:55.172Z",
   "deploy_run": "48611248010",
   "version": "v9.3.1",
   "issueKey": "SBOX-12",
@@ -46,7 +46,7 @@
         "id": "due-overdue",
         "severity": "blocker",
         "title": "Due date passed (2026-11-20)",
-        "detail": "Was due 21 day(s) ago and is still open.",
+        "detail": "Was due 26 day(s) ago and is still open.",
         "url": "https://aldyfitry67.atlassian.net/browse/SBOX-12",
         "action": "Re-plan the date or cut scope to meet it."
       },

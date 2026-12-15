@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-12-10T18:19:12.979Z",
+  "run_at": "2026-12-15T20:55:51.190Z",
   "deploy_run": "48611248010",
   "version": "v9.3.1",
   "issueKey": "SBOX-1",
@@ -22,7 +22,7 @@
         "id": "due-overdue",
         "severity": "blocker",
         "title": "Due date passed (2026-12-10)",
-        "detail": "Was due 1 day(s) ago and is still open.",
+        "detail": "Was due 6 day(s) ago and is still open.",
         "url": "https://aldyfitry67.atlassian.net/browse/SBOX-1",
         "action": "Re-plan the date or cut scope to meet it."
       },
@@ -86,7 +86,7 @@
         "source": "teamwork-graph",
         "label": "Teamwork Graph",
         "status": "read",
-        "detail": "23 comment(s); 0 goal(s)"
+        "detail": "25 comment(s); 0 goal(s)"
       }
     ],
     "blastRadius": {

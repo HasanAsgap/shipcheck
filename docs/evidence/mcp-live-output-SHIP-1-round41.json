@@ -1,5 +1,5 @@
 {
-  "run_at": "2026-12-10T18:18:40.846Z",
+  "run_at": "2026-12-15T20:55:17.394Z",
   "deploy_run": "48611248010",
   "version": "v9.3.1",
   "issueKey": "SHIP-1",
@@ -46,7 +46,7 @@
         "id": "due-overdue",
         "severity": "blocker",
         "title": "Due date passed (2026-11-20)",
-        "detail": "Was due 21 day(s) ago and is still open.",
+        "detail": "Was due 26 day(s) ago and is still open.",
         "url": "https://aldyfitry67.atlassian.net/browse/SHIP-1",
         "action": "Re-plan the date or cut scope to meet it."
       },
