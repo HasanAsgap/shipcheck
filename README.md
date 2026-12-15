@@ -204,7 +204,8 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 > returns the full contract with a real SHIP-5 deep link; the note now
 > reads "1 PR(s) read live from the GitHub API."; the new
 > get-release-readiness rolls SHIP up to "Unreleased" worstScore 49).
-> Unit tests 485/485,
+> Unit tests: deployed build (HEAD 508bb32) 484/484; current main
+> 485/485 (one post-deploy test added, not yet deployed),
 > manifest validator 0 errors, `forge lint` green in CI. Round 22: write-back MCP
 > tool request-reviewer-approval (guarded — it asks a second person to review,
 > never approves by itself) + structured findings[] in get-readiness.
