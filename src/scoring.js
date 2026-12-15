@@ -278,7 +278,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
       title: `${unapproved.length} unapproved PR${unapproved.length === 1 ? '' : 's'}${failed.length > 0 ? `, ${failed.length} with failing checks` : ''}`,
       detail: openPRs.slice(0, 3).map((pr) => pr.title || pr.id).join(' | '),
       url: openPRs[0]?.url || null,
-      action: 'Get reviews on the open PRs and fix failing checks.',
+      action: failed.length > 0 ? 'Get reviews on the open PRs and fix the failing checks.' : 'Get reviews on the open PRs — checks are passing.',
     });
   }
   if (remoteLinkPRs.length > 0) {

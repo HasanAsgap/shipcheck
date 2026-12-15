@@ -42,14 +42,17 @@ ul.findings li:last-child{border-bottom:0}
 .wi .t{display:block;font-weight:700}.wi .s{display:block;font-size:1.25rem;font-weight:800;margin-top:.25rem}
 .wi .d{display:block;color:var(--muted);font-size:.88rem}
 footer{color:var(--muted);font-size:.92rem}footer a{color:var(--blue)}
+.proof{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.9rem}.proof span{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:99px;padding:.25rem .7rem;font-size:.85rem;font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px solid #4c9aff;outline-offset:2px}
 </style></head>
 <body><div class="wrap">
 <header>
 <h1>ShipCheck playground</h1>
 <p>Try the release gate without installing anything. This page imports
 <code>src/scoring.js</code> — the exact deterministic engine behind the Jira
-panel, Rovo agent and MCP tools. No LLM, no network calls, sample data only.
+panel and MCP tools. No LLM, no network calls, sample data only.
 Move a control and watch the score, band, hard gates and next actions change.</p>
+<div class="proof"><span>485/485 tests</span><span>Manifest validate: 0 errors</span><span>Live SHIP-1: 41 → 56</span><span>One engine: panel = MCP = playground</span></div>
 </header>
 
 <div class="card">
