@@ -2,18 +2,23 @@
 
 Read this first. Everything below is checkable in ~10 minutes on the demo
 site, or on a clean site of your own. No demo account, no paid plan needed
-for the panel or MCP (Rovo chat needs a paid plan).
+for the panel or MCP. Fastest check, no install: the playground at
+https://hasanasgap.github.io/shipcheck/playground/ runs the exact scoring
+engine (SHIP-1 defaults 41 → 56).
 
 ## 1. What to install
 
 - **Install link (Jira):** see docs/DEVPOST-FINAL.md Field 11 (the full
   link with signature lives there — do not guess it).
-- **Deployed build:** deploy package HEAD 0396beb,
-  deploy run 47542228372 (5 Dec 2026, `forge lint` clean, deployed
-  v8.2.0) —
-  https://github.com/HasanAsgap/shipcheck/actions/runs/47542228372 — unit
-  tests 330/330 in CI (code PR #97 run 47448808407 green, zip PR #98 run 47449016387 green). Fresh-clone-equivalent test run in round 21 (tarball of main c38562d1, `npm ci` + `npm test`): 283/283, 0 fail; the
-  deploy package was verified 132 entries, 120/120 files byte-identical to the tree at main c38562d1
+- **Deployed build:** deploy package HEAD 508bb32,
+  deploy run 48611248010 (11 Dec 2026, `forge lint` clean, deployed
+  v9.3.1) —
+  https://github.com/HasanAsgap/shipcheck/actions/runs/48611248010 — unit
+  tests 484/484 on the deployed build, 485/485 on current main (one
+  post-deploy test added, not yet deployed). Fresh MCP verify PASSED
+  16 Dec 2026 against the deployed build: 8/8 tools, SHIP-1 41, what-if
+  41 → 56 (evidence `docs/evidence/*round41.json`, commit dbf0de8).
+  Historical note (round 21): the deploy package was verified 132 entries, 120/120 files byte-identical to the tree at main c38562d1
   (0 mismatch, `testzip` clean, no nested zip — the only tree blob not in the zip is the zip file itself).
 - **App ID:** cc9d2c11-d724-4221-b7a9-6d7ff4a09686 — the only app id in this
   repo. It is the id in manifest.yml (`app.id`), in the installation link
@@ -31,32 +36,34 @@ for the panel or MCP (Rovo chat needs a paid plan).
   per installation: Atlassian Administration → Site settings → Connected
   apps → ShipCheck → "Expose tools to MCP-compatible apps" (one toggle per
   connection: Jira + Confluence). Without it an external MCP client cannot
-  connect (Rovo Studio can use the same tools without it).
+  connect.
 
 ## 2. Expected numbers — live demo site (aldyfitry67.atlassian.net)
 
 The demo site already has a live SHIP project. Open SHIP-1 ("Payment
 provider sandbox migration"):
 
-- **Score 49, band Not ready.** Breakdown (engine-verified 4 Dec 2026):
-  blocker 15 + open children 13 + due overdue 15 + no test evidence 8
-  = 51 → 49.
+- **Score 41, band Not ready** (live baseline re-verified 16 Dec 2026;
+  panel 41 = MCP 41, identical gate). The 4 Dec reading was 49
+  (blocker 15 + open children 13 + due overdue 15 + no test evidence 8
+  = 51 → 49); linking an open unapproved PR (−8) moved the same epic to
+  41. Rounds below that still say 49 → 64 are dated history at that
+  earlier baseline.
 - **Hard gate:** 1 critical blocker open — SHIP-5 "Payment provider
   sandbox down" (Highest). The gate forces Not ready whatever the score.
-- **Findings (4):** 1 open blocker (SHIP-5); Due date passed (2026-11-20);
-  2 of 3 child issues still open (SHIP-3, SHIP-2); No test evidence
-  linked. PR #1 is linked from the issue and is MERGED
-  (merged_at 2026-12-03T13:43:08Z), read live from the GitHub API — a
-  merged PR is never deducted, so there is no PR finding.
+- **Findings (5, evidence round 41):** 1 open blocker (SHIP-5); Due date
+  passed (2026-11-20); 2 of 3 child issues still open; 1 unapproved PR
+  (read live from the GitHub API, −8 — this is what moved 49 → 41);
+  No test evidence linked.
 - **Counts:** children 3, openChildren 2, openBlockers 1,
-  openPullRequests 0, prsFromRemoteLinks 0, prsUnknown false, linkedPages 1.
+  openPullRequests 1, prsFromRemoteLinks 0, prsUnknown false, linkedPages 3.
 - **TrendPanel:** 39 → 49, "improving" — the score rose when the Confluence
   decision page ("Decision: SHIP-1 ships only after the sandbox migration
   lands") was linked on 3 Dec 2026.
-- **What-if:** checking "Resolve blocker SHIP-5" shows 49 Not ready → 64
-  At risk (+15), "Hard gate clears" — observed live in the browser at
-  the 49 baseline (3 Dec 2026) and re-confirmed
-  against the live scoring engine and the MCP tool (4 Dec 2026).
+- **What-if:** checking "Resolve blocker SHIP-5" shows 41 Not ready → 56
+  At risk (+15), "Hard gate clears" — re-verified live 16 Dec 2026
+  (panel and MCP `simulate-what-if` agree). At the earlier 49 baseline
+  the same simulation read 49 → 64 (3–4 Dec 2026).
 - **Deep links:** clicking SHIP-5 in the NO-GO banner, in the finding row,
   or "Open evidence" navigates the same Jira tab to /browse/SHIP-5
   (verified live 3/3).
@@ -87,7 +94,7 @@ provider sandbox migration"):
    https://mcp.atlassian.com/forge/cc9d2c11-d724-4221-b7a9-6d7ff4a09686 —
    the server asks for a site + OAuth consent first. A `skill.md` for
    third-party agents is in the repo root.
-2. `get-readiness {"issueKey": "SHIP-1"}` — expect score 49, band Not
+2. `get-readiness {"issueKey": "SHIP-1"}` — expect score 41, band Not
    ready, gate critical-blocker naming SHIP-5, source "twg+jira" (or
    "jira-only" if Teamwork Graph is unavailable — same score either way),
    and `identity: "user"` (the read runs as you, permission-filtered).
@@ -100,12 +107,12 @@ provider sandbox migration"):
    so that finding is gone), each with a next action and a real link
    (no `url: null` anywhere).
 4. `simulate-what-if {"issueKey": "SHIP-1", "resolveBlockers": "SHIP-5"}`
-   — expect before 49 (Not ready), after 64 (At risk), delta +15, gate
+   — expect before 41 (Not ready), after 56 (At risk), delta +15, gate
    cleared.
 5. `get-release-readiness {"projectKey": "SHIP"}` (fix round 12) —
    expect the roll-up: one version group "Unreleased" with worstScore
-   49, band Not ready, openBlockers 1, epics ["SHIP-1"], and the same
-   SHIP-1 row (49, Not ready), `identity: "user"`. A release is only as
+   41, band Not ready, openBlockers 1, epics ["SHIP-1"], and the same
+   SHIP-1 row (41, Not ready), `identity: "user"`. A release is only as
    ready as its worst epic. With `{"projectKey": "SHIP", "version":
    "Unreleased"}` expect that release alone. An unknown version is an
    error that lists the known names, never an empty success.

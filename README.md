@@ -10,6 +10,26 @@ only warns, the gate **enforces** the verdict: one open critical blocker forces
 NO-GO whatever the score, and a second-person approval expires the moment a new
 critical blocker appears or the score drops.
 
+## Try it in 30 seconds (judges)
+
+1. **No install:** open the playground —
+   https://hasanasgap.github.io/shipcheck/playground/ — it runs the exact
+   `src/scoring.js` engine. Defaults mirror live epic SHIP-1: **41, Not
+   ready**, hard gate on the Highest blocker. Click "Blocker resolved"
+   → **56, At risk**, gate clears. Strict re-scores the same evidence to
+   0, Hotfix to 63; presets re-weight evidence but never waive the gate.
+2. **Live Jira + MCP:** install from the distribution link in the Devpost
+   submission. On the demo site, epic SHIP-1 reads 41/100 Not ready with
+   a NO-GO banner naming blocker SHIP-5; the what-if reads 41 → 56. On
+   your own clean site, seed the 2-epic demo in one command
+   (`npm run seed`, `--dry-run` previews every call; see
+   `docs/DEMO-SEED.md`), then connect any MCP client and call
+   `get-readiness` / `simulate-what-if` — eight tools total (five reads,
+   three guarded writes with dry-run preview), same engine, same numbers
+   as the panel.
+3. **Repo checks, no login:** `npm test` (485/485 on main; deployed build
+   484/484) and `npm run validate` (0 errors).
+
 ## Who it is for
 
 Release managers, tech leads and product owners running a release train in Jira.
@@ -160,7 +180,7 @@ and reviewer context may read as unknown there rather than empty.
 | `prompts/prompt.md` | Agent prompt |
 | `scripts/validate-manifest.mjs` | Local structural check (stand-in for `forge lint`, which needs login) |
 | `docs/DEMO-SEED.md` | How to build the 2-epic demo project in minutes |
-| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut addenda; current video v11-rev5 (2:57, limit <5 min) — outline in README.md "Video v9 outline" (v9, 3:09, remains Public at https://youtu.be/Far7POpOAdc) |
+| `docs/VIDEO-SCRIPT.md` | Full demo-video script + re-cut addenda; submitted video v11-rev3 (2:18, limit <5 min; v11-rev5 2:57 is a later alternate cut) — outline in README.md "Video v9 outline" (v9, 3:09, remains Public at https://youtu.be/Far7POpOAdc) |
 | `docs/DEVPOST-FINAL.md` | Submission text: title, description, testing instructions |
 | `scripts/seed-demo.mjs` | Seeds the SHIP demo project via Jira/Confluence REST (`npm run seed`, `--dry-run` to preview) |
 
@@ -280,7 +300,7 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
    run here (see build log). Run it right after login and fix anything it flags
    before submitting.
 8. **Demo data** — the demo site already has a live SHIP project
-   (SHIP-1 "Payment provider sandbox migration", 49 Not ready, blocker
+   (SHIP-1 "Payment provider sandbox migration", 41 Not ready, blocker
    SHIP-5, 1 linked decision page, 1 remote-link PR) — see docs/DEVPOST-FINAL.md Field 8 for the verified live
    output. Or run `npm run seed` (scripts/seed-demo.mjs; needs
    JIRA_SITE/JIRA_EMAIL/JIRA_API_TOKEN env vars) or follow `docs/DEMO-SEED.md`
@@ -291,8 +311,7 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
    (outline below).
 10. **Submit on Devpost** — category Apps for Software Teams, bonus Best
    app with Atlassian MCP, installation link + video + description.
-   Full copy-paste text: docs/DEVPOST-FINAL.md. Checklist:
-   docs/SUBMIT-CHECKLIST.md.
+   Full copy-paste text: docs/DEVPOST-FINAL.md.
    Deadline: **22 Dec 2026 12:00 PT = 23 Dec 03:00 WIB**.
 
 ## Video v9 outline (~3:09, for the <5 min demo)
@@ -306,7 +325,7 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 - 2:28–2:43 — MCP session: get-readiness answers from the same score.
 - 2:43–3:13 — How it works: reads run as you (permission-filtered), settings changes need a project admin, the ship-gate validator can stop the move to Done (warn/note/block, always fails open); Teamwork Graph for people/workload context, Jira REST for issues/PRs/pages, score falls back to Jira-only without TWG. The same five checks are also exposed over MCP.
 - 3:13–3:29 — End card: install link + "Apps for Software Teams, Best app with Atlassian MCP".
-  (v6 was cut at the live baseline 49, what-if 49 → 64, 4 Dec 2026; file + sha256 in docs/DEVPOST-FINAL.md Field 10. v6 is Public at https://youtu.be/td1A1yY7U_E. v5 stays Public at https://youtu.be/LVPi6N74Zko. v9 is the previous video — same live MCP clip + gate scenes with new narration, Public at https://youtu.be/Far7POpOAdc, 3:09. v11-rev5 is the current video — 2:57, Public at https://www.youtube.com/watch?v=6pYjRI-6gKA. v11-rev4 FINAL stays Public at https://www.youtube.com/watch?v=VTYVlZDCbPw (2:23). v11-rev3 stays Public at https://www.youtube.com/watch?v=7Y-Zv_ObdJQ (2:18). v11-rev2 stays Public at https://www.youtube.com/watch?v=2_v-a10rt14 (1:43). v10 stays Public at https://youtu.be/f0OnC0LuEn8.)
+  (v6 was cut at the live baseline 49, what-if 49 → 64, 4 Dec 2026; file + sha256 in docs/DEVPOST-FINAL.md Field 10. v6 is Public at https://youtu.be/td1A1yY7U_E. v5 stays Public at https://youtu.be/LVPi6N74Zko. v9 is the previous video — same live MCP clip + gate scenes with new narration, Public at https://youtu.be/Far7POpOAdc, 3:09. v11-rev3 is the submitted video — 2:18, Public at https://www.youtube.com/watch?v=7Y-Zv_ObdJQ. v11-rev5 is a later alternate cut — 2:57, Public at https://www.youtube.com/watch?v=6pYjRI-6gKA. v11-rev4 FINAL stays Public at https://www.youtube.com/watch?v=VTYVlZDCbPw (2:23). v11-rev2 stays Public at https://www.youtube.com/watch?v=2_v-a10rt14 (1:43). v10 stays Public at https://youtu.be/f0OnC0LuEn8.)
 
 ## Live MCP response examples (verified 4 Dec 2026 — post-deploy run, source "twg+jira", identity "user")
 
@@ -480,7 +499,7 @@ when the read fails (`counts.prsUnknown`).
 | Design | One question per surface: issue panel answers "ship or not" in seconds (gauge + NO-GO gate banner + checklist with a next action per finding); dependency-graph SVG (epic ↔ blockers ↔ children, clickable nodes); project dashboard ranks epics lowest-first + per-project scoring settings; every finding names its evidence and a next action; interactive what-if preview and score trend in the panel |
 | Potential Impact | Every release go/no-go meeting runs on this question; the score replaces gut feel with auditable evidence, and the what-if shows exactly which fix moves the number |
 | Innovation / Idea | Gates, not vibes — the score is evidence, the gate is the decision; the same deterministic engine powers the panel and the MCP server, so an external agent asks the same question and gets the same answer; per-project PolicyConfig (weights + bands in KVS, tuned on the dashboard) instead of hardcoded weights; a drift trigger keeps the trend alive without anyone opening the panel |
-| Presentation | Demo video v11-rev5 (2:57, <5 min) opening with the problem, then a live agent MCP session on real data (round 20, 14 tool calls, all 8 tools: SHIP-1 41, what-if 41 → 56, cut SBOX-1 74 → 80 + restore → 74) opening with the Jira hook (ring 41) cut to Tools (8) full-frame, then real browser stills (Strict preset ring 0/100 → restore 41/100, Publish to Confluence page 3833883, MEDIUM "1 unapproved PR" in full, Gate history in full, What-If 41 → 56, Reviewer "Reviewer Mode is off") + live gate scenes (Block refusal with the exact error + note mode with no dialog), fixture demos moved after the live proof, how-it-works naming asUser reads + admin gates + the ship-gate validator, live demo project on the demo site (SHIP-1 41) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + agent skill module so a third-party agent can try the tools in 2 minutes, and this README mapping; the demo video v11-rev5 is Public on YouTube (https://www.youtube.com/watch?v=6pYjRI-6gKA); v11-rev4 FINAL remains Public at https://www.youtube.com/watch?v=VTYVlZDCbPw; v11-rev3 remains Public at https://www.youtube.com/watch?v=7Y-Zv_ObdJQ; v11-rev2 remains Public at https://www.youtube.com/watch?v=2_v-a10rt14; v10 remains Public at https://youtu.be/f0OnC0LuEn8; v9 remains Public at https://youtu.be/Far7POpOAdc |
+| Presentation | Demo video v11-rev3 (2:18, <5 min, the submitted cut; v11-rev5 2:57 is a later alternate) opening with the problem, then a live agent MCP session on real data (round 20, 14 tool calls, all 8 tools: SHIP-1 41, what-if 41 → 56, cut SBOX-1 74 → 80 + restore → 74) opening with the Jira hook (ring 41) cut to Tools (8) full-frame, then real browser stills (Strict preset ring 0/100 → restore 41/100, Publish to Confluence page 3833883, MEDIUM "1 unapproved PR" in full, Gate history in full, What-If 41 → 56, Reviewer "Reviewer Mode is off") + live gate scenes (Block refusal with the exact error + note mode with no dialog), fixture demos moved after the live proof, how-it-works naming asUser reads + admin gates + the ship-gate validator, live demo project on the demo site (SHIP-1 41) + seeded 2-epic demo fixtures (SHIP-12 86 Ready / SHIP-27 34 Not ready), `skill.md` + agent skill module so a third-party agent can try the tools in 2 minutes, and this README mapping; the submitted demo video v11-rev3 is Public on YouTube (https://www.youtube.com/watch?v=7Y-Zv_ObdJQ); v11-rev5 (later alternate cut) is Public at https://www.youtube.com/watch?v=6pYjRI-6gKA; v11-rev4 FINAL remains Public at https://www.youtube.com/watch?v=VTYVlZDCbPw; v11-rev2 remains Public at https://www.youtube.com/watch?v=2_v-a10rt14; v10 remains Public at https://youtu.be/f0OnC0LuEn8; v9 remains Public at https://youtu.be/Far7POpOAdc |
 
 ## Shipped (features, not roadmap)
 

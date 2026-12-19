@@ -1,7 +1,21 @@
 # Demo seed — reproduce the video in minutes
 
-ShipCheck scores whatever is in your Jira. To demo it the way the video does,
-create a project with two epics: one that is nearly ready, one that is not.
+ShipCheck scores whatever is in your Jira. Fastest path: one command seeds
+both demo epics, children, blocker link, test-evidence label and the
+Confluence decision page (idempotent — safe to re-run):
+
+```
+node scripts/seed-demo.mjs --dry-run   # preview every call, send nothing
+JIRA_SITE=https://your-site.atlassian.net JIRA_EMAIL=you@example.com \
+  JIRA_API_TOKEN=<your Atlassian API token> npm run seed
+```
+
+Use a clean sandbox project (`SEED_PROJECT_KEY`, default `SHIP`); never
+point it at a project whose data you want to keep. Pull-request signals
+are not seeded (they need a linked GitHub/Bitbucket repo), so without
+hand-made PRs the seeded epics read a few points higher (~94 / ~42) and
+the demo still works. The manual recipe below builds the same project by
+hand: two epics, one nearly ready, one not.
 Expected scores below were computed by running the real scoring engine
 (`src/scoring.js`) on the matching sample data in
 `static/shipcheck/src/demo-fixtures.js`.
@@ -51,11 +65,12 @@ page, −8 no test evidence = −66 from 100.
    Click the blocker finding.
 3. Open the project page → ShipCheck dashboard: epics sorted by score,
    SHIP-27 at the top (lowest first).
-4. In Rovo chat: "Is SHIP-27 ready to ship?" → the agent calls get-readiness
-   and answers 34 / Not ready with the top blockers.
-5. If the site has no Rovo/TWG (free plan), say so on camera: the panel shows
+4. From any MCP client connected to the ShipCheck Atlassian MCP server,
+   call `get-readiness` on SHIP-27 → 34 / Not ready with the top blockers,
+   then `simulate-what-if` resolving the blocker to see the delta. Eight
+   tools total: five reads, three guarded writes with dry-run preview.
+5. If the site has no Teamwork Graph data (free plan), the panel shows
    "Jira only" as its source and the same scores come from Jira data alone.
-   The Rovo part can be shown from the Standard/Premium trial site instead.
 
 ## 4. No live data? Use demo mode
 

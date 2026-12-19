@@ -1,5 +1,6 @@
 node_modules/
 .mcp-tokens.json
+mcp-client/probe-*.mjs
 .mcp-oauth-state.json
 static/shipcheck/build/
 static/shipcheck/node_modules/
