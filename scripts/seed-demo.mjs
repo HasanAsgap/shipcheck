@@ -44,6 +44,13 @@ const TOKEN = process.env.JIRA_API_TOKEN || '';
 // so on a new project the epics are NOT -12/-27 — the summary prints the
 // real keys.
 const PROJECT_KEY = (process.env.SEED_PROJECT_KEY || 'SHIP').trim().toUpperCase();
+// Due dates are RELATIVE to seed day, never fixed calendar dates: the
+// scorer deducts -8 within 3 days of due and -15 once overdue, so the
+// old fixed 2026-12-10 due date silently decayed the "86 Ready" epic
+// to 71 for anyone seeding after that date (same calendar decay proven
+// live on SBOX-1: 89 -> 81 -> 74). +30d / -20d keeps 86 / 34 true
+// whenever a judge seeds.
+const dueIn = (days) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
 
 if (!DRY && (!SITE || !EMAIL || !TOKEN)) {
   console.error('Missing env: set JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN (or run --dry-run).');
@@ -138,6 +145,15 @@ async function createChildren(epicKey, specs) {
     if (s.done) await transitionTo(key, 'Done');
   }
   return keys;
+}
+
+async function refreshDueDate(key, days) {
+  try {
+    await call('PUT', `/rest/api/3/issue/${key}`, { fields: { duedate: dueIn(days) } });
+    console.log(`Refreshed due date on reused ${key} to ${dueIn(days)}.`);
+  } catch (e) {
+    console.log(`Could not refresh due date on ${key}: ${e.message} (set it by hand)`);
+  }
 }
 
 async function linkBlockedBy(blockedKey, blockerKey) {
@@ -276,9 +292,10 @@ async function main() {
   let epic12 = await findIssueBySummary('Checkout revamp', 'Epic');
   if (epic12) {
     console.log(`Reusing existing epic ${epic12} ("Checkout revamp") — children already there, skipping.`);
+    await refreshDueDate(epic12, 30);
   } else {
     epic12 = await createIssue({
-      project: { key: PROJECT_KEY }, summary: 'Checkout revamp', issuetype: { name: 'Epic' }, duedate: '2026-12-10',
+      project: { key: PROJECT_KEY }, summary: 'Checkout revamp', issuetype: { name: 'Epic' }, duedate: dueIn(30),
     });
     await transitionTo(epic12, 'In Progress');
     await createChildren(epic12, SHIP12_CHILDREN);
@@ -305,9 +322,10 @@ async function main() {
   let epic27 = await findIssueBySummary('Billing migration', 'Epic');
   if (epic27) {
     console.log(`Reusing existing epic ${epic27} ("Billing migration") — children already there, skipping.`);
+    await refreshDueDate(epic27, -20);
   } else {
     epic27 = await createIssue({
-      project: { key: PROJECT_KEY }, summary: 'Billing migration', issuetype: { name: 'Epic' }, duedate: '2026-11-20',
+      project: { key: PROJECT_KEY }, summary: 'Billing migration', issuetype: { name: 'Epic' }, duedate: dueIn(-20),
     });
     await transitionTo(epic27, 'In Progress');
     await createChildren(epic27, SHIP27_CHILDREN);

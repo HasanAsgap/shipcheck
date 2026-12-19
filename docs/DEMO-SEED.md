@@ -14,8 +14,9 @@ Use a clean sandbox project (`SEED_PROJECT_KEY`, default `SHIP`); never
 point it at a project whose data you want to keep. Pull-request signals
 are not seeded (they need a linked GitHub/Bitbucket repo), so without
 hand-made PRs the seeded epics read a few points higher (~94 / ~42) and
-the demo still works. The manual recipe below builds the same project by
-hand: two epics, one nearly ready, one not.
+the demo still works. Due dates are relative to seed day (+30 / −20 days),
+so the expected scores hold whenever you seed. The manual recipe below
+builds the same project by hand: two epics, one nearly ready, one not.
 Expected scores below were computed by running the real scoring engine
 (`src/scoring.js`) on the matching sample data in
 `static/shipcheck/src/demo-fixtures.js`.
@@ -31,7 +32,7 @@ Expected scores below were computed by running the real scoring engine
 ## 1. Epic A — "Checkout revamp" (SHIP-12): expected score 86, Ready
 
 1. Create an Epic `SHIP-12`, summary "Checkout revamp", status In Progress,
-   due date 10 Dec 2026.
+   due date ~30 days from today (relative, so it never reads overdue).
 2. Create 10 child stories under it; close 7, leave 3 open (In Progress / To Do).
    - One of the closed children must be a test task: summary "Add checkout
      regression tests", label `qa`. (This is the test-evidence signal.)
@@ -46,7 +47,7 @@ Why 86: 3 of 10 children open (−6) + 1 unapproved PR (−8). Everything else p
 ## 2. Epic B — "Billing migration" (SHIP-27): expected score 34, Not ready
 
 1. Create an Epic `SHIP-27`, summary "Billing migration", status In Progress,
-   due date **20 Nov 2026** (in the past — overdue, −15).
+   due date **~20 days in the past** (overdue, −15).
 2. Create 12 child stories; close 6, leave 6 open (−10).
 3. Create one issue `SHIP-40` "Payment provider sandbox down" (Highest) and
    link it to SHIP-27 as **"is blocked by"** (−15).
