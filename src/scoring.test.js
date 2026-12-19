@@ -1068,3 +1068,13 @@ test('finding URLs stay null when the site URL is unknown (Rovo/MCP without serv
   assert.equal(r.findings.find((x) => x.id === 'open-children').url, null);
   assert.equal(r.findings.find((x) => x.id === 'due-overdue').url, null);
 });
+
+test('malformed entries in evidence arrays never crash the engine', () => {
+  const r = computeReadiness({
+    now: NOW, issue: baseIssue,
+    children: [null, undefined, 'junk', 42, child('SHIP-2')],
+    blockers: [null], pullRequests: [null], pages: [null, page()],
+    assigneeLoad: [null], comments: [null], notes: [null, 7],
+  });
+  assert.ok(Number.isFinite(r.score) && r.score >= 0 && r.score <= 100);
+});

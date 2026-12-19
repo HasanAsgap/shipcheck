@@ -199,13 +199,16 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
   const w = weights;
   const now = input.now ? new Date(input.now) : new Date();
   const issue = input.issue || {};
-  const children = Array.isArray(input.children) ? input.children : [];
-  const blockers = Array.isArray(input.blockers) ? input.blockers : [];
-  const pullRequests = Array.isArray(input.pullRequests) ? input.pullRequests : [];
-  const pages = Array.isArray(input.pages) ? input.pages : [];
-  const assigneeLoad = Array.isArray(input.assigneeLoad) ? input.assigneeLoad : [];
-  const comments = Array.isArray(input.comments) ? input.comments : [];
-  const notes = Array.isArray(input.notes) ? [...input.notes] : [];
+  // Fail-closed on malformed evidence: null/non-object entries from a
+  // partial API read are dropped, never crash the panel/MCP verdict.
+  const objs = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
+  const children = objs(input.children);
+  const blockers = objs(input.blockers);
+  const pullRequests = objs(input.pullRequests);
+  const pages = objs(input.pages);
+  const assigneeLoad = objs(input.assigneeLoad);
+  const comments = objs(input.comments);
+  const notes = Array.isArray(input.notes) ? input.notes.filter((n) => typeof n === 'string') : [];
 
   const openChildren = children.filter((c) => !isDone(c.status));
   const hasWork = children.length > 0 || !isDone(issue.status);
