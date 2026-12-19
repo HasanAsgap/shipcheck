@@ -195,15 +195,12 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 > Jira + Confluence at https://aldyfitry67.atlassian.net. Installation
 > link exists (see docs/DEVPOST-FINAL.md Field 11) and was re-verified
 > live 3 Dec 2026 (resolves to the Atlassian login page, not a 404).
-> Live baseline (updated 11 Dec 2026): SHIP-1 scores 41 Not ready (decision page linked,
-> linkedPages 1; PR #1 MERGED, read live from the GitHub API, never
-> deducted), what-if 41 → 56 (+15) by resolving SHIP-5, Score history
-> 49 → 41 "getting riskier" (KVS Score History alive). MCP live 6/6 tools,
-> source "twg+jira", identity "user" — fresh run 5 Dec 2026 in
-> `docs/evidence/mcp-live-output-SHIP-1-round22.json` (list-blockers
-> returns the full contract with a real SHIP-5 deep link; the note now
-> reads "1 PR(s) read live from the GitHub API."; the new
-> get-release-readiness rolls SHIP up to "Unreleased" worstScore 49).
+> Live baseline (re-verified 16 Dec 2026): SHIP-1 scores 41 Not ready,
+> what-if 41 → 56 (+15) by resolving SHIP-5, hard gate clears.
+> MCP live 8/8 tools (5 reads + 3 guarded writes), fresh verify PASSED
+> 16 Dec 2026 against deployed v9.3.1 — panel 41 = MCP 41, identical
+> gate; evidence in `docs/evidence/*round41.json` (refreshed 16 Dec,
+> commit dbf0de8).
 > Unit tests: deployed build (HEAD 508bb32) 484/484; current main
 > 485/485 (one post-deploy test added, not yet deployed),
 > manifest validator 0 errors, `forge lint` green in CI. Round 22: write-back MCP
@@ -217,10 +214,7 @@ cd static/shipcheck && npm install && npm run build   # frontend → static/ship
 > runbook SLA (1 hour – 90 days) with a LIVE −8 proof (SBOX-33 95 → 87 when its
 > runbook passed the 1-hour SLA) + Admin Setup Status card (6 checks) + Teamwork
 > Graph reviewer suggestions ("Who to ask"). Demo video
-> v8 (~3:39) is Public on YouTube: https://youtu.be/DDan8bwMN2Q
-> (see Field 10 in docs/DEVPOST-FINAL.md). v7 stays Public at
-> https://youtu.be/3HfhfdXQhaU; v6 stays Public at
-> https://youtu.be/td1A1yY7U_E. Fix round 11: the validator
+> (2:18) is Public on YouTube: https://www.youtube.com/watch?v=7Y-Zv_ObdJQ Fix round 11: the validator
 > attachment is now explicit everywhere (install step 5 below,
 > docs/JUDGES.md §9, Field 7 step 1c) and the settings page shows the
 > validator's last-run status — the 4 Dec 2026 live transition test
