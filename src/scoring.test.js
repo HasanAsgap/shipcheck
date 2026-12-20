@@ -1078,3 +1078,62 @@ test('malformed entries in evidence arrays never crash the engine', () => {
   });
   assert.ok(Number.isFinite(r.score) && r.score >= 0 && r.score <= 100);
 });
+
+test('malformed incidents and non-array labels/components are dropped, valid incident still collides', () => {
+  const r = computeReadiness({
+    now: NOW,
+    issue: { ...baseIssue, labels: 'api', components: 'api' },
+    children: [{ ...child('SHIP-2', 'In Progress'), labels: 'qa', components: ['api'] }, testChild()],
+    blockers: [], pullRequests: [], pages: [page()], assigneeLoad: [], comments: [],
+    incidents: [null, 'junk', 42, { key: 'INC-1', severity: 'SEV-1', status: 'In Progress', summary: 'down', labels: 'api', components: ['api'] }],
+  });
+  assert.ok(Number.isFinite(r.score) && r.score >= 0 && r.score <= 100);
+  assert.equal(r.counts.openIncidents, 1);
+  assert.equal(r.counts.collidingIncidents, 1);
+  assert.deepEqual(r.incidents[0].labels, []);
+});
+
+test('what-if tolerates null assumptions and null evidence entries (same input the engine accepts)', () => {
+  const input = {
+    now: NOW, issue: baseIssue,
+    children: [null, child('SHIP-2')], blockers: [null], pullRequests: [null],
+    pages: [page()], assigneeLoad: [], comments: [],
+  };
+  const none = simulateWhatIf(input, null);
+  assert.equal(none.delta, 0);
+  assert.deepEqual(none.applied, []);
+  const sim = simulateWhatIf(input, { resolveBlockers: ['SHIP-9'], resolveChildren: ['SHIP-9'], approvePRs: ['9'] });
+  assert.equal(sim.delta, 0);
+  assert.deepEqual(sim.applied, []);
+});
+
+test('non-finite, negative or null weights/bands fall back to defaults, never a NaN score', () => {
+  const input = {
+    now: NOW, issue: baseIssue, children: [child('SHIP-2'), testChild()],
+    blockers: [{ key: 'SHIP-9', summary: 'b', status: 'In Progress', priority: 'High' }],
+    pullRequests: [], pages: [page()], assigneeLoad: [], comments: [],
+  };
+  const expected = computeReadiness(input).score;
+  assert.equal(computeReadiness(input, { ...WEIGHTS, blockerEach: NaN }).score, expected);
+  assert.equal(computeReadiness(input, { ...WEIGHTS, blockerEach: -50 }).score, expected);
+  assert.equal(computeReadiness(input, null, null).score, expected);
+  assert.equal(computeReadiness(input, WEIGHTS, { readyAt: NaN, atRiskAt: NaN }).band, computeReadiness(input).band);
+  assert.equal(computeReadiness(null).score >= 0, true);
+});
+
+test('invalid dates never mask valid stale/overdue evidence', () => {
+  const r = computeReadiness({
+    now: 'garbage',
+    issue: { ...baseIssue, duedate: '2020-01-01', updated: 'garbage' },
+    children: [{ ...child('SHIP-2', 'In Progress'), updated: '2020-01-02T00:00:00.000Z' }, testChild()],
+    blockers: [], pullRequests: [],
+    pages: [page('Decision: ship it', '2020-01-01T00:00:00.000Z'), page('Runbook', 'garbage')],
+    assigneeLoad: [{ accountId: 'a', displayName: 'Ana', openCount: '99' }],
+    comments: [{ createdAt: 'garbage' }],
+  });
+  const ids = r.findings.map((f) => f.id);
+  assert.ok(ids.includes('due-overdue'), ids.join(','));
+  assert.ok(ids.includes('stale-decision-page'), ids.join(','));
+  assert.ok(ids.includes('stale-activity'), ids.join(','));
+  assert.equal(ids.includes('assignee-overload'), false);
+});

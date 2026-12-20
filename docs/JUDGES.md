@@ -14,8 +14,8 @@ engine (SHIP-1 defaults 41 → 56).
   deploy run 48611248010 (11 Dec 2026, `forge lint` clean, deployed
   v9.3.1) —
   https://github.com/HasanAsgap/shipcheck/actions/runs/48611248010 — unit
-  tests 484/484 on the deployed build, 485/485 on current main (one
-  post-deploy test added, not yet deployed). Fresh MCP verify PASSED
+  tests 484/484 on the deployed build, 490/490 on current main (six
+  post-deploy tests added, not yet deployed). Fresh MCP verify PASSED
   16 Dec 2026 against the deployed build: 8/8 tools, SHIP-1 41, what-if
   41 → 56 (evidence `docs/evidence/*round41.json`, commit dbf0de8).
   Historical note (round 21): the deploy package was verified 132 entries, 120/120 files byte-identical to the tree at main c38562d1

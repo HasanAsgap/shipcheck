@@ -167,12 +167,45 @@ const SEVERITY_ORDER = { blocker: 0, high: 1, medium: 2, low: 3 };
 
 // Same test-evidence predicate as §6 of computeReadiness (kept in one place
 // so the what-if simulation and the engine can never drift apart).
+const objsOf = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
+const strsOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+const validDate = (v) => {
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isFinite(d.getTime()) ? d : null;
+};
+
+// Weights/bands from stored config or a caller can be partial, null or
+// non-finite; the score invariant (finite, 0-100) must hold anyway.
+// Invalid entries fall back to the published defaults, never NaN.
+function sanitizeWeights(weights) {
+  const w = { ...WEIGHTS };
+  if (weights && typeof weights === 'object') {
+    for (const k of Object.keys(WEIGHTS)) {
+      if (typeof weights[k] === 'number' && Number.isFinite(weights[k]) && weights[k] >= 0) w[k] = weights[k];
+    }
+    // SLA pair keeps its fallback chain: an absent/invalid
+    // staleRunbookHours must fall through to staleRunbookDays (legacy
+    // stored configs), not silently become the 2160h default.
+    if (!(typeof weights.staleRunbookHours === 'number' && weights.staleRunbookHours > 0)) delete w.staleRunbookHours;
+    if (!(typeof weights.staleRunbookDays === 'number' && weights.staleRunbookDays > 0)) delete w.staleRunbookDays;
+  }
+  return w;
+}
+function sanitizeBands(bands) {
+  const ok = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100;
+  if (bands && typeof bands === 'object' && ok(bands.readyAt) && ok(bands.atRiskAt) && bands.atRiskAt < bands.readyAt) {
+    return { readyAt: bands.readyAt, atRiskAt: bands.atRiskAt };
+  }
+  return DEFAULT_BANDS;
+}
+
 function hasTestEvidence(children, pages) {
-  const childHas = (children || []).some((c) => {
-    const hay = `${c.summary || ''} ${(c.labels || []).join(' ')} ${c.issuetype || ''}`.toLowerCase();
+  const childHas = objsOf(children).some((c) => {
+    const hay = `${c.summary || ''} ${strsOf(c.labels).join(' ')} ${c.issuetype || ''}`.toLowerCase();
     return /\btest(s|ing|ed)?\b|\bqa\b/.test(hay);
   });
-  const pageHas = (pages || []).some((p) => /test|qa/i.test(p.title || ''));
+  const pageHas = objsOf(pages).some((p) => /test|qa/i.test(p.title || ''));
   return childHas || pageHas;
 }
 
@@ -195,13 +228,15 @@ function hasTestEvidence(children, pages) {
  *   incident adds a `sev-incident-block` hard gate that forces the band
  *   to 'Not ready' WITHOUT changing the numeric score. Default 'off'.
  */
-export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS, options = {}) {
-  const w = weights;
-  const now = input.now ? new Date(input.now) : new Date();
-  const issue = input.issue || {};
+export function computeReadiness(rawInput, weights = WEIGHTS, rawBands = DEFAULT_BANDS, options = {}) {
+  const input = rawInput && typeof rawInput === 'object' ? rawInput : {};
+  const w = sanitizeWeights(weights);
+  const bands = sanitizeBands(rawBands);
+  const now = validDate(input.now) || new Date();
+  const issue = input.issue && typeof input.issue === 'object' ? input.issue : {};
   // Fail-closed on malformed evidence: null/non-object entries from a
   // partial API read are dropped, never crash the panel/MCP verdict.
-  const objs = (v) => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
+  const objs = objsOf;
   const children = objs(input.children);
   const blockers = objs(input.blockers);
   const pullRequests = objs(input.pullRequests);
@@ -217,7 +252,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
   let score = 100;
 
   const deduct = (rule, amount, finding) => {
-    if (amount <= 0) return;
+    if (!Number.isFinite(amount) || amount <= 0) return;
     const d = Math.min(amount, score); // never below 0 via one rule; floor applied at end too
     score -= d;
     breakdown.push({ rule, deduction: d });
@@ -296,8 +331,8 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
   }
 
   // 4. Due-date risk.
-  if (issue.duedate && !isDone(issue.status)) {
-    const daysToDue = daysBetween(now, new Date(issue.duedate));
+  if (validDate(issue.duedate) && !isDone(issue.status)) {
+    const daysToDue = daysBetween(now, validDate(issue.duedate));
     if (daysToDue < 0) {
       deduct('due-overdue', w.dueOverdue, {
         id: 'due-overdue',
@@ -331,7 +366,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
         action: 'Link the decision/spec page, or write one.',
       });
     } else {
-      const known = pages.filter((p) => p.lastUpdated);
+      const known = pages.filter((p) => validDate(p.lastUpdated));
       if (known.length > 0) {
         const newest = known.reduce((a, b) => (new Date(a.lastUpdated) > new Date(b.lastUpdated) ? a : b));
         if (daysBetween(new Date(newest.lastUpdated), now) > w.stalePageDays) {
@@ -350,12 +385,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
 
   // 6. Test evidence: a child issue or page that mentions test/QA.
   if (hasWork) {
-    const hasTestChild = children.some((c) => {
-      const hay = `${c.summary || ''} ${(c.labels || []).join(' ')} ${c.issuetype || ''}`.toLowerCase();
-      return /\btest(s|ing|ed)?\b|\bqa\b/.test(hay);
-    });
-    const hasTestPage = pages.some((p) => /test|qa/i.test(p.title || ''));
-    if (!hasTestChild && !hasTestPage) {
+    if (!hasTestEvidence(children, pages)) {
       deduct('no-test-evidence', w.noTestEvidence, {
         id: 'no-test-evidence',
         severity: 'medium',
@@ -368,7 +398,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
   }
 
   // 7. Assignee overload (from Teamwork Graph assigned-work counts).
-  const overloaded = assigneeLoad.filter((a) => a.openCount > w.overloadThreshold);
+  const overloaded = assigneeLoad.filter((a) => typeof a.openCount === 'number' && Number.isFinite(a.openCount) && a.openCount > w.overloadThreshold);
   if (overloaded.length > 0) {
     const amount = Math.min(overloaded.length * w.overloadedAssigneeEach, w.overloadedAssigneeCap);
     deduct('assignee-overload', amount, {
@@ -384,9 +414,9 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
   // 8. Stale activity: nothing updated or commented in 14 days while open.
   if (hasWork) {
     const lastActivity = [
-      issue.updated ? new Date(issue.updated) : null,
-      ...children.map((c) => (c.updated ? new Date(c.updated) : null)),
-      ...comments.map((c) => (c.createdAt ? new Date(c.createdAt) : null)),
+      validDate(issue.updated),
+      ...children.map((c) => validDate(c.updated)),
+      ...comments.map((c) => validDate(c.createdAt)),
     ].filter(Boolean);
     if (lastActivity.length > 0) {
       const newest = new Date(Math.max(...lastActivity.map((d) => d.getTime())));
@@ -413,17 +443,17 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
   // filter, not a signal). The engine does not know the incidents unless
   // jira.js fetched them — a failed fetch means no deduction and a note
   // (the collector says so), never a silent pass.
-  const incidents = Array.isArray(input.incidents) ? input.incidents : [];
-  const childComponents = new Set(children.flatMap((c) => c.components || []));
-  const childLabels = new Set(children.flatMap((c) => c.labels || []));
-  const issueLabels = new Set((issue.labels || []).filter((l) => !/^sev-[12]$/i.test(l)));
-  const issueComponents = new Set(issue.components || []);
+  const incidents = objs(input.incidents);
+  const childComponents = new Set(children.flatMap((c) => strsOf(c.components)));
+  const childLabels = new Set(children.flatMap((c) => strsOf(c.labels)));
+  const issueLabels = new Set(strsOf(issue.labels).filter((l) => !/^sev-[12]$/i.test(l)));
+  const issueComponents = new Set(strsOf(issue.components));
   const comparable = childComponents.size + childLabels.size + issueLabels.size + issueComponents.size > 0;
   const colliding = incidents.filter((inc) => {
     if (isDone(inc.status)) return false;
     if (!comparable) return true;
-    const incComponents = inc.components || [];
-    const incLabels = (inc.labels || []).filter((l) => !/^sev-[12]$/i.test(l));
+    const incComponents = strsOf(inc.components);
+    const incLabels = strsOf(inc.labels).filter((l) => !/^sev-[12]$/i.test(l));
     return (
       incComponents.some((c) => childComponents.has(c) || issueComponents.has(c)) ||
       incLabels.some((l) => childLabels.has(l) || issueLabels.has(l))
@@ -455,8 +485,8 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
         surfaces.get(id).keys.push(key);
       };
       for (const inc of colliding) {
-        for (const c of inc.components || []) addSurface('component', c, inc.key);
-        for (const l of (inc.labels || []).filter((x) => !/^sev-[12]$/i.test(x))) addSurface('label', l, inc.key);
+        for (const c of strsOf(inc.components)) addSurface('component', c, inc.key);
+        for (const l of strsOf(inc.labels).filter((x) => !/^sev-[12]$/i.test(x))) addSurface('label', l, inc.key);
       }
       let cluster = null;
       for (const s of surfaces.values()) {
@@ -489,7 +519,7 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
   if (hasWork && pages.length > 0) {
     const runbooks = pages.filter((p) => /runbook/i.test(p.title || ''));
     if (runbooks.length > 0) {
-      const known = runbooks.filter((p) => p.lastUpdated);
+      const known = runbooks.filter((p) => validDate(p.lastUpdated));
       // Fix round 19d: a linked runbook whose last-updated could not be
       // read used to skip SILENTLY (no finding, no note) — that is how
       // the live -8 proof failed without a trace (5 Des 00:43 WIB: the
@@ -634,8 +664,8 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
       severity: i.severity || 'SEV-?',
       summary: i.summary || '',
       status: i.status || '',
-      components: Array.isArray(i.components) ? [...i.components] : [],
-      labels: Array.isArray(i.labels) ? [...i.labels] : [],
+      components: strsOf(i.components),
+      labels: strsOf(i.labels),
       url: i.url || null,
     })),
     counts: {
@@ -674,9 +704,16 @@ export function computeReadiness(input, weights = WEIGHTS, bands = DEFAULT_BANDS
 // }
 // Unknown keys are ignored (never listed as applied). The caller's input is
 // never mutated.
-export function simulateWhatIf(input, assumptions = {}, weights = WEIGHTS, bands = DEFAULT_BANDS, options = {}) {
+export function simulateWhatIf(input, rawAssumptions = {}, weights = WEIGHTS, bands = DEFAULT_BANDS, options = {}) {
+  const assumptions = rawAssumptions && typeof rawAssumptions === 'object' ? rawAssumptions : {};
   const before = computeReadiness(input, weights, bands, options);
-  const next = JSON.parse(JSON.stringify(input));
+  const cloned = JSON.parse(JSON.stringify(input && typeof input === 'object' ? input : {}));
+  const next = cloned && typeof cloned === 'object' ? cloned : {};
+  // Same malformed-entry rule as the engine: null entries the scorer
+  // drops must not crash the what-if clone either.
+  for (const k of ['children', 'blockers', 'pullRequests', 'pages']) {
+    if (Array.isArray(next[k])) next[k] = objsOf(next[k]);
+  }
   const applied = [];
   const list = (v) => (Array.isArray(v) ? v : []).map((s) => String(s).trim()).filter(Boolean);
 
@@ -708,18 +745,18 @@ export function simulateWhatIf(input, assumptions = {}, weights = WEIGHTS, bands
     for (const id of fixChecks) if (known.has(id)) applied.push(`Fix failing checks on PR ${id}`);
   }
 
-  if (assumptions.linkDecisionPage === true && (next.pages || []).length === 0) {
-    next.pages = [...(next.pages || []), {
+  if (assumptions.linkDecisionPage === true && objsOf(next.pages).length === 0) {
+    next.pages = [...objsOf(next.pages), {
       id: 'what-if-page',
       title: 'Decision: ship it (assumed)',
       url: null,
-      lastUpdated: new Date().toISOString(),
+      lastUpdated: (validDate(next.now) || new Date()).toISOString(),
     }];
     applied.push('Link a fresh decision page');
   }
 
   if (assumptions.addTestEvidence === true && !hasTestEvidence(next.children, next.pages)) {
-    next.children = [...(next.children || []), {
+    next.children = [...objsOf(next.children), {
       key: 'WHAT-IF-TEST',
       summary: 'Add regression tests (assumed)',
       status: 'Done',
@@ -728,7 +765,7 @@ export function simulateWhatIf(input, assumptions = {}, weights = WEIGHTS, bands
       priority: 'Medium',
       assignee: null,
       due: null,
-      updated: new Date().toISOString(),
+      updated: (validDate(next.now) || new Date()).toISOString(),
     }];
     applied.push('Add test evidence');
   }

@@ -33,6 +33,9 @@ const fakeReadiness = (overrides = {}) => ({
   issue: { key: 'SBOX-1', summary: 'Sandbox epic', status: 'To Do' },
   readiness: { score: 74, band: 'Not ready' },
   input: {
+    // Pinned clock: without it the fixture decays by calendar
+    // (stale-activity -5 once 2026-12-06 is >14 days old).
+    now: '2026-12-06T00:00:00Z',
     issue: { key: 'SBOX-1', summary: 'Sandbox epic', status: { name: 'To Do' }, duedate: null, updated: '2026-12-06T00:00:00Z', labels: [], components: [] },
     children: [
       child('SBOX-11'), child('SBOX-10'), child('SBOX-9'),
